@@ -207,7 +207,7 @@ function renderWaiting() {
 async function send(cmd) {
   try {
     const res = await call({ op: 'act', gameId: current.game.id, cmd, side: current.solo ? current.view.you : undefined });
-    ui.mode = null; ui.sel = null; ui.cardSel = null;
+    ui.mode = null; ui.sel = null; ui.cardSel = null; ui.focus = null;
     applyView(res.view);
   } catch (e) {
     toast(e.message);
@@ -334,7 +334,7 @@ const myTurn = () => current.view.phase === 'turn' && current.view.active === cu
 function tinyCard(c) {
   if (!c) return '<span class="muted">none</span>';
   const t = E.CARD_TYPES[c.type];
-  return `<div class="card tiny ${c.side} ${c.type === 'FogOfWar' ? 'fog' : ''}"><div class="init">${t.init}</div>${c.squad ? `<div class="sq sq${c.squad}">${c.squad}</div>` : ''}${A.cardArt(c)}<div class="t">${esc(t.name)}</div></div>`;
+  return `<div class="card tiny ${c.side} ${c.type === 'FogOfWar' ? 'fog' : ''}"${c.id ? ` data-card="${c.id}"` : ''}><div class="init">${t.init}</div>${c.squad ? `<div class="sq sq${c.squad}">${c.squad}</div>` : ''}${A.cardArt(c)}<div class="t">${esc(t.name)}</div></div>`;
 }
 
 // Supply and play areas drawn as fanned stacks of cards, one stack per card kind.
@@ -530,64 +530,200 @@ function soloBar(v) {
   return `<div class="solobar"><span>Test game. You are playing</span>${E.SIDES.map((sd) => `<button class="btn small ${v.you === sd ? (sd === 'US' ? 'us' : 'de') : 'ghost'} ${needs(sd) && v.you !== sd ? 'needs' : ''}" data-solo="${sd}">${E.SIDE_NAME[sd]}${needs(sd) && v.you !== sd ? '<i>their move</i>' : ''}</button>`).join('')}<small>Switching sides is like handing over the device: the other side catches up on what it missed.</small></div>`;
 }
 
+// One side's cards, laid out as on a table: supply, piles and hand, play area.
+// Your side sits below the map; the opponent's is mirrored above it.
+function pile(kind, side, v) {
+  const mine = side === v.you;
+  if (kind === 'deck') {
+    const n = mine ? v.me.deckCount : v.them.deckCount;
+    return `<div class="pile" data-zone="${side}-deck">${n ? cardBack(side, 'pileback') : '<div class="pileempty"></div>'}<b class="pcount">${n}</b><span>Deck</span></div>`;
+  }
+  if (kind === 'discard') {
+    const list = mine ? v.me.discard : v.them.discard || [];
+    const n = mine ? v.me.discard.length : v.them.discardCount;
+    const top = list[list.length - 1];
+    return `<div class="pile" data-zone="${side}-discard">${top ? tinyCard(top) : n ? cardBack(side, 'pileback') : '<div class="pileempty"></div>'}<b class="pcount">${n}</b><span>Discard</span></div>`;
+  }
+  const n = mine ? v.me.removed.length : v.them.removedCount;
+  return `<div class="pile out" data-zone="${side}-removed"><div class="pileempty x">${n ? '✕' : ''}</div><b class="pcount">${n}</b><span>Out</span></div>`;
+}
+
+function playRow(cards, side) {
+  return `<div class="playrow" data-zone="${side}-play">${cards.length ? cards.map((c) => tinyCard(c)).join('') : '<span class="muted small">Nothing played yet</span>'}</div>`;
+}
+
+function oppZone(v) {
+  const opp = E.other(v.you);
+  const g = current.game;
+  const name = (opp === 'US' ? g.us_name : g.de_name) || E.SIDE_NAME[opp];
+  const n = v.them.handCount;
+  return `<section class="zone them ${opp}">
+    <div class="zonehead"><b>${E.SIDE_NAME[opp]}</b><span>${esc(name)}</span></div>
+    <div class="zrow"><div class="zlabel">Supply</div><div data-zone="${opp}-supply">${clusters(v.them.supply)}</div></div>
+    <div class="zrow piles">${pile('deck', opp, v)}
+      <div class="opphand" data-zone="${opp}-hand" style="--n:${n}">${Array.from({ length: n }, (_, i) => `<div class="hb" style="--i:${i}">${cardBack(opp, 'handback')}</div>`).join('')}<span>${n} card${n === 1 ? '' : 's'} in hand</span></div>
+      ${pile('discard', opp, v)}${pile('removed', opp, v)}</div>
+    <div class="zrow"><div class="zlabel">Play area</div>${playRow(v.them.play, opp)}</div>
+  </section>`;
+}
+
 function renderGame() {
   const v0 = current.view;
   if (!v0) return;
   const v = boardView();
   const g = current.game;
+  const before = captureCards();
   const st = play.active ? { cls: 'wait replay', text: play.recap ? 'Catching you up' : `${E.SIDE_NAME[E.other(v.you)]} is taking their turn` } : statusLine(v);
   const canReplay = !play.active && replayRange(v0);
-  const oppName = v.you === 'US' ? g.de_name : g.us_name;
   const lastLog = v.log.slice().reverse();
   const bidding = v.phase === 'bid' && !v.winner && !play.active;
   if (!bidding) ui.bidPick = null;
+  if (!myTurn() || play.active || !v.me.hand.some((c) => c.id === ui.focus)) ui.focus = null;
   const handCls = (c) => [ui.cardSel === c.id ? 'sel' : '', v.phase === 'bid' && v.bids.mine === c.id ? 'bid' : '', bidding && ui.bidPick === c.id ? 'raised' : ''].join(' ');
   const handCard = (c) => {
+    if (ui.focus === c.id) return focusCard(c, v);
     if (!bidding || ui.bidPick !== c.id) return A.cardFace(c, handCls(c));
     const act = v.bids.mine === c.id ? ['remove', 'Remove bid'] : v.bids.mineDone ? ['change', 'Change bid'] : ['bid', 'Bid'];
     return `<div class="cardwrap">${A.cardFace(c, handCls(c))}<button class="cardact ${act[0]}" data-bidact="${act[0]}" data-id="${c.id}">${act[1]}</button></div>`;
   };
+  const me = v.you, opp = E.other(me);
+  const handList = v.me.hand.filter((c) => !(bidding && c.id === v.bids.mine));
   $app.innerHTML = `
-  <div class="game">
-    <div>
-      ${current.solo ? soloBar(v) : ''}
-      <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}<span>Round ${v.round}</span><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div>
-      <div class="board-wrap" id="board">
-        ${boardSVG(v)}
-      </div>
-      <div class="objectives">${[v.you, E.other(v.you)].map((s) => objectiveBar(v, s)).join('')}</div>
-      ${ui.mode ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>` : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
-      <div class="panel ${bidding ? 'bidpanel' : ''}" style="margin-top:12px">
-        ${bidTray(v)}
-        ${bidding ? `<div class="bidhead"><b>Initiative bidding</b><span>Bid one card. The higher number goes first this round${v.initiative ? `, and a tie stays with ${v.initiative === v.you ? 'you' : E.SIDE_NAME[v.initiative]}` : ''}. Your bid card is discarded. ${v.bids.mineDone ? 'Tap a card in your hand to swap it in, or tap your bid card to take it back.' : 'Tap a card to raise it, then tap Bid.'}</span></div>` : ''}
-        <div class="row handhead"><h3>Your hand (${v.me.hand.length - (bidding && v.bids.mine ? 1 : 0)})</h3>
-          ${v.canUndo ? '<button class="btn small ghost" id="undo">Undo</button>' : ''}
-          ${myTurn() ? '<button class="btn small" id="endturn">End turn</button>' : ''}</div>
-        <div class="hand ${bidding ? 'bidhand' : ''}" id="hand">${v.me.hand.filter((c) => !(bidding && c.id === v.bids.mine)).map(handCard).join('') || '<p class="muted">No cards in hand.</p>'}</div>
-        ${v.me.play.length ? `<h3 style="margin:8px 0 4px">Played this turn</h3>${clusters(v.me.play)}` : ''}
-      </div>
-    </div>
-    <div class="side">
-      <div class="panel">
-        <h3>Battle</h3>
-        <div class="kv">
-          <span>Scenario</span><span>${v.scenario}. ${esc(v.scenarioName)}</span>
-          <span>Opponent</span><span>${esc(oppName || '')} (${E.SIDE_NAME[E.other(v.you)]})</span>
-          <span>Your deck / discard</span><span>${v.me.deckCount} / ${v.me.discard.length}</span>
-          <span>Their hand / deck / discard</span><span>${v.them.handCount} / ${v.them.deckCount} / ${v.them.discardCount}</span>
-          <span>Your casualties</span><span>${v.me.removed.filter((c) => c.type !== 'FogOfWar').length}</span>
-          <span>Their removed cards</span><span>${v.them.removedCount}</span>
-        </div>
-        ${v.lastReveal ? `<h3 style="margin-top:12px">Round ${v.lastReveal.round} bids</h3><div class="reveal">${tinyCard(v.lastReveal.US)}<span>vs</span>${tinyCard(v.lastReveal.DE)}</div>` : ''}
-        ${v.them.play.length ? `<h3 style="margin-top:12px">${E.SIDE_NAME[E.other(v.you)]} played</h3>${clusters(v.them.play)}` : ''}
-      </div>
-      <div class="panel"><h3>Your supply</h3>${clusters(v.me.supply)}<h3 style="margin-top:12px">${E.SIDE_NAME[E.other(v.you)]} supply</h3>${clusters(v.them.supply)}</div>
-      <div class="panel"><h3>Battle log</h3><div class="log">${lastLog.map((l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d}</b>`).join('')}</span> ` : ''}${esc(narrate(l, v.tiles))}</div>`).join('')}</div></div>
-      <div class="row"><a class="btn ghost small" href="#">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
-    </div>
+  <div class="table">
+    ${current.solo ? soloBar(v) : ''}
+    <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}<span>Round ${v.round}</span><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div>
+    ${oppZone(v)}
+    <div class="objectives one">${objectiveBar(v, opp)}</div>
+    <div class="board-wrap" id="board">${boardSVG(v)}</div>
+    <div class="objectives one">${objectiveBar(v, me)}</div>
+    ${ui.mode ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>` : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
+    <section class="zone mine ${me} ${bidding ? 'bidpanel' : ''}">
+      <div class="zrow"><div class="zlabel">Your play area</div>${playRow(v.me.play, me)}</div>
+      ${bidTray(v)}
+      ${bidding ? `<div class="bidhead"><b>Initiative bidding</b><span>Bid one card. The higher number goes first this round${v.initiative ? `, and a tie stays with ${v.initiative === v.you ? 'you' : E.SIDE_NAME[v.initiative]}` : ''}. Your bid card is discarded. ${v.bids.mineDone ? 'Tap a card in your hand to swap it in, or tap your bid card to take it back.' : 'Tap a card to raise it, then tap Bid.'}</span></div>` : ''}
+      <div class="row handhead"><h3>Your hand (${handList.length})</h3>
+        ${v.canUndo ? '<button class="btn small ghost" id="undo">Undo</button>' : ''}
+        ${myTurn() ? '<button class="btn small" id="endturn">End turn</button>' : ''}</div>
+      ${myTurn() && !ui.focus && !ui.mode ? '<div class="hint">Tap a card to see what it can do.</div>' : ''}
+      <div class="hand ${bidding ? 'bidhand' : ''} ${ui.focus ? 'focushand' : ''}" id="hand" data-zone="${me}-hand">${handList.map(handCard).join('') || '<p class="muted">No cards in hand.</p>'}</div>
+      <div class="zrow piles">${pile('deck', me, v)}${pile('discard', me, v)}${pile('removed', me, v)}</div>
+      <div class="zrow"><div class="zlabel">Your supply</div><div data-zone="${me}-supply">${clusters(v.me.supply)}</div></div>
+    </section>
+    <details class="panel logpanel" ${ui.logOpen ? 'open' : ''}><summary>Battle log</summary><div class="log">${lastLog.map((l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d}</b>`).join('')}</span> ` : ''}${esc(narrate(l, v.tiles))}</div>`).join('')}</div></details>
+    <div class="row footrow"><span class="muted small">Scenario ${v.scenario}. ${esc(v.scenarioName)}</span><a class="btn ghost small" href="#">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
   </div>`;
   wireGame();
+  animateCards(before);
+  if (ui.centeredFor !== g.id + v.you) {
+    ui.centeredFor = g.id + v.you;
+    const b = document.getElementById('board');
+    if (b) b.scrollIntoView({ block: 'center' });
+  }
 }
+
+// ------------------------------------------------------------------ focused card
+// Tapping a card in your hand enlarges it; its actions become buttons.
+function focusCard(c, v) {
+  const t = E.CARD_TYPES[c.type];
+  const unit = t.unit ? v.units[E.cardUnitKey(c)] : null;
+  const note = c.type === 'FogOfWar' ? '<p class="fnote">Fog of War cannot be played. Use it to bid for initiative, or remove it with a Scout’s Recon.</p>'
+    : unit && unit.suppressed ? '<p class="fnote warn">This unit is suppressed. Any action only rallies it (flips it back to ready).</p>'
+    : unit && !unit.tile ? '<p class="fnote">Off the board. Playing an action brings it on at its entry tile first.</p>' : '';
+  const btns = t.actions.map((a) => {
+    const why = actionBlocked(c, unit, a);
+    return `<button class="fact" data-fact="${a.k}" ${why ? 'disabled' : ''}><b>${E.ACTION_NAME[a.k]}${a.x ? ` <span class="num">${a.x}</span>` : ''}${a.squad ? ` <b class="sqi sq${c.squad}">${c.squad}</b>` : ''}</b><small>${esc(why || actionHelp(a, c))}</small></button>`;
+  }).join('');
+  const active = ui.mode && ui.cardSel === c.id;
+  return `<div class="card focus ${c.side} ${active ? 'busy' : ''}" data-card="${c.id}">
+    <button class="fclose" data-fclose aria-label="Close">✕</button>
+    <div class="init">${t.init}</div>${c.squad ? `<div class="sq sq${c.squad}">${c.squad}</div>` : ''}
+    ${A.cardArt(c)}<div class="t">${esc(t.name)}</div>${note}
+    <div class="facts">${btns}${c.type === 'FogOfWar' ? '' : '<button class="fact hunker" data-fact="hunker"><b>Hunker down</b><small>Return this card to your supply. No action.</small></button>'}</div>
+  </div>`;
+}
+
+// ------------------------------------------------------------------ card movement
+// Before each redraw the position of every visible card is noted. After it, cards that moved
+// glide from where they were; cards that left the screen fly into the pile they went to.
+function captureCards() {
+  const out = { cards: {}, zones: {}, oppHand: 0 };
+  if (!current.view) return out;
+  document.querySelectorAll('#app [data-card]').forEach((el) => {
+    if (el.closest('.revealov') || el.classList.contains('flying')) return;
+    const r = el.getBoundingClientRect();
+    if (r.width) out.cards[el.dataset.card] = { r, html: el.outerHTML };
+  });
+  document.querySelectorAll('#app [data-zone]').forEach((el) => (out.zones[el.dataset.zone] = el.getBoundingClientRect()));
+  out.oppHand = current.view.them ? current.view.them.handCount : 0;
+  out.you = current.view.you;
+  return out;
+}
+
+function zoneOf(v, id) {
+  const me = v.you, opp = E.other(me);
+  for (const z of ['hand', 'play', 'discard', 'supply', 'removed']) if ((v.me[z] || []).some((c) => c.id === id)) return `${me}-${z}`;
+  for (const z of ['play', 'discard', 'supply']) if ((v.them[z] || []).some((c) => c.id === id)) return `${opp}-${z}`;
+  return id.startsWith(me) ? `${me}-deck` : `${opp}-hand`;
+}
+
+function animateCards(before) {
+  const v = current.view;
+  if (!v || reduceMotion() || before.you !== v.you || !Object.keys(before.cards).length) return;
+  const zoneRect = (z) => { const el = document.querySelector(`#app [data-zone="${z}"]`); return el ? el.getBoundingClientRect() : before.zones[z]; };
+  const moves = [];
+  const now = {};
+  document.querySelectorAll('#app [data-card]').forEach((el) => { if (!el.closest('.revealov')) now[el.dataset.card] = el; });
+  for (const [id, el] of Object.entries(now)) {
+    if (el.classList.contains('landing') || el.closest('.bidtray')) continue;
+    const b = el.getBoundingClientRect();
+    let a = before.cards[id] ? before.cards[id].r : null;
+    if (!a) {
+      // New on screen: it came from a pile or a hidden hand.
+      const z = id.startsWith(v.you) ? `${v.you}-deck` : `${E.other(v.you)}-hand`;
+      a = before.zones[z] || null;
+      if (!a) continue;
+    }
+    if (Math.abs(a.left - b.left) + Math.abs(a.top - b.top) < 6) continue;
+    moves.push(() => el.animate([
+      { transform: `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width})`, transformOrigin: 'top left', zIndex: 30 },
+      { transform: 'translate(0,0) scale(1)', transformOrigin: 'top left', zIndex: 30 },
+    ], { duration: 520, easing: 'cubic-bezier(.3,.7,.3,1)' }));
+  }
+  // Cards that are no longer drawn individually fly to the pile that now holds them.
+  for (const [id, info] of Object.entries(before.cards)) {
+    if (now[id]) continue;
+    const to = zoneRect(zoneOf(v, id));
+    if (!to) continue;
+    moves.push(() => {
+      const g = document.createElement('div');
+      g.innerHTML = info.html;
+      const el = g.firstElementChild;
+      el.classList.add('flying');
+      Object.assign(el.style, { position: 'fixed', left: info.r.left + 'px', top: info.r.top + 'px', width: info.r.width + 'px', margin: 0, zIndex: 60, transformOrigin: 'top left', pointerEvents: 'none' });
+      document.body.appendChild(el);
+      el.animate([
+        { transform: 'translate(0,0) scale(1)', opacity: 1 },
+        { transform: `translate(${to.left - info.r.left}px,${to.top - info.r.top}px) scale(${Math.min(1, 70 / info.r.width)})`, opacity: 0.35 },
+      ], { duration: 560, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }).onfinish = () => el.remove();
+    });
+  }
+  // The opponent drew cards: face-down cards slide from their deck into their hand.
+  const drawn = v.them.handCount - before.oppHand;
+  const od = before.zones[`${E.other(v.you)}-deck`], oh = zoneRect(`${E.other(v.you)}-hand`);
+  if (drawn > 0 && od && oh) {
+    for (let i = 0; i < Math.min(drawn, 6); i++) moves.push(() => {
+      const el = document.createElement('div');
+      el.innerHTML = cardBack(E.other(v.you), 'handback');
+      const c = el.firstElementChild;
+      Object.assign(c.style, { position: 'fixed', left: od.left + 'px', top: od.top + 'px', zIndex: 60, pointerEvents: 'none' });
+      document.body.appendChild(c);
+      c.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${oh.left + 20 * i - od.left}px,${oh.top - od.top}px)` }], { duration: 500, delay: i * 90, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }).onfinish = () => c.remove();
+    });
+  }
+  if (moves.length > 40) return; // a full redraw (new game or new side): no animation
+  moves.forEach((f) => f());
+}
+
 
 function wireGame() {
   const v = current.view;
@@ -621,6 +757,21 @@ function wireGame() {
     flyBid(id);
     send({ type: 'bid', card: id });
   }));
+  document.querySelectorAll('[data-fclose]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); ui.focus = null; ui.mode = null; ui.sel = null; ui.cardSel = null; renderGame(); }));
+  document.querySelectorAll('[data-fact]').forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    const id = b.closest('[data-card]').dataset.card;
+    const card = v.me.hand.find((c) => c.id === id);
+    if (!card) return;
+    const ct = E.CARD_TYPES[card.type];
+    const unit = ct.unit ? v.units[E.cardUnitKey(card)] : null;
+    const k = b.dataset.fact;
+    if (k === 'hunker') return send({ type: 'play', card: id, action: 'hunker' });
+    if (unit && unit.suppressed) return send({ type: 'play', card: id, action: k });
+    startAction(card, unit, ct.actions.find((x) => x.k === k));
+  }));
+  const lp = document.querySelector('.logpanel');
+  if (lp) lp.ontoggle = () => { ui.logOpen = lp.open; };
   const un = document.getElementById('undo');
   if (un) un.onclick = () => { if (!play.active) send({ type: 'undo' }); };
   document.getElementById('rotate').onclick = () => { ui.rot = ((ui.rot ?? 0) + 90) % 360; setRot(ui.rot); renderGame(); };
@@ -1229,26 +1380,9 @@ function onCardTap(id) {
     return;
   }
   if (!myTurn()) return toast('Wait for your turn.');
-  if (card.type === 'FogOfWar') return toast('Fog of War cards cannot be played. They can only be used to bid for initiative.');
-  const ct = E.CARD_TYPES[card.type];
-  const unit = ct.unit ? v.units[E.cardUnitKey(card)] : null;
-  const opts = ct.actions.map((a) => {
-    const why = actionBlocked(card, unit, a);
-    return `<button class="opt" data-act="${a.k}" ${why ? 'disabled' : ''}><b>${E.ACTION_NAME[a.k]}${a.x ? ' ' + a.x : ''}${a.squad ? ' ' + card.squad : ''}</b><small>${why || actionHelp(a, card)}</small></button>`;
-  }).join('');
-  const note = unit && unit.suppressed ? '<p><b>This unit is suppressed.</b> Choosing any action only rallies it (flips it to ready) without taking the action.</p>' : unit && !unit.tile ? `<p>This unit is off the board. Playing an action places it on its entry tile first.</p>` : '';
-  openSheet(`<h3>${esc(label)}</h3>${note}${opts}
-    <button class="opt" data-act="hunker"><b>Hunker down</b><small>Return this card to your supply. No action.</small></button>
-    <button class="opt" data-act="cancel">Cancel</button>`, (s) => {
-    s.querySelectorAll('[data-act]').forEach((b) => (b.onclick = () => {
-      closeSheet();
-      const k = b.dataset.act;
-      if (k === 'cancel') return;
-      if (k === 'hunker') return send({ type: 'play', card: id, action: 'hunker' });
-      if (unit && unit.suppressed) return send({ type: 'play', card: id, action: k });
-      startAction(card, unit, ct.actions.find((a) => a.k === k));
-    }));
-  });
+  if (ui.mode) return;
+  ui.focus = ui.focus === id ? null : id;
+  renderGame();
 }
 
 function actionHelp(a, card) {

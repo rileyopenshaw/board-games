@@ -728,6 +728,7 @@ export function viewFor(state, side) {
     them: {
       handCount: them.hand.length,
       play: pub(them.play),
+      discard: pub(them.discard),
       discardCount: them.discard.length,
       supply: pub(them.supply),
       removedCount: them.removed.length,
