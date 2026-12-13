@@ -1543,7 +1543,8 @@ function startAction(card, unit, a) {
       msg: `${label}. Tap one of your units to move.`, pickUnits: mine.map((u) => [u.key, '']),
       onUnit: (k) => { ui.sel = k; const u = v.units[k]; pathMode(label, u, u.tile, a.x, true, (path) => send({ ...base, unit: k, path })); },
     };
-    return renderGame();
+    renderGame();
+    return scrollToUnit(null, null);
   }
   if (a.k === 'attack' || a.k === 'suppress') {
     const attackerTile = E.effectiveTile(v, unit);
@@ -1565,14 +1566,16 @@ function startAction(card, unit, a) {
         renderGame();
       },
     };
-    return renderGame();
+    renderGame();
+    return scrollToUnit(unit && unit.key, E.effectiveTile(v, unit));
   }
   if (a.k === 'blast') {
     const tile = v.targets[v.you];
     const victims = Object.values(v.units).filter((u) => u.tile === tile);
     const desc = victims.map((u) => `${E.unitLabel(u)} ${Math.round(E.hitChance(a.x, E.defenceValue(v, null, u, true)) * 100)}%`).join(', ') || 'nobody is there';
     ui.mode = { msg: `${label} on ${tile}: ${desc}.`, hlTiles: [tile], confirm: () => send(base), confirmLabel: 'Fire' };
-    return renderGame();
+    renderGame();
+    return scrollToUnit(null, tile);
   }
   if (a.k === 'target') {
     const from = E.effectiveTile(v, unit);
@@ -1581,7 +1584,8 @@ function startAction(card, unit, a) {
       msg: `${label}. Tap a tile at least 3 away.`, hlTiles: tiles,
       onTile: (t) => { if (tiles.includes(t)) send({ ...base, tile: t }); },
     };
-    return renderGame();
+    renderGame();
+    return scrollToUnit(unit && unit.key, E.effectiveTile(v, unit));
   }
   if (a.k === 'bolster' || a.k === 'inspire') {
     const choices = a.k === 'bolster' ? bolsterChoices(card, a) : v.me.play.filter((c) => c.squad === card.squad);
@@ -1614,15 +1618,24 @@ function pathMode(label, unit, start, max, needMarker, done) {
     const next = path.length < max ? E.neighbours(v, last).filter((t) => !needMarker || v.control[t][v.you]) : [];
     ui.sel = unit.key;
     ui.mode = {
-      msg: `${label} ${E.unitLabel(unit)}${unit.tile ? '' : ' (enters at its entry tile)'}. ${path.length ? `Moving ${path.length} tile${path.length > 1 ? 's' : ''}. ` : ''}${next.length ? 'Tap a highlighted tile.' : path.length ? 'Confirm the move.' : 'No legal tiles to move to.'}`,
+      msg: `${label} ${E.unitLabel(unit)}${unit.tile ? '' : ' (enters at its entry tile)'}. ${path.length ? `Moving ${path.length} tile${path.length > 1 ? 's' : ''}. ` : ''}${next.length && path.length ? 'Tap another highlighted tile to keep going, or tap Stop here.' : next.length ? `Tap a highlighted tile${max > 1 ? `. You can move 1 to ${max} tiles` : ''}.` : path.length ? 'Confirm the move.' : 'No legal tiles to move to.'}`,
       hlTiles: next, path: [start, ...path],
       onTile: (t) => {
         if (t === path[path.length - 1]) { path.pop(); return update(); }
         if (next.includes(t)) { path.push(t); if (path.length >= max) return done(path); return update(); }
       },
-      confirm: () => done(path), canConfirm: path.length > 0, confirmLabel: 'Move here',
+      confirm: () => done(path), canConfirm: path.length > 0, confirmLabel: path.length && next.length ? 'Stop here' : 'Move here',
     };
     renderGame();
   };
   update();
+  scrollToUnit(unit.key, start);
+}
+
+// Bring a unit's token (or the tile it will enter on) to the middle of the screen.
+function scrollToUnit(key, tile) {
+  requestAnimationFrame(() => {
+    const el = (key && document.querySelector(`#board [data-unit="${key}"]`)) || (tile && document.querySelector(`#board [data-tile="${tile}"]`)) || document.getElementById('board');
+    if (el) el.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center', inline: 'center' });
+  });
 }
