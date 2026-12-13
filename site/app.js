@@ -218,8 +218,11 @@ async function send(cmd) {
 // Every new view goes through here. New log entries are played as animations: live while you watch,
 // or as a catch-up replay when you come back to the game. The last entry you have seen is kept per
 // game on this device, so the catch-up only plays once; the Replay button plays it again.
-const SEEN_KEY = (gid) => 'un-seen-' + gid;
-const RANGE_KEY = (gid) => 'un-replay-' + gid;
+// In a test game each side keeps its own memory, as if two people were sharing the game.
+const seat = () => (current.solo && current.view ? '-' + current.view.you : '');
+const SEEN_KEY = (gid, side) => 'un-seen-' + gid + (side ? '-' + side : seat());
+const RANGE_KEY = (gid) => 'un-replay-' + gid + seat();
+const SOLO_SIDE_KEY = (gid) => 'un-solo-side-' + gid;
 const lsGet = (k) => { try { const x = localStorage.getItem(k); return x === null ? null : JSON.parse(x); } catch { return null; } };
 const lsSet = (k, val) => { try { localStorage.setItem(k, JSON.stringify(val)); } catch {} };
 
@@ -230,22 +233,27 @@ const maxLogN = (v) => Math.max(0, ...v.log.map((l) => l.n));
 const isTheirs = (v, l) => l.side === E.other(v.you) || !!l.reveal;
 const worthAnimating = (v, l) => isTheirs(v, l) || !!l.dice || R.hasBoardFx(l);
 
-// In a test game the server sends both sides; show the side whose move it is unless one is pinned.
-function soloSide(sv) {
-  if (ui.soloPin) return ui.soloPin;
-  const us = sv.US;
-  if (us.phase === 'bid') return us.bids.mineDone ? 'DE' : 'US';
-  if (us.phase === 'turn') return us.active;
-  return current.view?.you || 'US';
+// In a test game the server sends both sides. You pick which side to look at, like handing the
+// device to the other player; that side then catches up on whatever it has not seen yet.
+function soloSide() {
+  return ui.soloPin || lsGet(SOLO_SIDE_KEY(current.game.id)) || 'US';
 }
 function applyView(v) {
   if (!v) return;
   if (v.solo) {
     current.solo = v;
-    const side = soloSide(v);
-    if (current.view && current.view.you !== side) ui.rot = undefined;
+    const gid0 = current.game.id;
+    // First time this test game is opened here: both sides start out up to date.
+    for (const s of E.SIDES) if (lsGet(SEEN_KEY(gid0, s)) === null) lsSet(SEEN_KEY(gid0, s), maxLogN(v[s]));
+    const side = soloSide();
+    if (current.view && current.view.you !== side) {
+      // Switching seats: stop anything still playing and treat it like the other player arriving.
+      cancelPlayback();
+      ui.rot = undefined;
+      current.view = null;
+      seen.logN = null;
+    }
     v = v[side];
-    if (current.view && v.seq === current.view.seq && v.you !== current.view.you) current.view = null;
   } else current.solo = null;
   if (current.view && v.seq < current.view.seq) return; // stale realtime message
   const gid = current.game.id;
@@ -254,7 +262,7 @@ function applyView(v) {
   let fromN = seen.logN;
   let recap = false;
   if (fromN === null) {
-    const stored = lsGet(SEEN_KEY(gid));
+    const stored = lsGet(SEEN_KEY(gid, current.solo ? v.you : null));
     fromN = typeof stored === 'number' ? stored : maxN;
     recap = true;
   }
@@ -268,7 +276,7 @@ function applyView(v) {
     return;
   }
   if (play.pendingFrom !== null) { fromN = Math.min(fromN, play.pendingFrom); recap = true; play.pendingFrom = null; }
-  lsSet(SEEN_KEY(gid), maxN);
+  lsSet(SEEN_KEY(gid, current.solo ? v.you : null), maxN);
 
   const fresh = v.log.filter((l) => l.n > fromN).sort((a, b) => a.n - b.n);
   if (play.active) {
@@ -276,8 +284,7 @@ function applyView(v) {
     if (more.length) { play.queue.push(...more); play.total += more.length; play.lastN = maxLogN({ log: more }); rememberRange(v, more); }
     return;
   }
-  // Test games: you made every move yourself, so only the dice are worth animating.
-  const show = current.solo ? !recap && fresh.some((l) => !!l.dice || !!l.reveal) : recap ? fresh.some((l) => isTheirs(v, l)) : fresh.some((l) => worthAnimating(v, l));
+  const show = recap ? fresh.some((l) => isTheirs(v, l)) : fresh.some((l) => worthAnimating(v, l));
   if (show) {
     rememberRange(v, fresh);
     startPlayback(fresh, recap, recap ? 'Catching you up' : '');
@@ -515,6 +522,13 @@ function cardBack(side, cls = '') {
   return `<div class="cardback ${side} ${cls}"><svg viewBox="-20 -20 40 40">${mark}</svg></div>`;
 }
 
+// Test game seat switcher. The side that has to act next is marked, so you know when to hand over.
+function soloBar(v) {
+  const s = current.solo;
+  const needs = (sd) => !s[sd].winner && ((s[sd].phase === 'bid' && !s[sd].bids.mineDone) || (s[sd].phase === 'turn' && s[sd].active === sd));
+  return `<div class="solobar"><span>Test game. You are playing</span>${E.SIDES.map((sd) => `<button class="btn small ${v.you === sd ? (sd === 'US' ? 'us' : 'de') : 'ghost'} ${needs(sd) && v.you !== sd ? 'needs' : ''}" data-solo="${sd}">${E.SIDE_NAME[sd]}${needs(sd) && v.you !== sd ? '<i>their move</i>' : ''}</button>`).join('')}<small>Switching sides is like handing over the device: the other side catches up on what it missed.</small></div>`;
+}
+
 function renderGame() {
   const v0 = current.view;
   if (!v0) return;
@@ -535,7 +549,7 @@ function renderGame() {
   $app.innerHTML = `
   <div class="game">
     <div>
-      ${current.solo ? `<div class="solobar"><span>Test game. Playing as</span>${['US', 'DE'].map((s) => `<button class="btn small ${v.you === s ? (s === 'US' ? 'us' : 'de') : 'ghost'}" data-solo="${s}">${E.SIDE_NAME[s]}</button>`).join('')}<button class="btn small ${ui.soloPin ? 'ghost' : 'dark'}" data-solo="auto">Auto</button></div>` : ''}
+      ${current.solo ? soloBar(v) : ''}
       <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}<span>Round ${v.round}</span><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div>
       <div class="board-wrap" id="board">
         ${boardSVG(v)}
@@ -586,8 +600,10 @@ function wireGame() {
     confirmSheet(playable ? `End your turn with ${playable} playable card${playable > 1 ? 's' : ''} left? They will be discarded.` : 'End your turn?', 'End turn', () => send({ type: 'endTurn' }));
   };
   document.querySelectorAll('[data-solo]').forEach((b) => (b.onclick = () => {
-    ui.soloPin = b.dataset.solo === 'auto' ? null : b.dataset.solo;
-    ui.mode = null; ui.sel = null; ui.cardSel = null;
+    if (b.dataset.solo === current.view.you) return;
+    ui.soloPin = b.dataset.solo;
+    lsSet(SOLO_SIDE_KEY(current.game.id), ui.soloPin);
+    ui.mode = null; ui.sel = null; ui.cardSel = null; ui.bidPick = null;
     applyView(current.solo);
   }));
   const dg = document.getElementById('delgame');

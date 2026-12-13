@@ -324,3 +324,7 @@ svg.tilepick .unit { pointer-events: none; }
 .initburst { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-family: 'Oswald'; font-size: 18px; text-transform: uppercase; color: #2b2a24; background: linear-gradient(180deg, #ffe8a3, #e3a92c); padding: 4px 14px; border-radius: 16px; box-shadow: 0 0 18px 4px rgba(242,193,78,.85), 0 3px 8px rgba(0,0,0,.4); white-space: nowrap; pointer-events: none; animation: burst 2.2s ease-out both; z-index: 4; }
 @keyframes burst { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.5); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } 70% { opacity: 1; transform: translate(-50%, -60%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -90%) scale(1); } }
 @media (max-width: 420px) { .flip, .flip .back .cardback.full, .nocard { width: 118px; height: 176px; } .revface { transform: scale(.92); transform-origin: top center; } .revrow { gap: 6px; } .initburst { font-size: 16px; } }
+.solobar small { flex-basis: 100%; color: #8a6d2a; font-size: 12.5px; }
+.solobar .btn.needs { position: relative; border-color: #e3a92c; animation: needs 1.4s ease-in-out infinite; }
+.solobar .btn.needs i { font-style: normal; font-size: 11px; margin-left: 6px; background: #e3a92c; color: #2b2a24; padding: 0 6px; border-radius: 8px; }
+@keyframes needs { 50% { box-shadow: 0 0 0 4px rgba(242,193,78,.45); } }
