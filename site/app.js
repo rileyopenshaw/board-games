@@ -231,7 +231,9 @@ const play = { active: false, board: null, queue: [], recap: false, label: '', s
 
 const maxLogN = (v) => Math.max(0, ...v.log.map((l) => l.n));
 const isTheirs = (v, l) => l.side === E.other(v.you) || !!l.reveal;
-const worthAnimating = (v, l) => isTheirs(v, l) || !!l.dice || R.hasBoardFx(l);
+// Fog of War moving from a supply to a discard pile: Conceal, or Scout entering new tiles.
+const fogMove = (l) => (/used Conceal: .* takes a Fog of War card\.$/.test(l.text) ? { side: E.other(l.side), n: 1 } : (m => (m ? { side: l.side, n: +m[1] } : null))(/scouted to .*, adding (\d+) Fog of War/.exec(l.text)));
+const worthAnimating = (v, l) => isTheirs(v, l) || !!l.dice || R.hasBoardFx(l) || !!fogMove(l);
 
 // In a test game the server sends both sides. You pick which side to look at, like handing the
 // device to the other player; that side then catches up on whatever it has not seen yet.
@@ -345,7 +347,7 @@ function clusters(cards) {
   const order = Object.values(groups).sort((a, b) => E.CARD_TYPES[b[0].type].init - E.CARD_TYPES[a[0].type].init || (a[0].squad || '').localeCompare(b[0].squad || ''));
   return `<div class="clusters">${order.map((g) => {
     const shown = g.slice(0, 4);
-    return `<div class="stack" style="--n:${shown.length}">${shown.map((c, i) => `<div class="fan" style="--i:${i};--r:${(i - (shown.length - 1) / 2) * 5}deg">${tinyCard(c)}</div>`).join('')}<span class="count">×${g.length}</span></div>`;
+    return `<div class="stack ${g[0].type === 'FogOfWar' ? 'fogstack' : ''}" style="--n:${shown.length}">${shown.map((c, i) => `<div class="fan" style="--i:${i};--r:${(i - (shown.length - 1) / 2) * 5}deg">${tinyCard(c)}</div>`).join('')}<span class="count">×${g.length}</span></div>`;
   }).join('')}</div>`;
 }
 
@@ -600,7 +602,7 @@ function renderGame() {
   const v = boardView();
   const g = current.game;
   const before = captureCards();
-  const st = play.active ? { cls: 'wait replay', text: play.recap ? 'Catching you up' : `${E.SIDE_NAME[E.other(v.you)]} is taking their turn` } : statusLine(v);
+  const st = play.active && (play.recap || play.side !== v.you) ? { cls: 'wait replay', text: play.recap ? 'Catching you up' : `${E.SIDE_NAME[E.other(v.you)]} is taking their turn` } : statusLine(v);
   const canReplay = !play.active && replayRange(v0);
   const lastLog = v.log.slice().reverse();
   const bidding = v.phase === 'bid' && !v.winner && !play.active;
@@ -678,7 +680,7 @@ function captureCards() {
   document.querySelectorAll('#app [data-card]').forEach((el) => {
     if (el.closest('.revealov') || el.classList.contains('flying')) return;
     const r = el.getBoundingClientRect();
-    if (r.width) out.cards[el.dataset.card] = { r, html: el.outerHTML };
+    if (r.width) out.cards[el.dataset.card] = { r, html: el.outerHTML, fogSupply: !!el.closest('.clusters') && el.classList.contains('fog') };
   });
   document.querySelectorAll('#app [data-zone]').forEach((el) => (out.zones[el.dataset.zone] = el.getBoundingClientRect()));
   out.oppHand = current.view.them ? current.view.them.handCount : 0;
@@ -735,7 +737,7 @@ function animateCards(before) {
   }
   // Cards that are no longer drawn individually fly to the pile that now holds them.
   for (const [id, info] of Object.entries(before.cards)) {
-    if (now[id]) continue;
+    if (now[id] || info.fogSupply) continue;
     const z = zoneOf(v, id);
     const gone = z === `${v.you}-removed` || (!id.startsWith(v.you) && z === `${E.other(v.you)}-hand` && (v.them.removedCount || 0) > before.oppRemoved);
     if (gone) { moves.push(() => flingAway(info)); continue; }
@@ -878,6 +880,7 @@ async function startPlayback(entries, recap, label) {
   play.pendingTheirBid = entries.some((l) => l.side === E.other(v.you) && /initiative card\.$/.test(l.text));
   play.board = R.boardBefore(v, entries[0].n);
   play.round = entries[0].round;
+  play.side = entries[0].reveal ? null : entries[0].side;
   seen.points = { ...boardView().points };
   ui.mode = null; ui.sel = null; ui.cardSel = null;
   renderGame();
@@ -991,6 +994,7 @@ async function playEntry(l) {
   const captions = !mine || play.recap;
   const text = narrate(l, v.tiles);
   play.round = l.round;
+  play.side = l.reveal ? null : l.side;
   await syncBoard(R.boardBefore(v, l.n));
 
   if (l.reveal) {
@@ -1013,12 +1017,20 @@ async function playEntry(l) {
     await afterFx(l, true);
     return captions ? wait(700) : null;
   }
+  const fog = fogMove(l);
   if (R.hasBoardFx(l)) {
     if (captions) setCaption({ side: l.side, text });
     showBoard();
     const t0 = performance.now();
     await animateFx(l, mine && !play.recap ? 260 : 520);
+    if (fog) await flyFog(fog.side, fog.n);
     if (captions) await wait(Math.max(600, readTime(text) - (performance.now() - t0)));
+    return;
+  }
+  if (fog) {
+    if (captions) setCaption({ side: l.side, text });
+    await flyFog(fog.side, fog.n);
+    if (captions) await wait(500);
     return;
   }
   if (!captions) return;
@@ -1057,6 +1069,46 @@ function dropTheirBid(l) {
 }
 
 // Bring the map back on screen before something happens on it.
+// A Fog of War card lifts off a supply and lands face up on that side's discard pile.
+async function flyFog(side, n = 1) {
+  const pileEl = document.querySelector(`#app [data-zone="${side}-discard"]`);
+  const supEl = document.querySelector(`#app [data-zone="${side}-supply"]`);
+  if (!pileEl || !supEl || reduceMotion()) return;
+  const zone = pileEl.closest('.zone');
+  const zr = zone.getBoundingClientRect();
+  if (zr.top < 60 || zr.bottom > innerHeight) {
+    (side === current.view.you ? pileEl : supEl).scrollIntoView({ behavior: 'smooth', block: 'center' });
+    await wait(550);
+  }
+  const src = (supEl.querySelector('.fogstack') || supEl).getBoundingClientRect();
+  const dst = pileEl.getBoundingClientRect();
+  const fogCard = tinyCard({ side, type: 'FogOfWar', squad: null, id: '' });
+  for (let i = 0; i < Math.min(n, 4); i++) {
+    const g = document.createElement('div');
+    g.innerHTML = fogCard;
+    const el = g.firstElementChild;
+    el.classList.add('flying', 'fogfly');
+    Object.assign(el.style, { position: 'fixed', left: src.left + 'px', top: src.top + 'px', margin: 0, zIndex: 65, pointerEvents: 'none' });
+    document.body.appendChild(el);
+    const dx = dst.left - src.left, dy = dst.top - src.top;
+    el.animate([
+      { transform: 'translate(0,0) rotate(0) scale(1)', offset: 0 },
+      { transform: 'translate(0,-26px) rotate(-8deg) scale(1.15)', offset: 0.25 },
+      { transform: `translate(${dx * 0.55}px,${dy * 0.55 - 50}px) rotate(6deg) scale(1.1)`, offset: 0.6 },
+      { transform: `translate(${dx}px,${dy}px) rotate(0) scale(1)`, offset: 1 },
+    ], { duration: 900, delay: i * 220, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => {
+      el.remove();
+      pileEl.classList.remove('fogland'); void pileEl.offsetWidth; pileEl.classList.add('fogland');
+    };
+  }
+  const tag = document.createElement('div');
+  tag.className = 'fogtag';
+  tag.textContent = `+${n} Fog of War`;
+  Object.assign(tag.style, { left: dst.left + dst.width / 2 + 'px', top: dst.top - 6 + 'px' });
+  setTimeout(() => { document.body.appendChild(tag); setTimeout(() => tag.remove(), 1400); }, 700 + (Math.min(n, 4) - 1) * 220);
+  await wait(1250 + (Math.min(n, 4) - 1) * 220);
+}
+
 function showBoard() {
   const b = document.getElementById('board');
   if (!b) return;
