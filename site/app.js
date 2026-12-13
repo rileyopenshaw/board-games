@@ -480,8 +480,8 @@ function statusLine(v) {
   const opp = E.SIDE_NAME[E.other(v.you)];
   if (v.winner) return { cls: 'over', text: v.winner === v.you ? `Victory! ${v.winReason}` : `Defeat. ${v.winReason}` };
   if (v.phase === 'bid') {
-    if (!v.bids.mineDone) return { cls: 'mine', text: 'Choose a card to bid for initiative' };
-    return { cls: 'wait', text: `Bid placed. Tap another card to change it until ${opp} bids.` };
+    if (!v.bids.mineDone) return { cls: 'mine bidding', text: 'Initiative bidding: pick a card from your hand' };
+    return { cls: 'wait bidding', text: `Bid placed. Waiting for ${opp} to bid` };
   }
   if (v.active === v.you) return { cls: 'mine', text: 'Your turn: play cards' };
   return { cls: 'wait', text: `${opp} is taking their turn` };
@@ -524,7 +524,14 @@ function renderGame() {
   const canReplay = !play.active && replayRange(v0);
   const oppName = v.you === 'US' ? g.de_name : g.us_name;
   const lastLog = v.log.slice().reverse();
-  const handCls = (c) => [ui.cardSel === c.id ? 'sel' : '', v.phase === 'bid' && v.bids.mine === c.id ? 'bid' : ''].join(' ');
+  const bidding = v.phase === 'bid' && !v.winner && !play.active;
+  if (!bidding) ui.bidPick = null;
+  const handCls = (c) => [ui.cardSel === c.id ? 'sel' : '', v.phase === 'bid' && v.bids.mine === c.id ? 'bid' : '', bidding && ui.bidPick === c.id ? 'raised' : ''].join(' ');
+  const handCard = (c) => {
+    if (!bidding || ui.bidPick !== c.id) return A.cardFace(c, handCls(c));
+    const act = v.bids.mine === c.id ? ['remove', 'Remove bid'] : v.bids.mineDone ? ['change', 'Change bid'] : ['bid', 'Bid'];
+    return `<div class="cardwrap">${A.cardFace(c, handCls(c))}<button class="cardact ${act[0]}" data-bidact="${act[0]}" data-id="${c.id}">${act[1]}</button></div>`;
+  };
   $app.innerHTML = `
   <div class="game">
     <div>
@@ -535,12 +542,13 @@ function renderGame() {
       </div>
       <div class="objectives">${[v.you, E.other(v.you)].map((s) => objectiveBar(v, s)).join('')}</div>
       ${ui.mode ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>` : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
-      <div class="panel" style="margin-top:12px">
+      <div class="panel ${bidding ? 'bidpanel' : ''}" style="margin-top:12px">
         ${bidTray(v)}
+        ${bidding ? `<div class="bidhead"><b>Initiative bidding</b><span>Bid one card. The higher number goes first this round${v.initiative ? `, and a tie stays with ${v.initiative === v.you ? 'you' : E.SIDE_NAME[v.initiative]}` : ''}. Your bid card is discarded. ${v.bids.mineDone ? 'Tap another card to change your bid, or tap your bid to remove it.' : 'Tap a card to raise it, then tap Bid.'}</span></div>` : ''}
         <div class="row handhead"><h3>Your hand (${v.me.hand.length})</h3>
           ${v.canUndo ? '<button class="btn small ghost" id="undo">Undo</button>' : ''}
           ${myTurn() ? '<button class="btn small" id="endturn">End turn</button>' : ''}</div>
-        <div class="hand" id="hand">${v.me.hand.map((c) => A.cardFace(c, handCls(c))).join('') || '<p class="muted">No cards in hand.</p>'}</div>
+        <div class="hand ${bidding ? 'bidhand' : ''}" id="hand">${v.me.hand.map(handCard).join('') || '<p class="muted">No cards in hand.</p>'}</div>
         ${v.me.play.length ? `<h3 style="margin:8px 0 4px">Played this turn</h3>${clusters(v.me.play)}` : ''}
       </div>
     </div>
@@ -586,6 +594,14 @@ function wireGame() {
   if (dg) dg.onclick = () => confirmSheet('Delete this game for good? This cannot be undone.', 'Delete game', async () => {
     try { await call({ op: 'delete', gameId: current.game.id }); location.hash = ''; } catch (er) { toast(er.message); }
   });
+  document.querySelectorAll('[data-bidact]').forEach((b) => (b.onclick = (e) => {
+    e.stopPropagation();
+    const id = b.dataset.id;
+    ui.bidPick = null;
+    if (b.dataset.bidact === 'remove') return send({ type: 'unbid' });
+    flyBid(id);
+    send({ type: 'bid', card: id });
+  }));
   const un = document.getElementById('undo');
   if (un) un.onclick = () => { if (!play.active) send({ type: 'undo' }); };
   document.getElementById('rotate').onclick = () => { ui.rot = ((ui.rot ?? 0) + 90) % 360; setRot(ui.rot); renderGame(); };
@@ -1081,13 +1097,8 @@ function onCardTap(id) {
   if (!card || v.winner) return;
   const label = E.cardLabel(card);
   if (v.phase === 'bid') {
-    if (v.bids.mine === id) return toast('This is already your bid. Tap another card to change it.');
-    const change = v.bids.mineDone;
-    openSheet(`<h3>${change ? 'Change bid to' : 'Bid'} ${esc(label)}?</h3><p>Initiative value <b>${E.CARD_TYPES[card.type].init}</b>. You can change your bid until your opponent bids. The card is discarded after the reveal.</p>
-      <button class="opt" id="ok"><b>${change ? 'Change bid' : 'Bid this card'}</b></button><button class="opt" id="no">Cancel</button>`, (s) => {
-      s.querySelector('#ok').onclick = () => { closeSheet(); flyBid(id); send({ type: 'bid', card: id }); };
-      s.querySelector('#no').onclick = closeSheet;
-    });
+    ui.bidPick = ui.bidPick === id ? null : id;
+    renderGame();
     return;
   }
   if (!myTurn()) return toast('Wait for your turn.');

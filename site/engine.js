@@ -456,6 +456,15 @@ export function applyCommand(state, side, cmd, rng = Math.random) {
     return state;
   }
 
+  if (cmd.type === 'unbid') {
+    req(state.phase === 'bid', 'It is not time to bid.');
+    req(state.bids[side] && state.bids[side] !== 'none', 'You have no bid to take back.');
+    state.bids[side] = null;
+    log(state, side, `${SIDE_NAME[side]} took back their initiative card.`);
+    state.seq++;
+    return state;
+  }
+
   req(state.phase === 'turn', 'Wait for both initiative cards to be revealed.');
   req(state.active === side, "It is not your turn.");
 

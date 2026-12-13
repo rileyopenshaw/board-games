@@ -208,6 +208,7 @@ export function narrate(entry, tiles) {
   if ((m = text.match(/^(US|Germany) ended their turn\.$/))) return `${ADJ[m[1]]} orders are carried out. The ${ADJ[m[1]]}s wait for the enemy's move.`;
   if ((m = text.match(/^(US|Germany) (chose an|changed their) initiative card\.$/))) return m[2] === 'chose an' ? `The ${ADJ[m[1]]} commander makes a plan.` : `The ${ADJ[m[1]]} commander changes the plan.`;
   if ((m = text.match(/^(US|Germany) took back their last action\.$/))) return `The ${ADJ[m[1]]} commander countermands the last order.`;
+  if ((m = text.match(/^(US|Germany) took back their initiative card\.$/))) return `The ${ADJ[m[1]]} commander tears up the plan and starts over.`;
   if ((m = text.match(/^(US|Germany) shuffled their discard pile into a new deck\.$/))) return `The ${ADJ[m[1]]} platoon regroups (discard pile shuffled into a new deck).`;
   if ((m = text.match(/^Round (\d+) begins/))) return `Round ${m[1]}. ${pick(['Mist hangs low over the hedgerows.', 'Artillery rumbles somewhere to the north.', 'The smell of cordite drifts across the fields.', 'A church bell tolls in the distance.', 'Smoke rises from a burning farmhouse.', 'Somewhere a dog is barking at the guns.'], n)} Both sides draw 4 cards.`;
 
