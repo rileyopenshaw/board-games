@@ -283,7 +283,6 @@ function boardSVG(v) {
     s += `<rect class="base" x="2" y="2" width="${TW - 4}" height="${TH - 4}" rx="6" fill="none"/>`;
     // cover shield
     s += `<path d="M10 ${TH - 32} h24 v11 q0 11 -12 15 q-12 -4 -12 -15z" fill="#2b2a24" stroke="#fff" stroke-width="1.5"/><text x="22" y="${TH - 14}" font-size="13" fill="#fff" text-anchor="middle" font-family="Oswald">${t.cover === 'hill' ? '3/1' : t.cover}</text>`;
-    s += `<text x="${TW - 10}" y="${TH - 10}" font-size="15" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width="3" paint-order="stroke" text-anchor="end" font-family="Oswald">${t.id}</text>`;
     // objective flag: gold and glowing when someone controls it
     if (t.obj) {
       const owner = E.SIDES.find((sd) => v.control[t.id][sd] === 'controlled');
@@ -524,7 +523,7 @@ function onCardTap(id) {
     const why = actionBlocked(card, unit, a);
     return `<button class="opt" data-act="${a.k}" ${why ? 'disabled' : ''}><b>${E.ACTION_NAME[a.k]}${a.x ? ' ' + a.x : ''}${a.squad ? ' ' + card.squad : ''}</b><small>${why || actionHelp(a, card)}</small></button>`;
   }).join('');
-  const note = unit && unit.suppressed ? '<p><b>This unit is suppressed.</b> Choosing any action only rallies it (flips it to ready) without taking the action.</p>' : unit && !unit.tile ? `<p>This unit is off the board. Playing an action places it at ${E.spawnTile(v, unit) || '?'} first.</p>` : '';
+  const note = unit && unit.suppressed ? '<p><b>This unit is suppressed.</b> Choosing any action only rallies it (flips it to ready) without taking the action.</p>' : unit && !unit.tile ? `<p>This unit is off the board. Playing an action places it on its entry tile first.</p>` : '';
   openSheet(`<h3>${esc(label)}</h3>${note}${opts}
     <button class="opt" data-act="hunker"><b>Hunker down</b><small>Return this card to your supply. No action.</small></button>
     <button class="opt" data-act="cancel">Cancel</button>`, (s) => {
@@ -666,7 +665,7 @@ function pathMode(label, unit, start, max, needMarker, done) {
     const next = path.length < max ? E.neighbours(v, last).filter((t) => !needMarker || v.control[t][v.you]) : [];
     ui.sel = unit.key;
     ui.mode = {
-      msg: `${label} ${E.unitLabel(unit)}${unit.tile ? '' : ' (enters at ' + start + ')'}. ${path.length ? 'Path: ' + path.join(' → ') + '. ' : ''}${next.length ? 'Tap a highlighted tile.' : path.length ? 'Confirm the move.' : 'No legal tiles to move to.'}`,
+      msg: `${label} ${E.unitLabel(unit)}${unit.tile ? '' : ' (enters at its entry tile)'}. ${path.length ? `Moving ${path.length} tile${path.length > 1 ? 's' : ''}. ` : ''}${next.length ? 'Tap a highlighted tile.' : path.length ? 'Confirm the move.' : 'No legal tiles to move to.'}`,
       hlTiles: next, path: [start, ...path],
       onTile: (t) => {
         if (t === path[path.length - 1]) { path.pop(); return update(); }
