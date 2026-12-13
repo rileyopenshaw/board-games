@@ -545,7 +545,8 @@ function soloBar(v) {
 function pile(kind, side, v) {
   const mine = side === v.you;
   if (kind === 'deck') {
-    const n = mine ? v.me.deckCount : v.them.deckCount;
+    const held = play.active && play.hold ? (mine ? play.hold.mine.length : play.hold.opp) : 0; // cards not dealt yet in a replay
+    const n = (mine ? v.me.deckCount : v.them.deckCount) + held;
     return `<div class="pile" data-zone="${side}-deck">${n ? cardBack(side, 'pileback') : '<div class="pileempty"></div>'}<b class="pcount">${n}</b><span>Deck</span></div>`;
   }
   if (kind === 'discard') {
@@ -599,7 +600,7 @@ function oppZone(v) {
   const g = current.game;
   const name = (opp === 'US' ? g.us_name : g.de_name) || E.SIDE_NAME[opp];
   const extra = pendingCas(opp);
-  const n = (v.them.hand ? v.them.hand.length : v.them.handCount) + extra.length;
+  const n = (v.them.hand ? v.them.hand.length : Math.max(0, v.them.handCount - (play.active && play.hold ? play.hold.opp : 0))) + extra.length;
   // Mirrors your side: supply on the outside, then piles, hand, and the play area nearest the map.
   return `<section class="zone them ${opp}">
     <div class="zonehead"><b>${E.SIDE_NAME[opp]}</b><span>${esc(name)}</span></div>
@@ -656,7 +657,7 @@ function renderGame() {
     return `<div class="cardwrap">${A.cardFace(c, handCls(c))}<button class="cardact ${act[0]}" data-bidact="${act[0]}" data-id="${c.id}">${act[1]}</button></div>`;
   };
   const me = v.you, opp = E.other(me);
-  const handList = v.me.hand.filter((c) => !(bidding && c.id === v.bids.mine)).concat(pendingCas(me).map((c) => c.card));
+  const handList = v.me.hand.filter((c) => !(bidding && c.id === v.bids.mine) && !(play.active && play.hold && play.hold.mine.includes(c.id))).concat(pendingCas(me).map((c) => c.card));
   $app.innerHTML = `
   <div class="table ${ui.mode && !ui.mode.noBar ? 'hasmode' : ''}">
     ${current.solo ? soloBar(v) : ''}
@@ -723,7 +724,7 @@ function captureCards() {
     if (r.width) out.cards[el.dataset.card] = { r, html: el.outerHTML, fogSupply: !!el.closest('.clusters') && el.classList.contains('fog') };
   });
   document.querySelectorAll('#app [data-zone]').forEach((el) => (out.zones[el.dataset.zone] = el.getBoundingClientRect()));
-  out.oppHand = current.view.them ? current.view.them.handCount : 0;
+  out.oppHand = document.querySelectorAll('#app .hand.opp > .cardback, #app .hand.opp .ohc').length;
   out.you = current.view.you;
   out.oppRemoved = current.view.them ? current.view.them.removedCount || 0 : 0;
   return out;
@@ -752,17 +753,56 @@ function flingAway(info) {
   ], { duration: 650, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' }).onfinish = () => el.remove();
 }
 
+// Cards drawn into a hand: each one leaves the deck face down, glides to its place and turns over.
+// They come one at a time, after anything leaving the hand has gone.
+function drawCardsFx(draws, delay) {
+  draws.forEach(([el]) => (el.style.visibility = 'hidden'));
+  const mine = draws.filter(([, sd]) => sd === current.view.you);
+  let lead = delay;
+  if (mine.length) {
+    const h = document.getElementById('hand');
+    const r = h && h.getBoundingClientRect();
+    if (r && (r.top < 90 || r.bottom > innerHeight - 20)) { h.scrollIntoView({ behavior: 'smooth', block: 'center' }); lead += 500; }
+  }
+  draws.forEach(([el, side], i) => setTimeout(() => {
+    if (!el.isConnected) return;
+    const deck = document.querySelector(`#app [data-zone="${side}-deck"]`);
+    const b = el.getBoundingClientRect();
+    if (!deck) { el.style.visibility = ''; return; }
+    const d = deck.getBoundingClientRect();
+    const g = document.createElement('div');
+    g.innerHTML = cardBack(side, 'full');
+    const back = g.firstElementChild;
+    Object.assign(back.style, { position: 'fixed', left: b.left + 'px', top: b.top + 'px', margin: 0, zIndex: 60, pointerEvents: 'none', transformOrigin: 'top left', boxSizing: 'border-box', width: b.width + 'px', height: b.height + 'px' });
+    document.body.appendChild(back);
+    const sx = Math.min(d.width, 70) / b.width;
+    back.animate([
+      { transform: `translate(${d.left - b.left}px,${d.top - b.top}px) scale(${sx})` },
+      { transform: `translate(${(d.left - b.left) * 0.4}px,${(d.top - b.top) * 0.4 - 30}px) scale(${(sx + 1) / 2}) rotate(-4deg)`, offset: 0.5 },
+      { transform: 'translate(0,0) scale(1)' },
+    ], { duration: 520, easing: 'cubic-bezier(.3,.7,.3,1)' }).onfinish = () => {
+      back.remove();
+      el.style.visibility = '';
+      if (!el.classList.contains('cardback')) el.animate([{ transform: 'perspective(600px) rotateY(90deg)' }, { transform: 'perspective(600px) rotateY(0)' }], { duration: 280, easing: 'ease-out' });
+    };
+  }, lead + i * 300));
+}
+
 function animateCards(before) {
   const v = current.view;
   if (!v || reduceMotion() || before.you !== v.you || !Object.keys(before.cards).length) return;
   const zoneRect = (z) => { const el = document.querySelector(`#app [data-zone="${z}"]`); return el ? el.getBoundingClientRect() : before.zones[z]; };
   const moves = [];
+  const draws = []; // [element, side] for cards arriving in a hand from that side's deck
+  let outs = 0;
   const now = {};
   document.querySelectorAll('#app [data-card]').forEach((el) => { if (!el.closest('.revealov')) now[el.dataset.card] = el; });
   for (const [id, el] of Object.entries(now)) {
     if (el.classList.contains('landing') || el.closest('.bidtray') || id.startsWith('cas')) continue;
     const b = el.getBoundingClientRect();
     let a = before.cards[id] ? before.cards[id].r : null;
+    if (!a && el.closest('#hand')) { draws.push([el, v.you]); continue; }
+    if (!a && el.closest('.hand.opp')) { draws.push([el, E.other(v.you)]); continue; }
     if (!a) {
       // New on screen: it came from a pile or a hidden hand.
       const z = id.startsWith(v.you) ? `${v.you}-deck` : `${E.other(v.you)}-hand`;
@@ -780,7 +820,7 @@ function animateCards(before) {
     if (now[id] || info.fogSupply || id.startsWith('cas')) continue;
     const z = zoneOf(v, id);
     const gone = z === `${v.you}-removed` || (!id.startsWith(v.you) && z === `${E.other(v.you)}-hand` && (v.them.removedCount || 0) > before.oppRemoved);
-    if (gone) { if (!play.active) moves.push(() => flingAway(info)); continue; } // during a replay the casualty is shown with its hit
+    if (gone) { if (!play.active) { outs++; moves.push(() => flingAway(info)); } continue; } // during a replay the casualty is shown with its hit
     const to = zoneRect(z);
     if (!to) continue;
     moves.push(() => {
@@ -796,21 +836,13 @@ function animateCards(before) {
       ], { duration: 560, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }).onfinish = () => el.remove();
     });
   }
-  // The opponent drew cards: face-down cards slide from their deck into their hand.
-  const drawn = v.them.handCount - before.oppHand;
-  const od = before.zones[`${E.other(v.you)}-deck`], oh = zoneRect(`${E.other(v.you)}-hand`);
-  if (drawn > 0 && od && oh) {
-    for (let i = 0; i < Math.min(drawn, 6); i++) moves.push(() => {
-      const el = document.createElement('div');
-      el.innerHTML = cardBack(E.other(v.you), 'handback');
-      const c = el.firstElementChild;
-      Object.assign(c.style, { position: 'fixed', left: od.left + 'px', top: od.top + 'px', zIndex: 60, pointerEvents: 'none' });
-      document.body.appendChild(c);
-      c.animate([{ transform: 'translate(0,0)' }, { transform: `translate(${oh.left + 20 * i - od.left}px,${oh.top - od.top}px)` }], { duration: 500, delay: i * 90, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }).onfinish = () => c.remove();
-    });
-  }
-  if (moves.length > 40) return; // a full redraw (new game or new side): no animation
+  // The opponent drew face-down cards: the newest backs in their hand come from their deck.
+  const backs = [...document.querySelectorAll('#app .hand.opp > .cardback')];
+  const drawnBacks = backs.length && !v.them.hand ? Math.max(0, backs.length - before.oppHand) : 0;
+  backs.slice(backs.length - drawnBacks).forEach((el) => draws.push([el, E.other(v.you)]));
+  if (moves.length + draws.length > 40) return; // a full redraw (new game or new side): no animation
   moves.forEach((f) => f());
+  if (draws.length) drawCardsFx(draws, outs ? 750 : moves.length ? 350 : 0);
 }
 
 
@@ -932,6 +964,7 @@ function cancelPlayback() {
   play.active = false;
   play.board = null;
   play.pendingCas = [];
+  play.hold = null;
 }
 
 async function startPlayback(entries, recap, label) {
@@ -947,6 +980,8 @@ async function startPlayback(entries, recap, label) {
   play.side = entries[0].reveal ? null : entries[0].side;
   // Cards lost from a hand stay in view until their hit is shown, so the dice aren't spoiled.
   play.pendingCas = entries.map((l) => casualtyOf(v, l)).filter((c) => c && c.zone === 'hand');
+  // A new round inside the replay: hold the freshly drawn hands back until that point, then deal them.
+  play.hold = entries.some((l) => /^Round \d+ begins/.test(l.text)) ? { mine: v.me.hand.map((c) => c.id), opp: v.them.handCount } : null;
   seen.points = { ...boardView().points };
   ui.mode = null; ui.sel = null; ui.cardSel = null;
   renderGame();
@@ -971,6 +1006,7 @@ async function startPlayback(entries, recap, label) {
   play.active = false;
   play.board = null;
   play.pendingCas = [];
+  play.hold = null;
   if (token !== play.token) return;
   renderGame();
   seen.points = { ...current.view.points };
@@ -1074,6 +1110,12 @@ async function playEntry(l) {
     if (mine) return;
     dropTheirBid(l);
     setCaption({ side: l.side, text: `${E.SIDE_NAME[l.side]} ${/changed/.test(l.text) ? 'switched their' : /took back/.test(l.text) ? 'took back their' : 'placed an'} initiative bid${/took back/.test(l.text) ? '' : ', face down'}.` });
+    return wait(2200);
+  }
+  if (/^Round \d+ begins/.test(l.text) && play.hold) {
+    if (captions) setCaption({ side: null, text: `Round ${l.round} begins. Both sides draw 4 cards.` });
+    play.hold = null;
+    renderGame();
     return wait(2200);
   }
   if (l.dice) {
