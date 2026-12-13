@@ -544,8 +544,7 @@ function pile(kind, side, v) {
     const top = list[list.length - 1];
     return `<div class="pile" data-zone="${side}-discard">${top ? tinyCard(top) : n ? cardBack(side, 'pileback') : '<div class="pileempty"></div>'}<b class="pcount">${n}</b><span>Discard</span></div>`;
   }
-  const n = mine ? v.me.removed.length : v.them.removedCount;
-  return `<div class="pile out" data-zone="${side}-removed"><div class="pileempty x">${n ? '✕' : ''}</div><b class="pcount">${n}</b><span>Out</span></div>`;
+  return '';
 }
 
 function playRow(cards, side) {
@@ -562,7 +561,7 @@ function oppZone(v) {
     <div class="zrow"><div class="zlabel">Supply</div><div data-zone="${opp}-supply">${clusters(v.them.supply)}</div></div>
     <div class="zrow piles">${pile('deck', opp, v)}
       ${oppHand(v, opp, n)}
-      ${pile('discard', opp, v)}${pile('removed', opp, v)}</div>
+      ${pile('discard', opp, v)}</div>
     <div class="zrow"><div class="zlabel">Play area</div>${playRow(v.them.play, opp)}</div>
   </section>`;
 }
@@ -617,7 +616,7 @@ function renderGame() {
         ${myTurn() ? '<button class="btn small" id="endturn">End turn</button>' : ''}</div>
       ${myTurn() && !ui.focus && !ui.mode ? '<div class="hint">Tap a card to see what it can do.</div>' : ''}
       <div class="hand ${bidding ? 'bidhand' : ''} ${ui.focus ? 'focushand' : ''}" id="hand" data-zone="${me}-hand">${handList.map(handCard).join('') || '<p class="muted">No cards in hand.</p>'}</div>
-      <div class="zrow piles">${pile('deck', me, v)}${pile('discard', me, v)}${pile('removed', me, v)}</div>
+      <div class="zrow piles">${pile('deck', me, v)}${pile('discard', me, v)}</div>
       <div class="zrow"><div class="zlabel">Your supply</div><div data-zone="${me}-supply">${clusters(v.me.supply)}</div></div>
     </section>
     <details class="panel logpanel" ${ui.logOpen ? 'open' : ''}><summary>Battle log</summary><div class="log">${lastLog.map((l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d}</b>`).join('')}</span> ` : ''}${esc(narrate(l, v.tiles))}</div>`).join('')}</div></details>
@@ -667,6 +666,7 @@ function captureCards() {
   document.querySelectorAll('#app [data-zone]').forEach((el) => (out.zones[el.dataset.zone] = el.getBoundingClientRect()));
   out.oppHand = current.view.them ? current.view.them.handCount : 0;
   out.you = current.view.you;
+  out.oppRemoved = current.view.them ? current.view.them.removedCount || 0 : 0;
   return out;
 }
 
@@ -675,6 +675,22 @@ function zoneOf(v, id) {
   for (const z of ['hand', 'play', 'discard', 'supply', 'removed']) if ((v.me[z] || []).some((c) => c.id === id)) return `${me}-${z}`;
   for (const z of ['hand', 'play', 'discard', 'supply']) if ((v.them[z] || []).some((c) => c.id === id)) return `${opp}-${z}`;
   return id.startsWith(me) ? `${me}-deck` : `${opp}-hand`;
+}
+
+// A card leaving the game is flung off the side of the screen, spinning as it goes.
+function flingAway(info) {
+  const g = document.createElement('div');
+  g.innerHTML = info.html;
+  const el = g.firstElementChild;
+  el.classList.add('flying');
+  Object.assign(el.style, { position: 'fixed', left: info.r.left + 'px', top: info.r.top + 'px', width: info.r.width + 'px', margin: 0, zIndex: 60, transformOrigin: 'center', pointerEvents: 'none' });
+  document.body.appendChild(el);
+  const dx = window.innerWidth - info.r.left + info.r.width;
+  el.animate([
+    { transform: 'translate(0,0) rotate(0deg)', opacity: 1 },
+    { transform: 'translate(-12px,-18px) rotate(-6deg) scale(1.05)', opacity: 1, offset: 0.15 },
+    { transform: `translate(${dx}px,-140px) rotate(48deg) scale(.9)`, opacity: 0.9 },
+  ], { duration: 650, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' }).onfinish = () => el.remove();
 }
 
 function animateCards(before) {
@@ -703,7 +719,10 @@ function animateCards(before) {
   // Cards that are no longer drawn individually fly to the pile that now holds them.
   for (const [id, info] of Object.entries(before.cards)) {
     if (now[id]) continue;
-    const to = zoneRect(zoneOf(v, id));
+    const z = zoneOf(v, id);
+    const gone = z === `${v.you}-removed` || (!id.startsWith(v.you) && z === `${E.other(v.you)}-hand` && (v.them.removedCount || 0) > before.oppRemoved);
+    if (gone) { moves.push(() => flingAway(info)); continue; }
+    const to = zoneRect(z);
     if (!to) continue;
     moves.push(() => {
       const g = document.createElement('div');
