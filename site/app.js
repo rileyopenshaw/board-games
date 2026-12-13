@@ -170,6 +170,7 @@ async function openGame(id) {
   if (error || !game) { $app.innerHTML = '<div class="panel">Game not found. <a href="#">Back</a></div>'; return; }
   current = { game, view: null };
   ui.rot = undefined;
+  try { if (session?.access_token) sb.realtime.setAuth(session.access_token); } catch {}
   channel = sb.channel('game-' + id)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'game_views', filter: `game_id=eq.${id}` }, (p) => {
       if (p.new && p.new.user_id === session.user.id) applyView(p.new.view);
@@ -178,11 +179,25 @@ async function openGame(id) {
       const wasWaiting = current.game.status === 'waiting';
       current.game = p.new;
       if (wasWaiting && p.new.status !== 'waiting') await loadView();
+      // Every action touches the game row, so this also catches anything the view feed missed.
+      else liveRefresh();
     })
     .subscribe();
   if (game.status === 'waiting') return renderWaiting();
   await loadView();
 }
+
+// Live updates: a short debounce so a burst of changes is fetched once, plus a slow poll while
+// you are waiting on your opponent, in case the live feed drops.
+let liveT = null;
+function liveRefresh() { clearTimeout(liveT); liveT = setTimeout(() => { if (current.game && location.hash.startsWith('#game/')) loadView(); }, 300); }
+setInterval(() => {
+  if (document.hidden || !session || !current.game || !current.view || !location.hash.startsWith('#game/')) return;
+  const v = current.view;
+  if (current.solo || v.winner) return;
+  const waiting = (v.phase === 'turn' && v.active !== v.you) || (v.phase === 'bid' && v.bids.mineDone);
+  if (waiting) loadView();
+}, 12000);
 
 async function loadView() {
   const { data } = await sb.from('game_views').select('view').eq('game_id', current.game.id).eq('user_id', session.user.id).maybeSingle();
@@ -207,7 +222,7 @@ function renderWaiting() {
 async function send(cmd) {
   try {
     const res = await call({ op: 'act', gameId: current.game.id, cmd, side: current.solo ? current.view.you : undefined });
-    ui.mode = null; ui.sel = null; ui.cardSel = null; ui.focus = null;
+    ui.mode = null; ui.sel = null; ui.cardSel = null; ui.focus = null; ui.endArm = null;
     applyView(res.view);
   } catch (e) {
     toast(e.message);
@@ -266,6 +281,7 @@ function applyView(v) {
     v = v[side];
   } else current.solo = null;
   if (current.view && v.seq < current.view.seq) return; // stale realtime message
+  if (current.view && v.seq === current.view.seq && v.you === current.view.you && maxLogN(v) === maxLogN(current.view)) return; // nothing new
   const gid = current.game.id;
   if (seen.gameId !== gid) seen = { gameId: gid, logN: null, points: null };
   const maxN = maxLogN(v);
@@ -688,7 +704,8 @@ function renderGame() {
       ${bidding ? `<div class="bidhead"><b>Initiative bidding</b><span>Bid one card. The higher number goes first this round${v.initiative ? `, and a tie stays with ${v.initiative === v.you ? 'you' : E.SIDE_NAME[v.initiative]}` : ''}. Your bid card is discarded. ${v.bids.mineDone ? 'Tap a card in your hand to swap it in, or tap your bid card to take it back.' : 'Tap a card to raise it, then tap Bid.'}</span></div>` : ''}
       <div class="row handhead"><h3>Your hand (${handList.length})</h3>
         ${v.canUndo ? '<button class="btn small ghost" id="undo">Undo</button>' : ''}
-        ${myTurn() ? '<button class="btn small" id="endturn">End turn</button>' : ''}</div>
+        ${myTurn() ? `<button class="btn small ${ui.endArm ? 'armed' : ''}" id="endturn">${ui.endArm ? 'Tap to confirm' : 'End turn'}</button>` : ''}</div>
+      ${myTurn() && ui.endArm ? `<div class="endwarn">End your turn? ${ui.endArm > 0 ? `Your ${ui.endArm} unplayed card${ui.endArm > 1 ? 's go' : ' goes'} to your discard pile. ` : ''}Tap again to confirm.</div>` : ''}
       ${myTurn() && !ui.focus && !ui.mode ? '<div class="hint">Tap a card to see what it can do.</div>' : ''}
       <div class="hand ${bidding ? 'bidhand' : ''} ${ui.focus ? 'focushand' : ''}" id="hand" data-zone="${me}-hand">${handList.map(handCard).join('') || '<p class="muted">No cards in hand.</p>'}</div>
       <div class="zrow piles">${pile('deck', me, v)}${pile('discard', me, v)}</div>
@@ -873,8 +890,13 @@ function wireGame() {
   const et = document.getElementById('endturn');
   if (et) et.onclick = () => {
     if (play.active) return;
+    // Two taps on the button itself: the first arms it, the second ends the turn.
+    if (ui.endArm) { ui.endArm = null; clearTimeout(ui.endArmT); return send({ type: 'endTurn' }); }
     const playable = v.me.hand.filter((c) => c.type !== 'FogOfWar').length;
-    confirmSheet(playable ? `End your turn with ${playable} playable card${playable > 1 ? 's' : ''} left? They will be discarded.` : 'End your turn?', 'End turn', () => send({ type: 'endTurn' }));
+    ui.endArm = playable || -1;
+    clearTimeout(ui.endArmT);
+    ui.endArmT = setTimeout(() => { if (ui.endArm) { ui.endArm = null; renderGame(); } }, 5000);
+    renderGame();
   };
   document.querySelectorAll('[data-solo]').forEach((b) => (b.onclick = () => {
     if (b.dataset.solo === current.view.you) return;
@@ -977,6 +999,17 @@ function wait(ms) {
   });
 }
 const readTime = (text) => Math.min(6500, 1700 + text.length * 30);
+// In a catch-up or replay you step through at your own pace, so captions don't time out.
+const readPause = (ms) => (play.recap ? Promise.resolve() : wait(ms));
+function gate() {
+  if (play.skip) return Promise.resolve();
+  const b = document.querySelector('.recapbar');
+  if (b) b.classList.add('waiting');
+  return new Promise((res) => {
+    const done = () => { if (play.wake === done) play.wake = null; document.querySelector('.recapbar')?.classList.remove('waiting'); res(); };
+    play.wake = done;
+  });
+}
 const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
 
 function skipPlayback() {
@@ -1025,12 +1058,13 @@ async function startPlayback(entries, recap, label) {
     if (!current.view.log.some((x) => x.n === l.n)) continue; // taken back with Undo
     if (play.skip) continue;
     try { await playEntry(l); } catch (e) { console.error(e); }
+    if (play.recap && token === play.token && !play.skip && document.querySelector('.recapbar.show')) await gate();
   }
   if (token !== play.token) return;
   if (recap && !play.skip) {
     const st = statusLine(current.view);
     setCaption({ text: play.label === 'Replay' ? 'End of replay.' : `All caught up. ${st.text}.`, done: true });
-    await wait(1800);
+    await gate();
   }
   hideBar();
   play.active = false;
@@ -1149,7 +1183,7 @@ async function playEntry(l) {
     if (captions) setCaption({ side: null, text: `Round ${l.round} begins. Both sides draw 4 cards.` });
     play.hold = null;
     renderGame();
-    return wait(2200);
+    return wait(play.recap ? 1400 : 2200);
   }
   if (l.dice) {
     if (captions) setCaption({ side: l.side, text: text.split(' (needed')[0] + '.' });
@@ -1159,7 +1193,7 @@ async function playEntry(l) {
     await afterFx(l, true);
     const cas = casualtyOf(v, l);
     if (cas && !play.skip) await casualtyFx(cas);
-    return captions ? wait(700) : null;
+    return captions ? readPause(700) : null;
   }
   const fog = fogMove(l);
   if (R.hasBoardFx(l)) {
@@ -1168,13 +1202,13 @@ async function playEntry(l) {
     const t0 = performance.now();
     await animateFx(l, mine && !play.recap ? 260 : 520);
     if (fog) await flyFog(fog.side, fog.n);
-    if (captions) await wait(Math.max(600, readTime(text) - (performance.now() - t0)));
+    if (captions) await readPause(Math.max(600, readTime(text) - (performance.now() - t0)));
     return;
   }
   if (fog) {
     if (captions) setCaption({ side: l.side, text });
     await flyFog(fog.side, fog.n);
-    if (captions) await wait(500);
+    if (captions) await readPause(500);
     return;
   }
   if (!captions) return;
@@ -1184,7 +1218,7 @@ async function playEntry(l) {
     const bar = document.querySelector('.recapbar .rbtext');
     if (bar) bar.insertAdjacentHTML('afterbegin', `<span class="rbcard">${tinyCard({ ...l.card, id: '' })}</span>`);
   }
-  return wait(/^Round \d+ begins/.test(l.text) ? 1500 : readTime(text));
+  return readPause(/^Round \d+ begins/.test(l.text) ? 1500 : readTime(text));
 }
 
 // Their face-down bid drops into the bid tray. If the bids were already revealed, the tray is gone
