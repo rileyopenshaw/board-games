@@ -348,13 +348,25 @@ function validPath(state, start, path, maxLen, side, needMarker) {
   return cur;
 }
 
+// Situation around a unit, recorded in the log so the story can describe it.
+function unitsOn(state, tile, side, exceptKey) {
+  return Object.values(state.units).filter((u) => u.tile === tile && u.side === side && u.key !== exceptKey).map((u) => ({ type: u.type, squad: u.squad }));
+}
+function moveCtx(state, unit, from, path) {
+  const to = path.length ? path[path.length - 1] : from;
+  const opp = other(unit.side);
+  const m = tileMap(state);
+  const near = Object.values(state.units).filter((u) => u.side === opp && u.tile && u.tile !== to && distance(m[u.tile], m[to]) === 1).map((u) => ({ type: u.type, squad: u.squad, tile: u.tile }));
+  return { from, to, path, enemies: unitsOn(state, to, opp), friends: unitsOn(state, to, unit.side, unit.key), leftEnemies: from ? unitsOn(state, from, opp) : [], near };
+}
+
 function placeIfNeeded(state, unit) {
   if (!unit.tile) {
     const t = spawnTile(state, unit);
     req(t, 'This unit has no spawn point in this scenario.');
     unit.tile = t;
     unit.suppressed = false;
-    log(state, unit.side, `${unitLabel(unit)} entered the board at ${t}.`);
+    log(state, unit.side, `${unitLabel(unit)} entered the board at ${t}.`, { ctx: moveCtx(state, unit, null, [t]) });
   }
 }
 
@@ -384,13 +396,15 @@ function resolveAttack(state, side, kind, dice, attacker, target, rng) {
   const def = defenceValue(state, attacker, target, isBlast);
   const rolls = Array.from({ length: dice }, () => Math.floor(rng() * 10));
   const hit = rolls.some((r) => r === 0 || r >= def);
+  const m = tileMap(state);
+  const ctx = { from: attacker.tile, to: target.tile, range: isBlast ? null : distance(m[attacker.tile], m[target.tile]), cover: coverFor(m[target.tile], attacker.tile ? m[attacker.tile] : null, isBlast) };
   let text = `${unitLabel(attacker)} ${kind === 'suppress' ? 'fired suppressing fire at' : isBlast ? 'shelled' : 'attacked'} ${unitLabel(target)}: needs ${def}+, rolled ${rolls.join(', ')}. `;
   if (!hit) text += 'Miss.';
   else if (kind === 'suppress') {
     text += target.suppressed ? 'Hit, but it was already suppressed.' : 'Hit! Suppressed.';
     target.suppressed = true;
   } else text += 'Hit! ' + inflictCasualty(state, target, rng);
-  log(state, side, text, { dice: rolls, need: def, hit });
+  log(state, side, text, { dice: rolls, need: def, hit, ctx });
 }
 
 export function applyCommand(state, side, cmd, rng = Math.random) {
@@ -499,23 +513,26 @@ function doAction(state, side, card, unit, cmd, actDef, X, rng) {
   switch (k) {
     case 'move':
     case 'stalk': {
+      const from = unit.tile;
       const end = validPath(state, unit.tile, cmd.path || [], X, side, k === 'move');
       if (end !== unit.tile && unit.type === 'Mortar') state.targets[side] = null;
       unit.tile = end;
-      log(state, side, `${unitLabel(unit)} ${k === 'stalk' ? 'stalked' : 'moved'} to ${end}.`);
+      log(state, side, `${unitLabel(unit)} ${k === 'stalk' ? 'stalked' : 'moved'} to ${end}.`, { ctx: moveCtx(state, unit, from, cmd.path || []) });
       break;
     }
     case 'guide': {
       const u = state.units[cmd.unit];
       req(u && u.side === side && u.tile, 'Choose one of your units on the board.');
       req(!u.suppressed, 'You cannot guide a suppressed unit.');
+      const from = u.tile;
       const end = validPath(state, u.tile, cmd.path || [], X, side, true);
       if (end !== u.tile && u.type === 'Mortar') state.targets[side] = null;
       u.tile = end;
-      log(state, side, `${label} guided ${unitLabel(u)} to ${end}.`);
+      log(state, side, `${label} guided ${unitLabel(u)} to ${end}.`, { ctx: moveCtx(state, u, from, cmd.path || []) });
       break;
     }
     case 'scout': {
+      const from = unit.tile;
       let cur = unit.tile;
       const m = tileMap(state);
       const path = cmd.path || [];
@@ -535,7 +552,7 @@ function doAction(state, side, card, unit, cmd, actDef, X, rng) {
         cur = t;
       }
       unit.tile = cur;
-      log(state, side, `${unitLabel(unit)} scouted to ${cur}${fog ? `, adding ${fog} Fog of War` : ''}.`);
+      log(state, side, `${unitLabel(unit)} scouted to ${cur}${fog ? `, adding ${fog} Fog of War` : ''}.`, { ctx: moveCtx(state, unit, from, path) });
       break;
     }
     case 'bolster': {
@@ -596,9 +613,10 @@ function doAction(state, side, card, unit, cmd, actDef, X, rng) {
     case 'control': {
       const t = unit.tile;
       req(!Object.values(state.units).some((u) => u.side === opp && u.tile === t), 'You cannot take control of a tile with an enemy unit on it.');
+      const flipped = state.control[t][opp] === 'controlled';
       state.control[t][side] = 'controlled';
-      if (state.control[t][opp] === 'controlled') state.control[t][opp] = 'scouted';
-      log(state, side, `${unitLabel(unit)} took control of ${t}.`);
+      if (flipped) state.control[t][opp] = 'scouted';
+      log(state, side, `${unitLabel(unit)} took control of ${t}.`, { ctx: { tile: t, flipped, friends: unitsOn(state, t, side, unit.key) } });
       break;
     }
     case 'target': {
@@ -606,7 +624,7 @@ function doAction(state, side, card, unit, cmd, actDef, X, rng) {
       req(m[cmd.tile], 'Choose a tile.');
       req(distance(m[unit.tile], m[cmd.tile]) >= 3, 'The target must be at least 3 tiles from your Mortar.');
       state.targets[side] = cmd.tile;
-      log(state, side, `${unitLabel(unit)} targeted ${cmd.tile}.`);
+      log(state, side, `${unitLabel(unit)} targeted ${cmd.tile}.`, { ctx: { tile: cmd.tile, enemies: unitsOn(state, cmd.tile, opp), friends: unitsOn(state, cmd.tile, side) } });
       break;
     }
     case 'attack':

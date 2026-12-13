@@ -41,7 +41,7 @@ const UNIT_MOVE = {
   'mortar crew': ['{u} drag the tube and baseplate into {p}.', '{u} hump the mortar and shells into {p}.'],
 };
 const SCOUT = {
-  farm: ['{u} creep up to the farmhouse and peer through the shutters. Clear.', '{u} check the barns and outbuildings and wave the platoon forward.'],
+  farm: ['{u} creep up to the farmhouse and peer through the shutters.', '{u} check the barns and outbuildings and wave the platoon forward.'],
   woods: ['{u} slip into the woods and mark a path through the trees.', '{u} edge through the trees, listening for movement.'],
   hedge: ['{u} glass the hedgerows with binoculars, then signal all clear.', '{u} find a hidden gap in the bocage and mark it.'],
   meadow: ['{u} sweep the pasture and mark it safe.', '{u} scout the orchard, checking behind every trunk.'],
@@ -69,46 +69,61 @@ export function narrate(entry, tiles) {
   const text = entry.text;
   let m;
 
-  if ((m = text.match(new RegExp(`^${UNIT_RE} (moved|stalked) to (\\w+)\\.$`)))) {
-    const [, side, name, squad, verb, id] = m;
-    const t = tileOf(id), k = kind(t), u = unitName(side, name, squad), p = pick(PLACE[k], n + 3);
-    const crew = u.split(' ').slice(1).join(' ').replace(/ of squad.*/, '');
+  const ctx = entry.ctx;
+  const enemyAdjOf = (side) => (side === 'US' ? 'German' : 'American');
+
+  if ((m = text.match(new RegExp(`^${UNIT_RE} (moved|stalked|scouted) to (\\w+)(?:, adding (\\d+) Fog of War)?\\.$`)))) {
+    const [, side, name, squad, verb, id, fog] = m;
+    const u = unitName(side, name, squad);
+    const story = ctx ? moveStory({ verb, u, crewKey: name, side, ctx, tileOf, n }) : null;
+    const fogNote = fog ? ` Orders get muddled as the platoon spreads out (${fog} Fog of War).` : '';
+    if (story) return story + fogNote;
+    const t = tileOf(id), k = kind(t), p = pick(PLACE[k], n + 3);
+    if (verb === 'scouted') return fill(pick(SCOUT[k], n), u, p) + obj(t) + fogNote;
     if (verb === 'stalked') return fill(pick(STALK, n), u, p) + obj(t);
+    const crew = u.split(' ').slice(1).join(' ').replace(/ of squad.*/, '');
     const pool = UNIT_MOVE[crew] && n % 2 ? UNIT_MOVE[crew] : MOVE[k];
     return fill(pick(pool, n), u, p) + obj(t);
   }
-  if ((m = text.match(new RegExp(`^${UNIT_RE} scouted to (\\w+)(?:, adding (\\d+) Fog of War)?\\.$`)))) {
-    const [, side, name, squad, id, fog] = m;
-    const t = tileOf(id), u = unitName(side, name, squad);
-    const extra = fog ? ` Orders get muddled as the platoon spreads out (${fog} Fog of War).` : '';
-    return fill(pick(SCOUT[kind(t)], n), u, pick(PLACE[kind(t)], n)) + obj(t) + extra;
-  }
   if ((m = text.match(new RegExp(`^${UNIT_RE} entered the board at (\\w+)\\.$`)))) {
     const [, side, name, squad, id] = m;
-    const t = tileOf(id);
-    return fill(pick(ENTER, n), unitName(side, name, squad), pick(PLACE[kind(t)], n));
+    const t = tileOf(id), u = unitName(side, name, squad), p = pick(PLACE[kind(t)], n);
+    if (ctx && ctx.enemies && ctx.enemies.length) return `${cap(u)} arrive at ${p} and walk straight into a firefight with ${group(ctx.enemies, enemyAdjOf(side))}.`;
+    if (ctx && ctx.near && ctx.near.length) return fill(pick(ENTER, n), u, p) + ` ${cap(group(ctx.near, enemyAdjOf(side)))} are watching from close by.`;
+    return fill(pick(ENTER, n), u, p);
   }
   if ((m = text.match(new RegExp(`^${UNIT_RE} took control of (\\w+)\\.$`)))) {
     const [, side, name, squad, id] = m;
-    const t = tileOf(id);
+    const t = tileOf(id), k = kind(t), u = unitName(side, name, squad), p = pick(PLACE[k], n);
     const pts = t && t.obj ? ` ${t.obj} objective point${t.obj > 1 ? 's' : ''} taken.` : '';
-    return fill(pick(CONTROL[kind(t)], n), unitName(side, name, squad), '') + pts;
+    const cover = ctx && ctx.friends && ctx.friends.length ? ` ${cap(group(ctx.friends, ''))} cover them as they work.` : '';
+    if (ctx && ctx.flipped) {
+      const foe = enemyAdjOf(side);
+      return pick([`${cap(u)} tear down the ${foe} flag at ${p} and raise their own.`, `${cap(u)} drive the last ${foe} stragglers out of ${p} and claim it.`, `${cap(u)} retake ${p}. The ${foe} hold on it is broken.`], n) + cover + pts;
+    }
+    return fill(pick(CONTROL[k], n), u, '') + cover + pts;
   }
   if ((m = text.match(new RegExp(`^${UNIT_RE} targeted (\\w+)\\.$`)))) {
     const [, side, name, squad, id] = m;
-    const t = tileOf(id);
-    return fill(pick(TARGET, n), unitName(side, name, squad), pick(PLACE[kind(t)], n));
+    const t = tileOf(id), u = unitName(side, name, squad), p = pick(PLACE[kind(t)], n);
+    let tail = '';
+    if (ctx && ctx.enemies && ctx.enemies.length) tail += ` ${cap(group(ctx.enemies, enemyAdjOf(side)))} are bunched up there.`;
+    if (ctx && ctx.friends && ctx.friends.length) tail += ` Dangerously close to their own ${group(ctx.friends, '')}.`;
+    return fill(pick(TARGET, n), u, p) + tail;
   }
   if ((m = text.match(new RegExp(`^Platoon Guide guided ${UNIT_RE} to (\\w+)\\.$`)))) {
     const [, side, name, squad, id] = m;
     const t = tileOf(id);
-    return `The platoon guide leads the ${unitName(side, name, squad)} to ${pick(PLACE[kind(t)], n)}.` + obj(t);
+    const u = unitName(side, name, squad);
+    const story = ctx ? moveStory({ verb: 'moved', u, crewKey: name, side, ctx, tileOf, n }) : null;
+    return `The platoon guide takes charge. ` + (story || `He leads the ${u} to ${pick(PLACE[kind(t)], n)}.` + obj(t));
   }
   if ((m = text.match(new RegExp(`^${UNIT_RE} shelled (\\w+), but no units were there\\.$`)))) {
     const [, side, name, squad, id] = m;
     const t = tileOf(id);
     return `${cap(unitName(side, name, squad))} shell ${pick(PLACE[kind(t)], n)}, but nobody is there.`;
   }
+
   // ---- combat
   if ((m = text.match(new RegExp(`^${UNIT_RE} (attacked|fired suppressing fire at|shelled) ${UNIT_RE}: needs (\\d+)\\+, rolled ([\\d, ]+)\\. (.*)$`)))) {
     const [, aSide, aName, aSq, verb, tSide, tName, tSq, need, rolled, result] = m;
@@ -119,15 +134,32 @@ export function narrate(entry, tiles) {
     else if (verb.startsWith('fired')) open = pick(['{a} rake {t} with long bursts', '{a} pin down {t} with a wall of fire', '{a} hose down {t}'], n);
     else if (aName === 'Snipers') open = pick(['{a} take aim at {t}', 'A rifle cracks from cover as {a} pick out {t}'], n);
     else open = pick(['{a} open fire on {t}', '{a} engage {t}', '{a} trade shots with {t}'], n);
-    open = cap(open.replace('{a}', A).replace('{t}', T)) + nums + '.';
+    open = cap(open.replace('{a}', A).replace('{t}', T)) + (ctx ? fireSetting(ctx, tileOf, n) : '') + nums + '.';
     let after;
-    if (/^Miss/.test(result)) after = pick(['Rounds snap overhead and thud into the earth.', 'Dirt kicks up short. They keep their heads down.', 'Every shot goes wide.', 'Splinters fly from the hedge, but nobody is hit.'], n);
+    const tk = ctx ? kind(tileOf(ctx.to)) : 'field';
+    const open0 = ctx ? ctx.cover === 0 : false;
+    if (/^Miss/.test(result)) after = pick({
+      farm: ['Bullets chew into the stone walls, but nobody is hit.', 'Glass shatters and plaster sprays, but the men inside are unhurt.', 'Rounds smack into the barn timbers. All miss.'],
+      woods: ['Bark and splinters fly from the trees. Nobody is hit.', 'The shots thud into tree trunks.', 'Branches snap overhead, but every shot misses.'],
+      hedge: ['Leaves and splinters fly from the hedge, but nobody is hit.', 'The hedgerow soaks up every round.', 'Rounds snap overhead and thud into the earth bank.'],
+      meadow: ['Clods of turf kick up short. Nobody is hit.', 'Rounds snap overhead and thud into the grass.', 'Every shot goes wide.'],
+      field: ['Dirt kicks up short. The men flatten into the furrows.', 'Rounds cut through the wheat stalks just over their heads.', 'Every shot goes wide.'],
+      hill: ['Rounds kick up dust along the slope. All miss.', 'Firing at the hill, every shot goes high.'],
+    }[tk], n);
     else if (/already suppressed/.test(result)) after = `Hit, but the ${T} were already flat in the dirt.`;
     else if (/Suppressed/.test(result)) after = pick([`Hit! The ${T} hug the mud and cannot lift their heads.`, `Hit! Tracers skip over the ${T}, and nobody dares move.`, `Hit! The ${T} are pinned, faces pressed into the dirt.`], n);
     else if (/removed from the board/.test(result)) after = pick([`Hit! The ${T} are cut to pieces. The last survivors drag their wounded back off the field.`, `Hit! That was the last of the ${T}. Nobody is left standing at their position.`], n);
     else if (verb === 'shelled') after = pick([`Hit! The shell lands square among the ${T}. When the smoke clears, one of them is gone.`, `Hit! Shrapnel tears through the ${T}. A man is thrown into the ditch, bleeding badly.`, `Hit! The blast lifts a man off his feet. The ${T} scream for a medic.`], n);
     else if (aName === 'Snipers') after = pick([`Hit! One of the ${T} drops without a sound, shot through the head.`, `Hit! A man among the ${T} jerks back and does not move again.`], n);
-    else after = pick([`Hit! One of the ${T} takes a round in the chest and crumples into the mud.`, `Hit! A burst catches the ${T} in the open. One man spins and goes down screaming.`, `Hit! A bullet finds the ${T}' point man. He is dead before he hits the ground.`, `Hit! One of the ${T} clutches his gut and slumps against the hedge. Someone yells for a medic.`], n);
+    else if (open0) after = pick([`Hit! A burst catches the ${T} in the open. One man spins and goes down screaming.`, `Hit! One of the ${T} takes a round in the chest and crumples into the dirt.`, `Hit! A bullet finds the ${T}' point man. He is dead before he hits the ground.`], n);
+    else after = pick({
+      farm: [`Hit! A round punches through a window and one of the ${T} falls back from it, bleeding.`, `Hit! One of the ${T} is caught in a doorway and drops in a spray of plaster.`],
+      woods: [`Hit! One of the ${T} is hit behind a tree trunk and slides down it, clutching his neck.`, `Hit! A man among the ${T} cries out and falls into the ferns.`],
+      hedge: [`Hit! One of the ${T} clutches his gut and slumps against the hedge. Someone yells for a medic.`, `Hit! A round tears through the hedge and one of the ${T} topples into the ditch.`],
+      meadow: [`Hit! One of the ${T} is knocked flat in the grass and does not get up.`, `Hit! A man among the ${T} drops, his rifle cartwheeling away.`],
+      field: [`Hit! One of the ${T} takes a round in the chest and crumples into the dirt.`],
+      hill: [`Hit! One of the ${T} is hit and rolls down the slope.`, `Hit! A man on the hill jerks back and falls among the rocks.`],
+    }[tk], n);
     return `${open} ${after}`;
   }
 
@@ -197,6 +229,86 @@ function describeCards(list, plural = false, side = null) {
     return `${side ? ADJ[side] + ' ' : ''}${qty}${word}${lm[2] ? ` of squad ${lm[2]}` : ''}`.replace(/^(American|German) a /, 'an $1 ').replace(/^(American|German) /, (x) => (side ? 'the ' + x : x));
   });
   return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0];
+}
+
+// Where a shot happens: range, the target's ground, uphill or downhill.
+function fireSetting(ctx, tileOf, n) {
+  const tt = tileOf(ctx.to), at = ctx.from ? tileOf(ctx.from) : null;
+  const p = pick(PLACE[kind(tt)], n + 1);
+  let s = '';
+  if (ctx.range === 0) s = ` at point-blank range in ${p}`;
+  else if (ctx.range >= 2) s = ` at long range in ${p}`;
+  else s = ` in ${p}`;
+  if (at && tt && at.cover !== 'hill' && tt.cover === 'hill') s += ', firing uphill';
+  else if (at && tt && at.cover === 'hill' && tt.cover !== 'hill') s += ', firing down from the high ground';
+  if (ctx.cover >= 3) s += ', where they are well dug in';
+  else if (ctx.cover === 0) s += ', caught in the open';
+  return s;
+}
+
+// A movement scene that knows where the unit came from and who is waiting there.
+function moveStory({ verb, u, crewKey, side, ctx, tileOf, n }) {
+  u = String(u);
+  const foe = side === 'US' ? 'German' : 'American';
+  const to = tileOf(ctx.to), from = ctx.from ? tileOf(ctx.from) : null;
+  if (!to) return null;
+  const k = kind(to), p = pick(PLACE[k], n + 3);
+  const fromK = from ? kind(from) : null;
+  const E = ctx.enemies || [], F = ctx.friends || [], LE = ctx.leftEnemies || [], NEAR = ctx.near || [];
+  const parts = [];
+
+  const extra = [];
+  if (LE.length && from && ctx.from !== ctx.to) { parts.push(`${cap(u)} break contact with the ${group(LE, foe)} in ${pick(PLACE[fromK], n)} and pull back.`); u = 'they'; }
+
+  if (E.length) {
+    const e = group(E, foe);
+    let line;
+    if (verb === 'stalked') line = pick([`{u} creep into {p} right under the noses of the ${e}.`, `{u} slip into {p} while the ${e} look the other way.`], n);
+    else if (verb === 'scouted') line = pick([`{u} stumble onto the ${e} while checking {p}. Too late to back out now.`, `{u} push into {p} and find the ${e} waiting for them.`], n);
+    else line = {
+      farm: pick([`{u} storm {p} with the ${e} still inside. It becomes a brutal room-to-room fight.`, `{u} burst through the farmyard gate and come face to face with the ${e}.`], n),
+      woods: pick([`{u} push into {p} and run straight into the ${e}. Muzzle flashes light up the gloom between the trees.`, `{u} and the ${e} collide in {p}, close enough to hear each other shouting.`], n),
+      hedge: pick([`{u} crash through the hedge and land almost on top of the ${e} on the other side.`, `{u} fight their way into {p}, the ${e} just one hedge away.`], n),
+      meadow: pick([`{u} charge across {p} straight at the ${e}, with nowhere to hide.`, `{u} rush the ${e} across {p}.`], n),
+      field: pick([`{u} charge across {p} straight at the ${e}, completely exposed.`, `{u} run at the ${e} through the open wheat, bullets cutting the stalks around them.`], n),
+      hill: pick([`{u} charge up the slope into the ${e} holding the high ground.`, `{u} fight their way up the hill toward the ${e}.`], n),
+    }[k];
+    parts.push(fill(line, u, p));
+  } else {
+    let line;
+    const up = from && fromK !== 'hill' && k === 'hill', down = from && fromK === 'hill' && k !== 'hill', ridge = from && fromK === 'hill' && k === 'hill';
+    if (up) line = pick(['{u} climb the slope to {p}, lungs burning.', '{u} scramble uphill and take {p}.'], n);
+    else if (down) line = pick(['{u} slide down the slope into {p}.', '{u} come down off the high ground into {p}.'], n);
+    else if (ridge) line = '{u} move along the ridge to {p}.';
+    else if (verb === 'scouted') line = pick(SCOUT[k], n);
+    else if (verb === 'stalked') line = pick(STALK, n);
+    else {
+      const crew = { 'Machine Gunners': 'machine gunners', Mortar: 'mortar crew' }[crewKey];
+      line = crew && n % 2 ? pick(UNIT_MOVE[crew], n) : pick(MOVE[k], n);
+    }
+    parts.push(fill(line, u, p));
+    if (ctx.path && ctx.path.length > 1) extra.push([5, `They pass through ${pick(PLACE[kind(tileOf(ctx.path[0]))], n + 5)} on the way.`]);
+    const cf = from ? (from.cover === 'hill' ? 2 : from.cover) : null, ct = to.cover === 'hill' ? 2 : to.cover;
+    if (cf !== null && cf - ct >= 2) extra.push([4, pick(['They leave good cover behind and feel exposed.', 'Out of cover now, every man feels naked.'], n)]);
+    else if (cf !== null && ct - cf >= 2) extra.push([4, pick(['They finally have solid cover.', 'Good cover at last. They catch their breath.'], n)]);
+    if (NEAR.length) {
+      const g = NEAR[0];
+      const there = tileOf(g.tile);
+      extra.push([1, pick([`They can see the ${group(NEAR, foe)} in ${pick(PLACE[kind(there)], n + 2)}, close enough to hit.`, `The ${group(NEAR, foe)} are just across in ${pick(PLACE[kind(there)], n + 2)}. Everyone keeps low.`], n)]);
+    }
+  }
+  if (F.length) extra.push([2, pick([`They join the ${group(F, '')} already there.`, `The ${group(F, '')} wave them in.`], n)]);
+  if (to.obj && !E.length) extra.push([3, `This ground is worth ${to.obj} objective point${to.obj > 1 ? 's' : ''}.`]);
+  extra.sort((a, b) => a[0] - b[0]);
+  return parts.concat(extra.slice(0, 2).map((x) => x[1])).join(' ');
+}
+
+// [{type:'Rifleman'},{type:'Scout'}] -> "German riflemen and scouts"
+const PLURAL = { Rifleman: 'riflemen', Scout: 'scouts', MachineGunner: 'machine gunners', Mortar: 'mortar crew', Sniper: 'snipers' };
+function group(list, adj) {
+  const kinds = [...new Set(list.map((u) => PLURAL[u.type]))];
+  const words = kinds.length > 1 ? kinds.slice(0, -1).join(', ') + ' and ' + kinds.at(-1) : kinds[0];
+  return (adj ? adj + ' ' : '') + words;
 }
 
 function obj(t) {
