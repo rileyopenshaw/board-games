@@ -417,8 +417,8 @@ function boardSVG(v) {
       const st = v.control[t.id][side];
       if (!st) continue;
       const col = A.SIDE_INK[side];
-      if (st === 'controlled') s += `<g transform="translate(${mx + 12} 20)"><circle r="12" fill="${col}" stroke="#fff" stroke-width="2"/><g transform="scale(.5)">${side === 'US' ? '<path d="M0 -15L3.5 -4.6 14.3 -4.6 5.6 1.8 8.8 12.1 0 5.7 -8.8 12.1 -5.6 1.8 -14.3 -4.6 -3.5 -4.6Z" fill="#fff"/>' : '<path d="M-14 -4h10v-10h8v10h10v8h-10v10h-8v-10h-10z" fill="#fff"/>'}</g></g>`;
-      else s += `<g transform="translate(${mx + 12} 20)"><circle r="11" fill="#fff" stroke="${col}" stroke-width="3"/><g transform="scale(.42)">${A.icon('Scout', col)}</g></g>`;
+      if (st === 'controlled') s += `<g transform="translate(${mx + 12} 20)"><g class="cmark" data-cm="${t.id}-${side}"><circle r="12" fill="${col}" stroke="#fff" stroke-width="2"/><g transform="scale(.5)">${side === 'US' ? '<path d="M0 -15L3.5 -4.6 14.3 -4.6 5.6 1.8 8.8 12.1 0 5.7 -8.8 12.1 -5.6 1.8 -14.3 -4.6 -3.5 -4.6Z" fill="#fff"/>' : '<path d="M-14 -4h10v-10h8v10h10v8h-10v10h-8v-10h-10z" fill="#fff"/>'}</g></g></g>`;
+      else s += `<g transform="translate(${mx + 12} 20)"><g class="cmark" data-cm="${t.id}-${side}"><circle r="11" fill="#fff" stroke="${col}" stroke-width="3"/><g transform="scale(.42)">${A.icon('Scout', col)}</g></g></g>`;
       mx += 27;
     }
     const sp = v.spawns.filter((p) => p.tile === t.id);
@@ -573,10 +573,10 @@ function inspirePicker(v) {
     const on = ins.picked.includes(c.id);
     return `<div class="ipick ${ok ? 'can' : 'nope'} ${on ? 'on' : ''}" ${ok ? `data-ipick="${c.id}"` : ''}>${A.cardFace(c)}${on ? '<b class="icheck">Back to hand</b>' : ''}</div>`;
   }).join('');
-  return `<div class="zrow bolsterpick inspirepick" id="inspirepick"><div class="zlabel">Inspire from your play area <span class="bcount">${n} of ${ins.x}</span></div>
-    <p class="bhint">${ins.choices.length ? `Tap a glowing card to return it to your hand${ins.x > 1 ? ` (up to ${ins.x})` : ''}. Tap it again to change your mind. Lock in when you are ready.` : 'No cards in your play area can be inspired by this card.'}</p>
+  return `<div class="zrow bolsterpick inspirepick" id="inspirepick"><div class="zlabel">Inspire from your play area</div>
+    <p class="bhint">${ins.choices.length ? (ins.x > 1 ? `Tap glowing cards to return up to ${ins.x} to your hand, then lock in.` : 'Tap a glowing card to return it to your hand.') : 'No cards in your play area can be inspired by this card.'}</p>
     <div class="iplay">${cards || '<p class="muted">Nothing played yet.</p>'}</div>
-    <div class="bactions"><button class="btn bcancel" data-bcancel>Cancel</button><button class="btn ${v.you === 'US' ? 'us' : 'de'} block" data-block ${n ? '' : 'disabled'}>Lock in inspire${n ? ` (${n})` : ''}</button></div></div>`;
+    <div class="bactions"><button class="btn bcancel" data-bcancel>Cancel</button>${ins.x > 1 ? `<button class="btn ${v.you === 'US' ? 'us' : 'de'} block" data-block ${n ? '' : 'disabled'}>Lock in inspire${n ? ` (${n})` : ''}</button>` : ''}</div></div>`;
 }
 
 // Bolster on the main screen: your supply laid out as clusters; tap a cluster to take one card from it.
@@ -921,6 +921,7 @@ function wireGame() {
     const ins = ui.mode.inspire;
     document.querySelectorAll('[data-ipick]').forEach((el) => (el.onclick = () => {
       const id = el.dataset.ipick;
+      if (ins.x === 1) { ins.picked = [id]; return ui.mode.confirm(); } // one card: the tap is the choice
       if (ins.picked.includes(id)) ins.picked = ins.picked.filter((x) => x !== id);
       else if (ins.picked.length < ins.x) ins.picked.push(id);
       else if (ins.x === 1) ins.picked = [id];
@@ -1042,13 +1043,16 @@ async function startPlayback(entries, recap, label) {
 }
 
 // Redraw only the board and objective bars for the replayed moment.
-function refreshBoard() {
+function refreshBoard(opts = {}) {
   const bv = boardView();
   const b = document.getElementById('board');
   if (!b) return;
   b.innerHTML = boardSVG(bv);
-  const ob = document.querySelector('.objectives');
-  if (ob) ob.innerHTML = [bv.you, E.other(bv.you)].map((sd) => objectiveBar(bv, sd)).join('');
+  if (opts.bars === false) return; // the score bars catch up after the marker animation
+  for (const sd of E.SIDES) {
+    const el = document.querySelector(`#app .obj.${sd}`);
+    if (el) el.outerHTML = objectiveBar(bv, sd);
+  }
   const rd = document.querySelector('.statright > span:not(.replaybtn)');
   if (rd) rd.textContent = 'Round ' + bv.round;
   seen.points = { ...bv.points };
@@ -1416,7 +1420,29 @@ async function animateFx(l, perStep) {
     setTimeout(() => trail && trail.remove(), 900);
   }
   play.board = after;
-  refreshBoard();
+  // Control changes: the marker flips over on the tile first, then the score bars move.
+  const ctrl = (l.fx || []).filter((f) => f.c);
+  const scored = ctrl.some((f) => E.SIDES.some((sd) => (f.a[sd] === 'controlled') !== (f.b[sd] === 'controlled')));
+  refreshBoard(scored ? { bars: false } : {});
+  if (ctrl.length) {
+    for (const f of ctrl) {
+      focusOn(tileCenter(L, f.c));
+      for (const sd of E.SIDES) {
+        if (f.a[sd] === f.b[sd] || !f.a[sd]) continue;
+        const m = svgEl()?.querySelector(`[data-cm="${f.c}-${sd}"]`);
+        if (m) m.classList.add(f.a[sd] === 'controlled' ? 'flipup' : f.b[sd] === 'controlled' ? 'flipdown' : 'dropin');
+      }
+      const flag = svgEl()?.querySelector(`[data-tile="${f.c}"] .flag`);
+      if (flag && scored) flag.classList.add('flagwin');
+    }
+    if (scored) {
+      await wait(1100);
+      refreshBoard();
+      const bar = document.querySelector(`#app .obj.${l.side}`);
+      if (bar) { const r = bar.getBoundingClientRect(); if (r.top < 60 || r.bottom > innerHeight) bar.scrollIntoView({ behavior: 'smooth', block: 'center' }); }
+      await wait(1200);
+    }
+  }
   for (const k of entering) {
     const el = svgEl()?.querySelector(`[data-unit="${k}"] .tk`);
     if (el) el.classList.add('arrive');
@@ -1424,7 +1450,7 @@ async function animateFx(l, perStep) {
     if (sl) { ping({ x: sl.cx, y: sl.cy }, A.SIDE_INK[v.units[k].side]); focusOn({ x: sl.cx, y: sl.cy }); }
   }
   for (const f of l.fx || []) {
-    if (f.c) ping(tileCenter(L, f.c), A.SIDE_INK[l.side] || '#f2c14e');
+    if (f.c && !scored) ping(tileCenter(L, f.c), A.SIDE_INK[l.side] || '#f2c14e');
     if (f.tg && f.a) ping(tileCenter(L, f.a), A.SIDE_INK[f.tg], 'ping target');
     if (f.u && f.s[0] && !f.s[1]) {
       const el = svgEl()?.querySelector(`[data-unit="${f.u}"] .tk`);
@@ -1762,7 +1788,7 @@ function actionBlocked(card, unit, a) {
   if (unit && !t) return 'This unit has no way onto the board.';
   switch (a.k) {
     case 'recon': return v.me.hand.some((c) => c.type === 'FogOfWar') ? null : 'No Fog of War card in your hand.';
-    case 'control': return Object.values(v.units).some((u) => u.side === opp && u.tile === t) ? 'An enemy unit is on this tile.' : v.control[t][v.you] === 'controlled' ? 'You already control this tile.' : null;
+    case 'control': return !v.tiles.find((x) => x.id === t)?.obj ? 'This tile is worth no objective points.' : Object.values(v.units).some((u) => u.side === opp && u.tile === t) ? 'An enemy unit is on this tile.' : v.control[t][v.you] === 'controlled' ? 'You already control this tile.' : null;
     case 'attack': case 'suppress': return Object.values(v.units).some((u) => u.side === opp && u.tile) ? null : 'No enemy units on the board.';
     case 'blast': return v.targets[v.you] ? null : 'Your mortar has no target yet.';
     case 'inspire': return v.me.play.some((c) => c.squad === card.squad) ? null : `No squad ${card.squad} cards in your play area.`;

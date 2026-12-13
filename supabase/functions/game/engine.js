@@ -654,6 +654,7 @@ function doAction(state, side, card, unit, cmd, actDef, X, rng) {
     }
     case 'control': {
       const t = unit.tile;
+      req(tileMap(state)[t].obj, 'Only tiles worth objective points can be controlled.');
       req(!Object.values(state.units).some((u) => u.side === opp && u.tile === t), 'You cannot take control of a tile with an enemy unit on it.');
       const flipped = state.control[t][opp] === 'controlled';
       state.control[t][side] = 'controlled';
