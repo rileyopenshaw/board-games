@@ -41,15 +41,15 @@ export const SCENARIOS = {
     tiles: [
       { id: '2B', col: 0, row: 2, cover: 2, obj: 1 },
       { id: '16B', col: 0, row: 4, cover: 2, obj: 1 },
-      { id: '6A', col: 0, row: 6, cover: 1, obj: 2 },
+      { id: '6A', col: 0, row: 6, cover: 1, obj: 2, bld: 1 },
       { id: '17B', col: 1, row: 1, cover: 3, obj: 0 },
-      { id: '13B', col: 1, row: 3, cover: 1, obj: 2 },
+      { id: '13B', col: 1, row: 3, cover: 1, obj: 2, bld: 1 },
       { id: '3B', col: 1, row: 5, cover: 0, obj: 0 },
       { id: '7A', col: 2, row: 0, cover: 2, obj: 1 },
       { id: '12B', col: 2, row: 2, cover: 0, obj: 0 },
       { id: '8A', col: 2, row: 4, cover: 2, obj: 0 },
       { id: '4B', col: 3, row: 1, cover: 0, obj: 0 },
-      { id: '5B', col: 3, row: 3, cover: 1, obj: 3 },
+      { id: '5B', col: 3, row: 3, cover: 1, obj: 3, bld: 1 },
       { id: '11B', col: 3, row: 5, cover: 0, obj: 0 },
     ],
     control: [
@@ -224,7 +224,8 @@ export function newGame(scenarioId, rng = Math.random) {
 }
 
 function log(state, side, text, extra) {
-  state.log.push({ n: state.log.length + 1, round: state.round, side, text, ...(extra || {}) });
+  state.logSeq = (state.logSeq || state.log.length) + 1;
+  state.log.push({ n: state.logSeq, round: state.round, side, text, ...(extra || {}) });
   if (state.log.length > 400) state.log.splice(0, state.log.length - 400);
 }
 
@@ -249,6 +250,7 @@ function startRound(state, rng) {
   state.bids = { US: null, DE: null };
   state.active = null;
   state.turnsTaken = 0;
+  state.undo = [];
   for (const side of SIDES) drawCards(state, side, 4, rng);
   log(state, null, `Round ${state.round} begins. Both sides draw 4 cards.`);
   for (const side of SIDES) if (state.players[side].hand.length === 0) state.bids[side] = 'none';
@@ -285,6 +287,7 @@ function resolveBids(state) {
 function endTurn(state, side, rng) {
   const p = state.players[side];
   p.discard.push(...p.hand.splice(0), ...p.play.splice(0));
+  state.undo = [];
   log(state, side, `${SIDE_NAME[side]} ended their turn.`);
   state.turnsTaken += 1;
   if (state.turnsTaken >= 2) startRound(state, rng);
@@ -398,10 +401,10 @@ export function applyCommand(state, side, cmd, rng = Math.random) {
 
   if (cmd.type === 'bid') {
     req(state.phase === 'bid', 'It is not time to bid.');
-    req(!state.bids[side], 'You already chose your initiative card.');
     req(p.hand.includes(cmd.card), 'That card is not in your hand.');
+    const changed = !!state.bids[side];
     state.bids[side] = cmd.card;
-    log(state, side, `${SIDE_NAME[side]} chose an initiative card.`);
+    log(state, side, `${SIDE_NAME[side]} ${changed ? 'changed their' : 'chose an'} initiative card.`);
     if (state.bids[opp]) resolveBids(state, rng);
     state.seq++;
     return state;
@@ -416,6 +419,20 @@ export function applyCommand(state, side, cmd, rng = Math.random) {
     return state;
   }
 
+  if (cmd.type === 'undo') {
+    req(state.undo && state.undo.length, 'There is nothing to undo.');
+    const snap = state.undo.pop();
+    const keep = { undo: state.undo, log: state.log.filter((l) => l.n <= snap.logSeq), logSeq: state.logSeq, seq: state.seq };
+    for (const k of Object.keys(snap.data)) state[k] = snap.data[k];
+    Object.assign(state, keep);
+    log(state, side, `${SIDE_NAME[side]} took back their last action.`);
+    state.seq++;
+    return state;
+  }
+
+  // Snapshot for undo, taken before anything changes.
+  const snap = { logSeq: state.logSeq || state.log.length, data: snapshotData(state) };
+
   req(cmd.type === 'play', 'Unknown command.');
   const card = state.cards[cmd.card];
   req(card && p.hand.includes(card.id), 'That card is not in your hand.');
@@ -428,6 +445,7 @@ export function applyCommand(state, side, cmd, rng = Math.random) {
     removeFrom(p.hand, card.id);
     p.supply.push(card.id);
     log(state, side, `${SIDE_NAME[side]} hunkered down with ${cardLabel(card)} (returned to supply).`);
+    pushUndo(state, snap);
     state.seq++;
     return state;
   }
@@ -444,15 +462,32 @@ export function applyCommand(state, side, cmd, rng = Math.random) {
     if (unit.suppressed) {
       unit.suppressed = false;
       log(state, side, `${unitLabel(unit)} recovered from suppression (${cardLabel(card)} used to rally, no action taken).`);
+      pushUndo(state, snap);
       checkVictory(state);
       state.seq++;
       return state;
     }
   }
   doAction(state, side, card, unit, cmd, actDef, X, rng);
+  // Dice rolls and card draws reveal new information, so nothing before them can be undone.
+  if (REVEALING.includes(actDef.k)) state.undo = [];
+  else pushUndo(state, snap);
   checkVictory(state);
+  if (state.winner) state.undo = [];
   state.seq++;
   return state;
+}
+
+const REVEALING = ['attack', 'suppress', 'blast', 'command', 'recon'];
+const SNAP_SKIP = ['log', 'undo', 'logSeq', 'seq'];
+function snapshotData(state) {
+  const d = {};
+  for (const [k, v] of Object.entries(state)) if (!SNAP_SKIP.includes(k)) d[k] = v;
+  return JSON.parse(JSON.stringify(d));
+}
+function pushUndo(state, snap) {
+  state.undo = state.undo || [];
+  state.undo.push(snap);
 }
 
 function doAction(state, side, card, unit, cmd, actDef, X, rng) {
@@ -616,6 +651,7 @@ export function viewFor(state, side) {
     winner: state.winner,
     winReason: state.winReason,
     seq: state.seq,
+    canUndo: state.phase === 'turn' && state.active === side && !!(state.undo && state.undo.length),
     bids: { mine: state.bids[side] && state.bids[side] !== 'none' ? state.bids[side] : null, mineDone: !!state.bids[side], theirsDone: !!state.bids[opp] },
     lastReveal: state.lastReveal
       ? { round: state.lastReveal.round, US: state.lastReveal.US ? state.cards[state.lastReveal.US] : null, DE: state.lastReveal.DE ? state.cards[state.lastReveal.DE] : null }

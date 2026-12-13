@@ -1,6 +1,7 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
 import { SUPABASE_URL, SUPABASE_KEY, DEV_FUNCTION } from './config.js';
 import * as E from './engine.js';
+import * as A from './art.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $app = document.getElementById('app');
@@ -40,7 +41,7 @@ function setWho() {
   const who = document.getElementById('who');
   if (!session) { who.innerHTML = ''; return; }
   const name = session.user.user_metadata?.display_name || session.user.email;
-  who.innerHTML = `${esc(name)} <a href="#" id="signout">Sign out</a>`;
+  who.innerHTML = `<span class="name">${esc(name)}</span> <a href="#" id="signout">Sign out</a>`;
   document.getElementById('signout').onclick = async (e) => { e.preventDefault(); await sb.auth.signOut(); };
 }
 
@@ -150,9 +151,10 @@ async function openGame(id) {
   const { data: game, error } = await sb.from('games').select('*').eq('id', id).maybeSingle();
   if (error || !game) { $app.innerHTML = '<div class="panel">Game not found. <a href="#">Back</a></div>'; return; }
   current = { game, view: null };
+  ui.rot = undefined;
   channel = sb.channel('game-' + id)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'game_views', filter: `game_id=eq.${id}` }, (p) => {
-      if (p.new && p.new.user_id === session.user.id) { current.view = p.new.view; renderGame(); }
+      if (p.new && p.new.user_id === session.user.id) applyView(p.new.view);
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'games', filter: `id=eq.${id}` }, async (p) => {
       const wasWaiting = current.game.status === 'waiting';
@@ -166,7 +168,7 @@ async function openGame(id) {
 
 async function loadView() {
   const { data } = await sb.from('game_views').select('view').eq('game_id', current.game.id).eq('user_id', session.user.id).maybeSingle();
-  if (data) { current.view = data.view; renderGame(); }
+  if (data) applyView(data.view);
   else renderWaiting();
 }
 
@@ -190,87 +192,123 @@ async function send(cmd) {
   try {
     const res = await call({ op: 'act', gameId: current.game.id, cmd });
     ui = { mode: null, sel: null };
-    current.view = res.view;
-    renderGame();
+    applyView(res.view);
   } catch (e) {
     toast(e.message);
   }
 }
 
-// --- state helpers built from the view
-function vstate() {
-  // shape the view so engine helpers work on it
-  return current.view;
+// Every new view goes through here: it triggers dice animations and objective effects.
+let seen = { gameId: null, logN: null, points: null };
+function applyView(v) {
+  if (!v) return;
+  if (current.view && v.seq < current.view.seq) return; // stale realtime message
+  const gid = current.game.id;
+  if (seen.gameId !== gid) seen = { gameId: gid, logN: null, points: null };
+  const maxN = Math.max(0, ...v.log.map((l) => l.n));
+  if (seen.logN !== null) {
+    const rolls = v.log.filter((l) => l.n > seen.logN && l.dice).sort((a, b) => a.n - b.n);
+    rolls.forEach(queueDice);
+  }
+  seen.logN = maxN;
+  current.view = v;
+  renderGame();
+  seen.points = { ...v.points };
 }
+
 const myTurn = () => current.view.phase === 'turn' && current.view.active === current.view.you && !current.view.winner;
 
-function cardHTML(c, extra = '') {
-  const t = E.CARD_TYPES[c.type];
-  const acts = t.actions.map((a) => `${E.ACTION_NAME[a.k]}${a.x ? ' ' + a.x : ''}`).join(' · ');
-  return `<div class="card ${c.side} ${c.type === 'FogOfWar' ? 'fog' : ''} ${extra}" data-card="${c.id}">
-    <div class="init">${t.init}</div>${c.squad ? `<div class="sq sq${c.squad}">${c.squad}</div>` : ''}
-    <div class="t">${esc(t.name)}</div><div class="acts">${acts || 'No actions'}</div></div>`;
-}
-function miniCard(c) {
+function tinyCard(c) {
   if (!c) return '<span class="muted">none</span>';
   const t = E.CARD_TYPES[c.type];
-  return `<div class="card mini ${c.side}"><div class="init">${t.init}</div>${c.squad ? `<div class="sq sq${c.squad}">${c.squad}</div>` : ''}<div class="t">${esc(t.name)}</div></div>`;
+  return `<div class="card tiny ${c.side} ${c.type === 'FogOfWar' ? 'fog' : ''}"><div class="init">${t.init}</div>${c.squad ? `<div class="sq sq${c.squad}">${c.squad}</div>` : ''}${A.cardArt(c)}<div class="t">${esc(t.name)}</div></div>`;
 }
 
-function groupCount(cards) {
-  const m = {};
-  for (const c of cards) { const k = E.cardLabel(c); m[k] = (m[k] || 0) + 1; }
-  return Object.entries(m).map(([k, n]) => `<span>${esc(k)} ×${n}</span>`).join('') || '<span class="muted">empty</span>';
+// Supply and play areas drawn as fanned stacks of cards, one stack per card kind.
+function clusters(cards) {
+  if (!cards.length) return '<p class="muted">Empty</p>';
+  const groups = {};
+  for (const c of cards) (groups[E.cardLabel(c)] ||= []).push(c);
+  const order = Object.values(groups).sort((a, b) => E.CARD_TYPES[b[0].type].init - E.CARD_TYPES[a[0].type].init || (a[0].squad || '').localeCompare(b[0].squad || ''));
+  return `<div class="clusters">${order.map((g) => {
+    const shown = g.slice(0, 4);
+    return `<div class="stack" style="--n:${shown.length}">${shown.map((c, i) => `<div class="fan" style="--i:${i};--r:${(i - (shown.length - 1) / 2) * 5}deg">${tinyCard(c)}</div>`).join('')}<span class="count">×${g.length}</span></div>`;
+  }).join('')}</div>`;
 }
 
 // ------------------------------------------------------------------ board svg
 const TW = 150, TH = 150;
-const COVER_FILL = { 0: '#cdbb7c', 1: '#a9b66d', 2: '#7d9650', 3: '#5c7a3c', hill: '#9a8459' };
-const UNIT_ABBR = { Rifleman: 'RIF', Scout: 'SCT', MachineGunner: 'MG', Mortar: 'MTR', Sniper: 'SNP' };
+
+function rotKey() { return 'un-rot-' + current.game.id; }
+function getRot(v) {
+  try { const r = localStorage.getItem(rotKey()); if (r !== null) return Number(r); } catch {}
+  // Default: put your own entry point at the bottom of the screen.
+  const sp = v.spawns.find((s) => s.side === v.you);
+  if (!sp) return 0;
+  let best = 0, bestY = -Infinity;
+  for (const r of [0, 90, 180, 270]) {
+    const L = layout(v, r);
+    const y = L.pos[sp.tile].y;
+    if (y > bestY + 1) { bestY = y; best = r; }
+  }
+  return best;
+}
+function setRot(r) { try { localStorage.setItem(rotKey(), String(r)); } catch {} }
+
+function layout(v, rot) {
+  const rotP = (x, y) => (rot === 90 ? [-y, x] : rot === 180 ? [-x, -y] : rot === 270 ? [y, -x] : [x, y]);
+  const c = {};
+  for (const t of v.tiles) c[t.id] = rotP(t.col * TW + TW / 2, t.row * (TH / 2) + TH / 2);
+  const xs = Object.values(c).map((p) => p[0]), ys = Object.values(c).map((p) => p[1]);
+  const minX = Math.min(...xs) - TW / 2, minY = Math.min(...ys) - TH / 2;
+  const pos = {};
+  for (const [id, [x, y]] of Object.entries(c)) pos[id] = { x: x - minX - TW / 2, y: y - minY - TH / 2, cx: x - minX, cy: y - minY };
+  return { pos, W: Math.max(...xs) - minX + TW / 2, H: Math.max(...ys) - minY + TH / 2 };
+}
 
 function boardSVG(v) {
-  const maxC = Math.max(...v.tiles.map((t) => t.col)), maxR = Math.max(...v.tiles.map((t) => t.row));
-  const W = (maxC + 1) * TW, H = (maxR + 2) * (TH / 2);
+  const rot = ui.rot ?? (ui.rot = getRot(v));
+  const L = layout(v, rot);
   const mode = ui.mode;
   const hlTiles = new Set(mode?.hlTiles || []);
   const pathTiles = new Set(mode?.path || []);
   const pickUnits = new Map(mode?.pickUnits || []);
-  let s = `<svg class="board${mode?.onTile && !mode?.onUnit ? ' tilepick' : ''}" viewBox="-6 -6 ${W + 12} ${H + 12}" xmlns="http://www.w3.org/2000/svg">`;
+  let s = `<svg class="board${mode?.onTile && !mode?.onUnit ? ' tilepick' : ''}" viewBox="-6 -6 ${L.W + 12} ${L.H + 12}" xmlns="http://www.w3.org/2000/svg">
+    <defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
   for (const t of v.tiles) {
-    const x = t.col * TW, y = t.row * (TH / 2);
+    const { x, y } = L.pos[t.id];
     const cls = ['tile', hlTiles.has(t.id) ? 'hl' : '', pathTiles.has(t.id) ? 'path' : '', mode?.hlTiles && !hlTiles.has(t.id) && !pathTiles.has(t.id) ? 'dim' : ''].join(' ');
     s += `<g class="${cls}" data-tile="${t.id}" transform="translate(${x},${y})">`;
-    s += `<rect class="base" x="2" y="2" width="${TW - 4}" height="${TH - 4}" rx="6" fill="${COVER_FILL[t.cover]}"/>`;
-    // texture lines for cover
-    if (t.cover >= 2 || t.cover === 'hill') s += `<circle cx="${TW - 30}" cy="${TH - 60}" r="14" fill="rgba(40,60,25,.35)"/><circle cx="26" cy="${TH - 44}" r="10" fill="rgba(40,60,25,.3)"/>`;
+    s += A.tileArt(t, TW, TH);
+    s += `<rect class="base" x="2" y="2" width="${TW - 4}" height="${TH - 4}" rx="6" fill="none"/>`;
     // cover shield
-    s += `<path d="M10 ${TH - 30} h22 v10 q0 10 -11 14 q-11 -4 -11 -14z" fill="#2b2a24"/><text x="21" y="${TH - 13}" font-size="13" fill="#fff" text-anchor="middle" font-family="Oswald">${t.cover === 'hill' ? '3/1' : t.cover}</text>`;
-    // id
-    s += `<text x="${TW - 10}" y="${TH - 10}" font-size="16" fill="rgba(255,255,255,.85)" text-anchor="end" font-family="Oswald">${t.id}</text>`;
-    // objective
-    if (t.obj) s += `<path d="M${TW - 46} 8 h38 l-8 12 l8 12 h-38z" fill="#c9895b" stroke="#7d4b27"/><text x="${TW - 31}" y="26" font-size="16" fill="#fff" text-anchor="middle" font-family="Oswald">${t.obj}</text>`;
+    s += `<path d="M10 ${TH - 32} h24 v11 q0 11 -12 15 q-12 -4 -12 -15z" fill="#2b2a24" stroke="#fff" stroke-width="1.5"/><text x="22" y="${TH - 14}" font-size="13" fill="#fff" text-anchor="middle" font-family="Oswald">${t.cover === 'hill' ? '3/1' : t.cover}</text>`;
+    s += `<text x="${TW - 10}" y="${TH - 10}" font-size="15" fill="#fff" stroke="rgba(0,0,0,.45)" stroke-width="3" paint-order="stroke" text-anchor="end" font-family="Oswald">${t.id}</text>`;
+    // objective flag: gold and glowing when someone controls it
+    if (t.obj) {
+      const owner = E.SIDES.find((sd) => v.control[t.id][sd] === 'controlled');
+      s += `<g class="flag ${owner ? 'held ' + owner : ''}" transform="translate(${TW - 48} 8)"><path d="M0 0 h40 l-9 13 l9 13 h-40z" fill="${owner ? '#e9b842' : '#c9895b'}" stroke="${owner ? A.SIDE_INK[owner] : '#7d4b27'}" stroke-width="${owner ? 3 : 1.5}" ${owner ? 'filter="url(#glow)"' : ''}/><text x="15" y="19" font-size="17" fill="${owner ? '#2b2a24' : '#fff'}" text-anchor="middle" font-family="Oswald">${t.obj}</text></g>`;
+    }
     // control markers
-    let mx = 10;
+    let mx = 8;
     for (const side of E.SIDES) {
       const st = v.control[t.id][side];
       if (!st) continue;
-      const col = side === 'US' ? 'var(--us)' : 'var(--de)';
-      if (st === 'controlled') s += `<circle cx="${mx + 11}" cy="19" r="11" fill="${col}"/><text x="${mx + 11}" y="24" font-size="13" fill="#fff" text-anchor="middle">${side === 'US' ? '★' : '✚'}</text>`;
-      else s += `<circle cx="${mx + 11}" cy="19" r="10" fill="#fff" stroke="${col}" stroke-width="3"/><text x="${mx + 11}" y="23" font-size="10" fill="${col}" text-anchor="middle" font-family="Oswald">S</text>`;
-      mx += 26;
+      const col = A.SIDE_INK[side];
+      if (st === 'controlled') s += `<g transform="translate(${mx + 12} 20)"><circle r="12" fill="${col}" stroke="#fff" stroke-width="2"/><g transform="scale(.5)">${side === 'US' ? '<path d="M0 -15L3.5 -4.6 14.3 -4.6 5.6 1.8 8.8 12.1 0 5.7 -8.8 12.1 -5.6 1.8 -14.3 -4.6 -3.5 -4.6Z" fill="#fff"/>' : '<path d="M-14 -4h10v-10h8v10h10v8h-10v10h-8v-10h-10z" fill="#fff"/>'}</g></g>`;
+      else s += `<g transform="translate(${mx + 12} 20)"><circle r="11" fill="#fff" stroke="${col}" stroke-width="3"/><g transform="scale(.42)">${A.icon('Scout', col)}</g></g>`;
+      mx += 27;
     }
-    // spawn markers
-    const sp = v.spawns.filter((x) => x.tile === t.id);
-    sp.forEach((x, i) => {
-      const col = x.side === 'US' ? 'var(--us)' : 'var(--de)';
-      const label = x.filter === 'all' ? 'ALL' : (x.squads || x.types || []).join('/');
-      s += `<rect x="${TW / 2 - 18 + i * 40}" y="8" width="36" height="18" rx="3" fill="${x.side === 'US' ? '#fff' : col}" stroke="${col}" stroke-width="2"/><text x="${TW / 2 + i * 40}" y="22" font-size="11" text-anchor="middle" fill="${x.side === 'US' ? col : '#fff'}" font-family="Oswald">${esc(label)}</text>`;
+    const sp = v.spawns.filter((p) => p.tile === t.id);
+    sp.forEach((p, i) => {
+      const col = A.SIDE_INK[p.side];
+      const label = p.filter === 'all' ? 'ALL' : (p.squads || p.types || []).join('/');
+      s += `<rect x="${TW / 2 - 30 + i * 62}" y="${TH - 17}" width="60" height="14" rx="7" fill="${col}" stroke="#fff" stroke-width="1.5"/><text x="${TW / 2 + i * 62}" y="${TH - 6.5}" font-size="9.5" text-anchor="middle" fill="#fff" font-family="Oswald" letter-spacing=".4">ENTRY ${esc(label)}</text>`;
     });
-    // target markers
     E.SIDES.forEach((side, i) => {
       if (v.targets[side] === t.id) {
-        const col = side === 'US' ? '#3f7a3a' : '#2e6f7e';
-        s += `<g transform="translate(${TW / 2 + (i ? 22 : -22)},${TH / 2})" opacity=".9"><circle r="20" fill="none" stroke="${col}" stroke-width="3"/><circle r="9" fill="none" stroke="${col}" stroke-width="3"/><path d="M-26 0h12M14 0h12M0 -26v12M0 14v12" stroke="${col}" stroke-width="3"/></g>`;
+        const col = A.SIDE_INK[side];
+        s += `<g transform="translate(${TW / 2 + (i ? 26 : -26)},${TH / 2})" class="target"><circle r="22" fill="rgba(255,255,255,.25)" stroke="${col}" stroke-width="3"/><circle r="10" fill="none" stroke="${col}" stroke-width="3"/><path d="M-28 0h14M14 0h14M0 -28v14M0 14v14" stroke="${col}" stroke-width="3"/></g>`;
       }
     });
     s += `</g>`;
@@ -278,31 +316,47 @@ function boardSVG(v) {
   // units
   const byTile = {};
   for (const u of Object.values(v.units)) if (u.tile) (byTile[u.tile] ||= []).push(u);
-  const m = {};
-  for (const t of v.tiles) m[t.id] = t;
   for (const [tid, us] of Object.entries(byTile)) {
-    const t = m[tid];
-    us.sort((a, b) => (a.side === b.side ? 0 : a.side === 'US' ? -1 : 1));
-    const n = us.length, cols = n <= 4 ? 2 : 3, r = n <= 4 ? 22 : 18;
-    const gap = r * 2 + 4;
+    const P = L.pos[tid];
+    us.sort((a, b) => (a.side === b.side ? 0 : a.side === v.you ? 1 : -1));
+    const n = us.length, cols = n <= 4 ? 2 : 3, r = n <= 2 ? 31 : n <= 4 ? 25 : 19;
+    const gap = r * 2 + 3;
     const rows = Math.ceil(n / cols);
     us.forEach((u, i) => {
-      const cx = t.col * TW + TW / 2 + ((i % cols) - (cols - 1) / 2) * gap;
-      const cy = t.row * (TH / 2) + TH / 2 + 4 + (Math.floor(i / cols) - (rows - 1) / 2) * gap;
-      const col = u.side === 'US' ? '#3f7a3a' : '#2e6f7e';
+      const inRow = Math.min(cols, n - Math.floor(i / cols) * cols);
+      const cx = P.cx + ((i % cols) - (inRow - 1) / 2) * gap;
+      const cy = P.cy + 5 + (Math.floor(i / cols) - (rows - 1) / 2) * gap;
       const pick = pickUnits.has(u.key);
       const sel = ui.sel === u.key;
-      s += `<g class="unit ${pick ? 'pick' : ''} ${sel ? 'sel' : ''}" data-unit="${u.key}" transform="translate(${cx},${cy})">`;
-      s += `<circle class="ring" r="${r}" fill="${u.suppressed ? '#9a9a90' : u.side === 'US' ? '#f4f1e6' : col}" stroke="${col}" stroke-width="3"/>`;
-      s += `<text y="${-2}" font-size="${r > 20 ? 12 : 10}" text-anchor="middle" font-family="Oswald" fill="${u.side === 'US' || u.suppressed ? '#222' : '#fff'}">${UNIT_ABBR[u.type]}</text>`;
-      s += `<text y="${r > 20 ? 13 : 11}" font-size="${r > 20 ? 11 : 9}" text-anchor="middle" font-family="Oswald" fill="${u.side === 'US' || u.suppressed ? '#222' : '#fff'}">${u.squad || ''} ${E.UNIT_DEFENCE[u.type]}</text>`;
-      if (u.suppressed) s += `<line x1="${-r + 5}" y1="${r - 5}" x2="${r - 5}" y2="${-r + 5}" stroke="#b23a2e" stroke-width="3"/>`;
-      if (pick && pickUnits.get(u.key)) s += `<g transform="translate(0,${-r - 10})"><rect x="-22" y="-10" width="44" height="18" rx="9" fill="#222"/><text y="4" font-size="12" text-anchor="middle" fill="#fff" font-family="Oswald">${pickUnits.get(u.key)}</text></g>`;
+      s += `<g class="unit ${pick ? 'pick' : ''} ${sel ? 'sel' : ''}" data-unit="${u.key}" transform="translate(${cx},${cy})">${A.token(u, r)}`;
+      if (pick && pickUnits.get(u.key)) s += `<g transform="translate(0,${-r - 9})"><rect x="-24" y="-11" width="48" height="20" rx="10" fill="#2b2a24" stroke="#f2c14e" stroke-width="2"/><text y="4" font-size="13" text-anchor="middle" fill="#fff" font-family="Oswald">${pickUnits.get(u.key)}</text></g>`;
       s += `</g>`;
     });
   }
   s += '</svg>';
   return s;
+}
+
+// ------------------------------------------------------------------ objective bars
+function objectiveBar(v, side) {
+  const o = v.objectives[side];
+  const name = E.SIDE_NAME[side] + (side === v.you ? ' (you)' : '');
+  const init = v.initiative === side ? '<span class="initpill">Initiative</span>' : '';
+  if (o.type !== 'control') {
+    const enemy = E.other(side);
+    const left = Object.values(v.units).filter((u) => u.side === enemy && u.type === 'Rifleman' && u.tile).length;
+    return `<div class="obj ${side}"><div class="objhead"><b>${name}</b>${init}</div><div class="objgoal">Goal: pin the enemy. ${E.SIDE_NAME[enemy]} Riflemen on the board: <b>${left}</b></div></div>`;
+  }
+  const had = seen.points && seen.gameId === current.game.id ? seen.points[side] : v.points[side];
+  const segs = Array.from({ length: o.points }, (_, i) => {
+    const on = i < v.points[side];
+    const fresh = on && i >= had;
+    const lost = !on && i < had;
+    return `<span class="seg ${on ? 'on' : ''} ${fresh ? 'fresh' : ''} ${lost ? 'lost' : ''}" style="--d:${(i - had) * 0.12}s"></span>`;
+  }).join('');
+  const gained = v.points[side] - had;
+  return `<div class="obj ${side} ${v.points[side] >= o.points ? 'won' : ''}"><div class="objhead"><b>${name}</b>${init}<span class="objnum">${v.points[side]} / ${o.points}</span></div>
+    <div class="segs">${segs}</div>${gained > 0 ? `<div class="gain">+${gained}</div>` : ''}</div>`;
 }
 
 // ------------------------------------------------------------------ render game
@@ -311,7 +365,7 @@ function statusLine(v) {
   if (v.winner) return { cls: 'over', text: v.winner === v.you ? `Victory! ${v.winReason}` : `Defeat. ${v.winReason}` };
   if (v.phase === 'bid') {
     if (!v.bids.mineDone) return { cls: 'mine', text: 'Choose a card to bid for initiative' };
-    return { cls: 'wait', text: `Waiting for ${opp} to bid` };
+    return { cls: 'wait', text: `Bid placed. Tap another card to change it until ${opp} bids.` };
   }
   if (v.active === v.you) return { cls: 'mine', text: 'Your turn: play cards' };
   return { cls: 'wait', text: `${opp} is taking their turn` };
@@ -324,20 +378,22 @@ function renderGame() {
   const st = statusLine(v);
   const oppName = v.you === 'US' ? g.de_name : g.us_name;
   const lastLog = v.log.slice().reverse();
+  const handCls = (c) => [ui.cardSel === c.id ? 'sel' : '', v.phase === 'bid' && v.bids.mine === c.id ? 'bid' : ''].join(' ');
   $app.innerHTML = `
   <div class="game">
     <div>
-      <div class="status ${st.cls}"><span>${esc(st.text)}</span><span style="font-size:14px">Round ${v.round}</span></div>
-      <div class="board-wrap" id="board">${boardSVG(v)}</div>
-      <div class="scorebar">
-        ${E.SIDES.map((s) => `<div class="score ${s}"><b>${E.SIDE_NAME[s]}${s === v.you ? ' (you)' : ''}${v.initiative === s ? ' · initiative' : ''}</b>${v.objectives[s].type === 'control' ? `${v.points[s]} / ${v.objectives[s].points} objective points` : `Goal: pin the enemy (${v.points[s]} pts held)`}</div>`).join('')}
+      <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright"><span>Round ${v.round}</span><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div>
+      <div class="board-wrap" id="board">
+        ${boardSVG(v)}
       </div>
+      <div class="objectives">${[v.you, E.other(v.you)].map((s) => objectiveBar(v, s)).join('')}</div>
       ${ui.mode ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>` : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
       <div class="panel" style="margin-top:12px">
-        <div class="row" style="justify-content:space-between"><h3 style="margin:0;flex:0 0 auto">Your hand (${v.me.hand.length})</h3>
-          ${myTurn() ? '<button class="btn small" id="endturn" style="flex:0 0 auto">End turn</button>' : ''}</div>
-        <div class="hand" id="hand">${v.me.hand.map((c) => cardHTML(c, ui.cardSel === c.id ? 'sel' : '')).join('') || '<p class="muted">No cards in hand.</p>'}</div>
-        ${v.me.play.length ? `<h3 style="margin:6px 0">Played this turn</h3><div class="hand">${v.me.play.map(miniCard).join('')}</div>` : ''}
+        <div class="row handhead"><h3>Your hand (${v.me.hand.length})</h3>
+          ${v.canUndo ? '<button class="btn small ghost" id="undo">Undo</button>' : ''}
+          ${myTurn() ? '<button class="btn small" id="endturn">End turn</button>' : ''}</div>
+        <div class="hand" id="hand">${v.me.hand.map((c) => A.cardFace(c, handCls(c))).join('') || '<p class="muted">No cards in hand.</p>'}</div>
+        ${v.me.play.length ? `<h3 style="margin:8px 0 4px">Played this turn</h3>${clusters(v.me.play)}` : ''}
       </div>
     </div>
     <div class="side">
@@ -351,11 +407,11 @@ function renderGame() {
           <span>Your casualties</span><span>${v.me.removed.filter((c) => c.type !== 'FogOfWar').length}</span>
           <span>Their removed cards</span><span>${v.them.removedCount}</span>
         </div>
-        ${v.lastReveal ? `<h3 style="margin-top:12px">Round ${v.lastReveal.round} bids</h3><div class="reveal">${miniCard(v.lastReveal.US)}<span>vs</span>${miniCard(v.lastReveal.DE)}</div>` : ''}
-        ${v.them.play.length ? `<h3 style="margin-top:12px">${E.SIDE_NAME[E.other(v.you)]} played</h3><div class="supply">${groupCount(v.them.play)}</div>` : ''}
+        ${v.lastReveal ? `<h3 style="margin-top:12px">Round ${v.lastReveal.round} bids</h3><div class="reveal">${tinyCard(v.lastReveal.US)}<span>vs</span>${tinyCard(v.lastReveal.DE)}</div>` : ''}
+        ${v.them.play.length ? `<h3 style="margin-top:12px">${E.SIDE_NAME[E.other(v.you)]} played</h3>${clusters(v.them.play)}` : ''}
       </div>
-      <div class="panel supply"><h3>Your supply</h3>${groupCount(v.me.supply)}<h3 style="margin-top:10px">Their supply</h3>${groupCount(v.them.supply)}</div>
-      <div class="panel"><h3>Battle log</h3><div class="log">${lastLog.map((l) => `<div class="${l.side || ''}">${esc(l.text)}</div>`).join('')}</div></div>
+      <div class="panel"><h3>Your supply</h3>${clusters(v.me.supply)}<h3 style="margin-top:12px">${E.SIDE_NAME[E.other(v.you)]} supply</h3>${clusters(v.them.supply)}</div>
+      <div class="panel"><h3>Battle log</h3><div class="log">${lastLog.map((l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d}</b>`).join('')}</span> ` : ''}${esc(l.text)}</div>`).join('')}</div></div>
       <div class="row"><a class="btn ghost small" href="#">All games</a>${!v.winner ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}</div>
     </div>
   </div>`;
@@ -368,19 +424,66 @@ function wireGame() {
   const et = document.getElementById('endturn');
   if (et) et.onclick = () => {
     const playable = v.me.hand.filter((c) => c.type !== 'FogOfWar').length;
-    if (playable && !confirm(`End your turn with ${playable} playable card${playable > 1 ? 's' : ''} left? They will be discarded.`)) return;
-    send({ type: 'endTurn' });
+    confirmSheet(playable ? `End your turn with ${playable} playable card${playable > 1 ? 's' : ''} left? They will be discarded.` : 'End your turn?', 'End turn', () => send({ type: 'endTurn' }));
   };
+  const un = document.getElementById('undo');
+  if (un) un.onclick = () => send({ type: 'undo' });
+  document.getElementById('rotate').onclick = () => { ui.rot = ((ui.rot ?? 0) + 90) % 360; setRot(ui.rot); renderGame(); };
   const rs = document.getElementById('resign');
-  if (rs) rs.onclick = async () => { if (confirm('Withdraw from this battle? Your opponent wins.')) { await call({ op: 'resign', gameId: current.game.id }); } };
+  if (rs) rs.onclick = () => confirmSheet('Withdraw from this battle? Your opponent wins.', 'Withdraw', () => call({ op: 'resign', gameId: current.game.id }));
   const mc = document.getElementById('mcancel');
-  if (mc) mc.onclick = () => { ui = { mode: null, sel: null }; renderGame(); };
+  if (mc) mc.onclick = () => { ui.mode = null; ui.sel = null; ui.cardSel = null; renderGame(); };
   const mk = document.getElementById('mconfirm');
   if (mk) mk.onclick = () => ui.mode.confirm();
   document.querySelectorAll('#board [data-tile]').forEach((el) => (el.onclick = (e) => { if (ui.mode?.onTile) { e.stopPropagation(); ui.mode.onTile(el.dataset.tile); } }));
   document.querySelectorAll('#board [data-unit]').forEach((el) => (el.onclick = (e) => {
     if (ui.mode?.onUnit && ui.mode.pickUnits?.some(([k]) => k === el.dataset.unit)) { e.stopPropagation(); ui.mode.onUnit(el.dataset.unit); }
   }));
+}
+
+// ------------------------------------------------------------------ dice animation
+const diceQueue = [];
+let diceBusy = false;
+function queueDice(entry) { diceQueue.push(entry); if (!diceBusy) nextDice(); }
+function nextDice() {
+  const e = diceQueue.shift();
+  if (!e) { diceBusy = false; return; }
+  diceBusy = true;
+  const ov = document.createElement('div');
+  ov.className = 'diceov';
+  const headline = e.text.split(':')[0];
+  ov.innerHTML = `<div class="dicebox"><div class="dicehead">${esc(headline)}</div><div class="diceneed">Needs ${e.need}+ (a 0 always hits)</div>
+    <div class="dicerow">${e.dice.map(() => `<div class="dwrap rolling">${A.die(Math.floor(Math.random() * 10))}</div>`).join('')}</div>
+    <div class="diceres"></div></div>`;
+  document.body.appendChild(ov);
+  const wraps = [...ov.querySelectorAll('.dwrap')];
+  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
+  let ticks = 0;
+  const spin = setInterval(() => {
+    wraps.forEach((w) => (w.querySelector('.die-num').textContent = Math.floor(Math.random() * 10)));
+    if (++ticks > (reduce ? 1 : 14)) settle();
+  }, 70);
+  let done = false;
+  function settle() {
+    clearInterval(spin);
+    e.dice.forEach((d, i) => {
+      const w = wraps[i];
+      w.classList.remove('rolling');
+      w.querySelector('.die-num').textContent = d;
+      w.classList.add(d === 0 || d >= e.need ? 'hit' : 'miss');
+    });
+    const res = ov.querySelector('.diceres');
+    res.textContent = e.hit ? (e.text.includes('Suppressed') ? 'Suppressed!' : 'Hit!') : 'Miss';
+    res.className = 'diceres show ' + (e.hit ? 'hit' : 'miss');
+    setTimeout(close, 2600);
+  }
+  function close() {
+    if (done) return;
+    done = true;
+    ov.classList.add('out');
+    setTimeout(() => { ov.remove(); nextDice(); }, 250);
+  }
+  ov.onclick = () => { if (ov.querySelector('.diceres.show')) close(); };
 }
 
 // ------------------------------------------------------------------ sheets
@@ -391,6 +494,12 @@ function openSheet(html, wire) {
   wire && wire($sheet);
 }
 function closeSheet() { $sheet.classList.add('hidden'); $sheet.innerHTML = ''; }
+function confirmSheet(text, label, fn) {
+  openSheet(`<p>${esc(text)}</p><button class="opt" id="ok"><b>${esc(label)}</b></button><button class="opt" id="no">Cancel</button>`, (s) => {
+    s.querySelector('#ok').onclick = () => { closeSheet(); fn(); };
+    s.querySelector('#no').onclick = closeSheet;
+  });
+}
 
 function onCardTap(id) {
   const v = current.view;
@@ -398,9 +507,10 @@ function onCardTap(id) {
   if (!card || v.winner) return;
   const label = E.cardLabel(card);
   if (v.phase === 'bid') {
-    if (v.bids.mineDone) return toast('You already bid this round.');
-    openSheet(`<h3>Bid ${esc(label)}?</h3><p>Initiative value <b>${E.CARD_TYPES[card.type].init}</b>. The card is discarded after the reveal.</p>
-      <button class="opt" id="ok"><b>Bid this card</b></button><button class="opt" id="no">Cancel</button>`, (s) => {
+    if (v.bids.mine === id) return toast('This is already your bid. Tap another card to change it.');
+    const change = v.bids.mineDone;
+    openSheet(`<h3>${change ? 'Change bid to' : 'Bid'} ${esc(label)}?</h3><p>Initiative value <b>${E.CARD_TYPES[card.type].init}</b>. You can change your bid until your opponent bids. The card is discarded after the reveal.</p>
+      <button class="opt" id="ok"><b>${change ? 'Change bid' : 'Bid this card'}</b></button><button class="opt" id="no">Cancel</button>`, (s) => {
       s.querySelector('#ok').onclick = () => { closeSheet(); send({ type: 'bid', card: id }); };
       s.querySelector('#no').onclick = closeSheet;
     });
