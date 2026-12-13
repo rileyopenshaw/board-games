@@ -1,0 +1,153 @@
+import { createClient } from 'npm:@supabase/supabase-js@2';
+import { newGame, applyCommand, viewFor, RuleError, SCENARIOS } from './engine.js';
+
+const cors = {
+  'Access-Control-Allow-Origin': '*',
+  'Access-Control-Allow-Headers': 'authorization, x-client-info, apikey, content-type',
+  'Access-Control-Allow-Methods': 'POST, OPTIONS',
+};
+
+const json = (body: unknown, status = 200) =>
+  new Response(JSON.stringify(body), { status, headers: { ...cors, 'Content-Type': 'application/json' } });
+
+// Cryptographically random [0,1) for shuffles and dice.
+function rng() {
+  const a = new Uint32Array(1);
+  crypto.getRandomValues(a);
+  return a[0] / 4294967296;
+}
+
+function code() {
+  const letters = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
+  let s = '';
+  for (let i = 0; i < 6; i++) s += letters[Math.floor(rng() * letters.length)];
+  return s;
+}
+
+const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE_SERVICE_ROLE_KEY')!, {
+  auth: { persistSession: false },
+});
+
+async function writeViews(game: any, state: any) {
+  const rows = [];
+  if (game.us_player) rows.push({ game_id: game.id, user_id: game.us_player, side: 'US', view: viewFor(state, 'US'), updated_at: new Date().toISOString() });
+  if (game.de_player) rows.push({ game_id: game.id, user_id: game.de_player, side: 'DE', view: viewFor(state, 'DE'), updated_at: new Date().toISOString() });
+  const { error } = await admin.from('game_views').upsert(rows);
+  if (error) throw error;
+  const { error: e2 } = await admin
+    .from('games')
+    .update({
+      status: state.winner ? 'over' : 'active',
+      winner: state.winner,
+      active_side: state.phase === 'bid' ? null : state.active,
+      phase: state.phase,
+      round: state.round,
+      updated_at: new Date().toISOString(),
+    })
+    .eq('id', game.id);
+  if (e2) throw e2;
+}
+
+Deno.serve(async (req) => {
+  if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
+  try {
+    const token = (req.headers.get('Authorization') || '').replace('Bearer ', '');
+    const { data: userData, error: authErr } = await admin.auth.getUser(token);
+    if (authErr || !userData?.user) return json({ error: 'Please sign in again.' }, 401);
+    const user = userData.user;
+    const displayName = (user.user_metadata?.display_name as string) || user.email?.split('@')[0] || 'Player';
+
+    const body = await req.json();
+    const op = body.op;
+
+    if (op === 'create') {
+      const scenario = Number(body.scenario);
+      if (!SCENARIOS[scenario as keyof typeof SCENARIOS]) return json({ error: 'That scenario is not available yet.' }, 400);
+      const side = body.side === 'DE' ? 'DE' : 'US';
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const row: any = { code: code(), scenario, status: 'waiting' };
+        if (side === 'US') { row.us_player = user.id; row.us_name = displayName; }
+        else { row.de_player = user.id; row.de_name = displayName; }
+        const { data, error } = await admin.from('games').insert(row).select().single();
+        if (!error) return json({ game: data });
+        if (!String(error.message).includes('duplicate')) throw error;
+      }
+      return json({ error: 'Could not create a game code. Try again.' }, 500);
+    }
+
+    if (op === 'join') {
+      const c = String(body.code || '').trim().toUpperCase();
+      const { data: game } = await admin.from('games').select('*').eq('code', c).maybeSingle();
+      if (!game) return json({ error: 'No game with that code.' }, 404);
+      if (game.us_player === user.id || game.de_player === user.id) return json({ game });
+      if (game.status !== 'waiting') return json({ error: 'That game already has two players.' }, 400);
+      const patch: any = { status: 'active' };
+      if (!game.us_player) { patch.us_player = user.id; patch.us_name = displayName; }
+      else { patch.de_player = user.id; patch.de_name = displayName; }
+      const { data: updated, error } = await admin.from('games').update(patch).eq('id', game.id).eq('status', 'waiting').select().single();
+      if (error || !updated) return json({ error: 'Someone else just joined that game.' }, 409);
+      const state = newGame(updated.scenario, rng);
+      const { error: e3 } = await admin.from('game_state').insert({ game_id: updated.id, state, version: 0 });
+      if (e3) throw e3;
+      await writeViews(updated, state);
+      return json({ game: updated });
+    }
+
+    if (op === 'act') {
+      const { data: game } = await admin.from('games').select('*').eq('id', body.gameId).maybeSingle();
+      if (!game) return json({ error: 'Game not found.' }, 404);
+      const side = game.us_player === user.id ? 'US' : game.de_player === user.id ? 'DE' : null;
+      if (!side) return json({ error: 'You are not in this game.' }, 403);
+      for (let attempt = 0; attempt < 4; attempt++) {
+        const { data: gs } = await admin.from('game_state').select('*').eq('game_id', game.id).single();
+        if (!gs) return json({ error: 'This game has not started yet.' }, 400);
+        const state = structuredClone(gs.state);
+        try {
+          applyCommand(state, side, body.cmd, rng);
+        } catch (e) {
+          if (e instanceof RuleError) return json({ error: e.message }, 400);
+          throw e;
+        }
+        const { data: saved, error } = await admin
+          .from('game_state')
+          .update({ state, version: gs.version + 1 })
+          .eq('game_id', game.id)
+          .eq('version', gs.version)
+          .select('version');
+        if (error) throw error;
+        if (saved && saved.length) {
+          await writeViews(game, state);
+          return json({ ok: true, view: viewFor(state, side) });
+        }
+      }
+      return json({ error: 'The game was busy. Please try again.' }, 409);
+    }
+
+    if (op === 'resign') {
+      const { data: game } = await admin.from('games').select('*').eq('id', body.gameId).maybeSingle();
+      if (!game) return json({ error: 'Game not found.' }, 404);
+      const side = game.us_player === user.id ? 'US' : game.de_player === user.id ? 'DE' : null;
+      if (!side) return json({ error: 'You are not in this game.' }, 403);
+      if (game.status === 'waiting') {
+        await admin.from('games').delete().eq('id', game.id);
+        return json({ ok: true });
+      }
+      const { data: gs } = await admin.from('game_state').select('*').eq('game_id', game.id).single();
+      const state = gs.state;
+      if (!state.winner) {
+        state.winner = side === 'US' ? 'DE' : 'US';
+        state.winReason = `${side === 'US' ? 'US' : 'Germany'} withdrew.`;
+        state.phase = 'over';
+        state.log.push({ n: state.log.length + 1, round: state.round, side, text: `${side === 'US' ? 'US' : 'Germany'} withdrew from the battle.` });
+        await admin.from('game_state').update({ state, version: gs.version + 1 }).eq('game_id', game.id);
+        await writeViews(game, state);
+      }
+      return json({ ok: true });
+    }
+
+    return json({ error: 'Unknown request.' }, 400);
+  } catch (e) {
+    console.error(e);
+    return json({ error: 'Server error: ' + (e as Error).message }, 500);
+  }
+});
