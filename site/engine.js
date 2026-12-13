@@ -223,9 +223,39 @@ export function newGame(scenarioId, rng = Math.random) {
   return state;
 }
 
+// Board snapshot for the current command, so each log entry can record exactly what it changed.
+// The client uses these changes (fx) to rewind the board and replay the opponent's turn.
+const FX = new WeakMap();
+function boardSnap(state) {
+  const units = {};
+  for (const [k, u] of Object.entries(state.units)) units[k] = { tile: u.tile || null, sup: !!u.suppressed };
+  const control = {};
+  for (const [t, c] of Object.entries(state.control)) control[t] = { US: c.US || null, DE: c.DE || null };
+  return { units, control, targets: { US: state.targets.US || null, DE: state.targets.DE || null } };
+}
+function beginFx(state, card) { FX.set(state, { snap: boardSnap(state), card }); }
+function takeFx(state) {
+  const f = FX.get(state);
+  if (!f) return null;
+  const now = boardSnap(state);
+  const fx = [];
+  for (const [k, u] of Object.entries(now.units)) {
+    const b = f.snap.units[k] || { tile: null, sup: false };
+    if (b.tile !== u.tile || b.sup !== u.sup) fx.push({ u: k, t: [b.tile, u.tile], s: [b.sup, u.sup] });
+  }
+  for (const [t, c] of Object.entries(now.control)) {
+    const b = f.snap.control[t] || { US: null, DE: null };
+    if (b.US !== c.US || b.DE !== c.DE) fx.push({ c: t, b, a: c });
+  }
+  for (const sd of SIDES) if (f.snap.targets[sd] !== now.targets[sd]) fx.push({ tg: sd, b: f.snap.targets[sd], a: now.targets[sd] });
+  f.snap = now;
+  return { fx, card: f.card || undefined };
+}
+
 function log(state, side, text, extra) {
   state.logSeq = (state.logSeq || state.log.length) + 1;
-  state.log.push({ n: state.logSeq, round: state.round, side, text, ...(extra || {}) });
+  const fx = takeFx(state) || {};
+  state.log.push({ n: state.logSeq, round: state.round, side, text, ...fx, ...(extra || {}) });
   if (state.log.length > 400) state.log.splice(0, state.log.length - 400);
 }
 
@@ -272,7 +302,8 @@ function resolveBids(state) {
   else if (de > us) state.initiative = 'DE';
   state.lastReveal = { round: state.round, US: state.bids.US === 'none' ? null : state.bids.US, DE: state.bids.DE === 'none' ? null : state.bids.DE };
   const desc = (side) => (state.bids[side] && state.bids[side] !== 'none' ? `${cardLabel(state.cards[state.bids[side]])} (${val(side)})` : 'nothing');
-  log(state, null, `Initiative bids: US ${desc('US')}, Germany ${desc('DE')}. ${SIDE_NAME[state.initiative]} ${state.initiative === prev && us === de ? 'keeps' : 'takes'} the initiative.`);
+  const bidCard = (side) => (state.bids[side] && state.bids[side] !== 'none' ? state.cards[state.bids[side]] : null);
+  log(state, null, `Initiative bids: US ${desc('US')}, Germany ${desc('DE')}. ${SIDE_NAME[state.initiative]} ${state.initiative === prev && us === de ? 'keeps' : 'takes'} the initiative.`, { reveal: { US: bidCard('US'), DE: bidCard('DE'), init: state.initiative, prev } });
   for (const side of SIDES) {
     const id = state.bids[side];
     if (id && id !== 'none') {
@@ -404,7 +435,7 @@ function resolveAttack(state, side, kind, dice, attacker, target, rng) {
     text += target.suppressed ? 'Hit, but it was already suppressed.' : 'Hit! Suppressed.';
     target.suppressed = true;
   } else text += 'Hit! ' + inflictCasualty(state, target, rng);
-  log(state, side, text, { dice: rolls, need: def, hit, ctx });
+  log(state, side, text, { dice: rolls, need: def, hit, ctx, att: attacker.key, tgt: target.key, kind });
 }
 
 export function applyCommand(state, side, cmd, rng = Math.random) {
@@ -412,6 +443,7 @@ export function applyCommand(state, side, cmd, rng = Math.random) {
   req(SIDES.includes(side), 'Unknown side.');
   const p = state.players[side];
   const opp = other(side);
+  beginFx(state, cmd.type === 'play' && state.cards[cmd.card] ? (({ type, squad, side: cs }) => ({ type, squad, side: cs }))(state.cards[cmd.card]) : null);
 
   if (cmd.type === 'bid') {
     req(state.phase === 'bid', 'It is not time to bid.');
@@ -439,6 +471,7 @@ export function applyCommand(state, side, cmd, rng = Math.random) {
     const keep = { undo: state.undo, log: state.log.filter((l) => l.n <= snap.logSeq), logSeq: state.logSeq, seq: state.seq };
     for (const k of Object.keys(snap.data)) state[k] = snap.data[k];
     Object.assign(state, keep);
+    beginFx(state, null); // the undone entries are gone from the log, so this entry records no board change
     log(state, side, `${SIDE_NAME[side]} took back their last action.`);
     state.seq++;
     return state;

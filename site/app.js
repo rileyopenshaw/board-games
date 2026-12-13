@@ -3,6 +3,7 @@ import { SUPABASE_URL, SUPABASE_KEY, DEV_FUNCTION } from './config.js';
 import * as E from './engine.js';
 import * as A from './art.js';
 import { narrate } from './narrative.js';
+import * as R from './recap.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $app = document.getElementById('app');
@@ -49,6 +50,9 @@ function setWho() {
 // ------------------------------------------------------------------ routing
 function route() {
   if (channel) { sb.removeChannel(channel); channel = null; }
+  cancelPlayback();
+  seen = { gameId: null, logN: null, points: null };
+  play.pendingFrom = null;
   ui = { mode: null, sel: null };
   if (!session) return renderAuth();
   const m = location.hash.match(/^#game\/(.+)$/);
@@ -173,8 +177,6 @@ async function loadView() {
   else renderWaiting();
 }
 
-// Refresh when returning to the tab (in case realtime dropped).
-document.addEventListener('visibilitychange', () => { if (!document.hidden && current.game && location.hash.startsWith('#game/') && session) loadView(); });
 
 function renderWaiting() {
   const g = current.game;
@@ -199,23 +201,97 @@ async function send(cmd) {
   }
 }
 
-// Every new view goes through here: it triggers dice animations and objective effects.
+// ------------------------------------------------------------------ incoming views
+// Every new view goes through here. New log entries are played as animations: live while you watch,
+// or as a catch-up replay when you come back to the game. The last entry you have seen is kept per
+// game on this device, so the catch-up only plays once; the Replay button plays it again.
+const SEEN_KEY = (gid) => 'un-seen-' + gid;
+const RANGE_KEY = (gid) => 'un-replay-' + gid;
+const lsGet = (k) => { try { const x = localStorage.getItem(k); return x === null ? null : JSON.parse(x); } catch { return null; } };
+const lsSet = (k, val) => { try { localStorage.setItem(k, JSON.stringify(val)); } catch {} };
+
 let seen = { gameId: null, logN: null, points: null };
+const play = { active: false, board: null, queue: [], recap: false, label: '', skip: false, wake: null, closeOverlay: null, pendingFrom: null, token: 0, idx: 0, total: 0, lastN: 0 };
+
+const maxLogN = (v) => Math.max(0, ...v.log.map((l) => l.n));
+const isTheirs = (v, l) => l.side === E.other(v.you) || !!l.reveal;
+const worthAnimating = (v, l) => isTheirs(v, l) || !!l.dice || R.hasBoardFx(l);
+
 function applyView(v) {
   if (!v) return;
   if (current.view && v.seq < current.view.seq) return; // stale realtime message
   const gid = current.game.id;
   if (seen.gameId !== gid) seen = { gameId: gid, logN: null, points: null };
-  const maxN = Math.max(0, ...v.log.map((l) => l.n));
-  if (seen.logN !== null) {
-    const rolls = v.log.filter((l) => l.n > seen.logN && l.dice).sort((a, b) => a.n - b.n);
-    rolls.forEach(queueDice);
+  const maxN = maxLogN(v);
+  let fromN = seen.logN;
+  let recap = false;
+  if (fromN === null) {
+    const stored = lsGet(SEEN_KEY(gid));
+    fromN = typeof stored === 'number' ? stored : maxN;
+    recap = true;
   }
   seen.logN = maxN;
   current.view = v;
-  renderGame();
-  seen.points = { ...v.points };
+
+  // Page not visible: hold the news until they look at it.
+  if (document.hidden) {
+    if (maxN > fromN) play.pendingFrom = Math.min(play.pendingFrom ?? fromN, fromN);
+    if (!play.active) { renderGame(); seen.points = { ...v.points }; }
+    return;
+  }
+  if (play.pendingFrom !== null) { fromN = Math.min(fromN, play.pendingFrom); recap = true; play.pendingFrom = null; }
+  lsSet(SEEN_KEY(gid), maxN);
+
+  const fresh = v.log.filter((l) => l.n > fromN).sort((a, b) => a.n - b.n);
+  if (play.active) {
+    const more = fresh.filter((l) => l.n > play.lastN);
+    if (more.length) { play.queue.push(...more); play.total += more.length; play.lastN = maxLogN({ log: more }); rememberRange(v, more); }
+    return;
+  }
+  const show = recap ? fresh.some((l) => isTheirs(v, l)) : fresh.some((l) => worthAnimating(v, l));
+  if (show) {
+    rememberRange(v, fresh);
+    startPlayback(fresh, recap, recap ? 'Catching you up' : '');
+  } else {
+    renderGame();
+    seen.points = { ...v.points };
+  }
 }
+
+// The Replay button replays your opponent's latest stretch of play: consecutive entries with
+// nothing of yours in between are merged into one range.
+function rememberRange(v, entries) {
+  if (!entries.some((l) => isTheirs(v, l))) return;
+  const gid = current.game.id;
+  const from = entries[0].n - 1, to = entries[entries.length - 1].n;
+  const old = lsGet(RANGE_KEY(gid));
+  const mineBetween = old && v.log.some((l) => l.side === v.you && l.n > old.to && l.n <= from && !/initiative card\./.test(l.text));
+  const merged = old && !mineBetween && from >= old.from && from <= old.to + 50 ? { from: old.from, to } : { from, to };
+  lsSet(RANGE_KEY(gid), merged);
+}
+
+function replayRange(v) {
+  const r = lsGet(RANGE_KEY(current.game.id));
+  if (!r || !v.log.length) return null;
+  const minN = Math.min(...v.log.map((l) => l.n));
+  if (r.from < minN - 1) return null;
+  return v.log.some((l) => l.n > r.from && l.n <= r.to) ? r : null;
+}
+
+function startReplay() {
+  const v = current.view;
+  const r = replayRange(v);
+  if (!r || play.active) return;
+  const entries = v.log.filter((l) => l.n > r.from && l.n <= r.to).sort((a, b) => a.n - b.n);
+  startPlayback(entries, true, 'Replay');
+}
+
+// Coming back to the tab: play anything held back, then fetch in case realtime dropped.
+document.addEventListener('visibilitychange', () => {
+  if (document.hidden || !current.game || !location.hash.startsWith('#game/') || !session) return;
+  loadView();
+});
+
 
 const myTurn = () => current.view.phase === 'turn' && current.view.active === current.view.you && !current.view.winner;
 
@@ -314,27 +390,38 @@ function boardSVG(v) {
     s += `</g>`;
   }
   // units
+  const slots = unitSlots(v, L);
+  for (const u of Object.values(v.units)) {
+    const sl = slots[u.key];
+    if (!sl) continue;
+    const pick = pickUnits.has(u.key);
+    const sel = ui.sel === u.key;
+    s += `<g class="unit ${pick ? 'pick' : ''} ${sel ? 'sel' : ''}" data-unit="${u.key}" transform="translate(${sl.cx},${sl.cy})"><g class="tk">${A.token(u, sl.r)}</g>`;
+    if (pick && pickUnits.get(u.key)) s += `<g transform="translate(0,${-sl.r - 9})"><rect x="-24" y="-11" width="48" height="20" rx="10" fill="#2b2a24" stroke="#f2c14e" stroke-width="2"/><text y="4" font-size="13" text-anchor="middle" fill="#fff" font-family="Oswald">${pickUnits.get(u.key)}</text></g>`;
+    s += `</g>`;
+  }
+  s += '<g id="fxlayer"></g></svg>';
+  return s;
+}
+
+// Where each unit token sits: tokens sharing a tile are laid out in a small grid.
+function unitSlots(v, L) {
+  const out = {};
   const byTile = {};
   for (const u of Object.values(v.units)) if (u.tile) (byTile[u.tile] ||= []).push(u);
   for (const [tid, us] of Object.entries(byTile)) {
     const P = L.pos[tid];
-    us.sort((a, b) => (a.side === b.side ? 0 : a.side === v.you ? 1 : -1));
+    if (!P) continue;
+    us.sort((a, b) => (a.side === b.side ? a.key.localeCompare(b.key) : a.side === v.you ? 1 : -1));
     const n = us.length, cols = n <= 4 ? 2 : 3, r = n <= 2 ? 31 : n <= 4 ? 25 : 19;
     const gap = r * 2 + 3;
     const rows = Math.ceil(n / cols);
     us.forEach((u, i) => {
       const inRow = Math.min(cols, n - Math.floor(i / cols) * cols);
-      const cx = P.cx + ((i % cols) - (inRow - 1) / 2) * gap;
-      const cy = P.cy + 5 + (Math.floor(i / cols) - (rows - 1) / 2) * gap;
-      const pick = pickUnits.has(u.key);
-      const sel = ui.sel === u.key;
-      s += `<g class="unit ${pick ? 'pick' : ''} ${sel ? 'sel' : ''}" data-unit="${u.key}" transform="translate(${cx},${cy})">${A.token(u, r)}`;
-      if (pick && pickUnits.get(u.key)) s += `<g transform="translate(0,${-r - 9})"><rect x="-24" y="-11" width="48" height="20" rx="10" fill="#2b2a24" stroke="#f2c14e" stroke-width="2"/><text y="4" font-size="13" text-anchor="middle" fill="#fff" font-family="Oswald">${pickUnits.get(u.key)}</text></g>`;
-      s += `</g>`;
+      out[u.key] = { cx: P.cx + ((i % cols) - (inRow - 1) / 2) * gap, cy: P.cy + 5 + (Math.floor(i / cols) - (rows - 1) / 2) * gap, r };
     });
   }
-  s += '</svg>';
-  return s;
+  return out;
 }
 
 // ------------------------------------------------------------------ objective bars
@@ -371,24 +458,55 @@ function statusLine(v) {
   return { cls: 'wait', text: `${opp} is taking their turn` };
 }
 
-function renderGame() {
+// While a replay runs, the board and objective bars show the replayed moment, not the latest state.
+function boardView() {
   const v = current.view;
-  if (!v) return;
+  if (!play.active || !play.board) return v;
+  const b = play.board;
+  const bv = { ...v, units: b.units, control: b.control, targets: b.targets, round: play.round || v.round };
+  bv.points = { US: E.objectivePoints(bv, 'US'), DE: E.objectivePoints(bv, 'DE') };
+  return bv;
+}
+
+function bidTray(v) {
+  if (v.phase !== 'bid' || v.winner) return '';
+  const opp = E.other(v.you);
+  const mine = v.bids.mine ? v.me.hand.find((c) => c.id === v.bids.mine) : null;
+  const fresh = v.bids.theirsDone && !ui.theirBidShown;
+  ui.theirBidShown = v.bids.theirsDone;
+  return `<div class="bidtray">
+    <div class="bidslot ${v.you}" id="bidmine">${mine ? tinyCard(mine) : '<div class="slotempty">Tap a card<br>to bid</div>'}<span>Your bid</span></div>
+    <div class="bidvs">VS</div>
+    <div class="bidslot ${opp}" id="bidtheirs">${v.bids.theirsDone ? cardBack(opp, fresh ? 'drop' : '') : '<div class="slotempty wait">Thinking…</div>'}<span>${E.SIDE_NAME[opp]}</span></div>
+  </div>`;
+}
+
+function cardBack(side, cls = '') {
+  const mark = side === 'US' ? '<path d="M0 -15L3.5 -4.6 14.3 -4.6 5.6 1.8 8.8 12.1 0 5.7 -8.8 12.1 -5.6 1.8 -14.3 -4.6 -3.5 -4.6Z" fill="#fff"/>' : '<path d="M-14 -4h10v-10h8v10h10v8h-10v10h-8v-10h-10z" fill="#fff"/>';
+  return `<div class="cardback ${side} ${cls}"><svg viewBox="-20 -20 40 40">${mark}</svg></div>`;
+}
+
+function renderGame() {
+  const v0 = current.view;
+  if (!v0) return;
+  const v = boardView();
   const g = current.game;
-  const st = statusLine(v);
+  const st = play.active ? { cls: 'wait replay', text: play.recap ? 'Catching you up' : `${E.SIDE_NAME[E.other(v.you)]} is taking their turn` } : statusLine(v);
+  const canReplay = !play.active && replayRange(v0);
   const oppName = v.you === 'US' ? g.de_name : g.us_name;
   const lastLog = v.log.slice().reverse();
   const handCls = (c) => [ui.cardSel === c.id ? 'sel' : '', v.phase === 'bid' && v.bids.mine === c.id ? 'bid' : ''].join(' ');
   $app.innerHTML = `
   <div class="game">
     <div>
-      <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright"><span>Round ${v.round}</span><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div>
+      <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}<span>Round ${v.round}</span><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div>
       <div class="board-wrap" id="board">
         ${boardSVG(v)}
       </div>
       <div class="objectives">${[v.you, E.other(v.you)].map((s) => objectiveBar(v, s)).join('')}</div>
       ${ui.mode ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>` : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
       <div class="panel" style="margin-top:12px">
+        ${bidTray(v)}
         <div class="row handhead"><h3>Your hand (${v.me.hand.length})</h3>
           ${v.canUndo ? '<button class="btn small ghost" id="undo">Undo</button>' : ''}
           ${myTurn() ? '<button class="btn small" id="endturn">End turn</button>' : ''}</div>
@@ -420,14 +538,17 @@ function renderGame() {
 
 function wireGame() {
   const v = current.view;
-  document.querySelectorAll('#hand .card').forEach((el) => (el.onclick = () => onCardTap(el.dataset.card)));
+  document.querySelectorAll('#hand .card').forEach((el) => (el.onclick = () => { if (!play.active) onCardTap(el.dataset.card); }));
+  const rp = document.getElementById('replay');
+  if (rp) rp.onclick = () => startReplay();
   const et = document.getElementById('endturn');
   if (et) et.onclick = () => {
+    if (play.active) return;
     const playable = v.me.hand.filter((c) => c.type !== 'FogOfWar').length;
     confirmSheet(playable ? `End your turn with ${playable} playable card${playable > 1 ? 's' : ''} left? They will be discarded.` : 'End your turn?', 'End turn', () => send({ type: 'endTurn' }));
   };
   const un = document.getElementById('undo');
-  if (un) un.onclick = () => send({ type: 'undo' });
+  if (un) un.onclick = () => { if (!play.active) send({ type: 'undo' }); };
   document.getElementById('rotate').onclick = () => { ui.rot = ((ui.rot ?? 0) + 90) % 360; setRot(ui.rot); renderGame(); };
   const rs = document.getElementById('resign');
   if (rs) rs.onclick = () => confirmSheet('Withdraw from this battle? Your opponent wins.', 'Withdraw', () => call({ op: 'resign', gameId: current.game.id }));
@@ -441,50 +562,464 @@ function wireGame() {
   }));
 }
 
-// ------------------------------------------------------------------ dice animation
-const diceQueue = [];
-let diceBusy = false;
-function queueDice(entry) { diceQueue.push(entry); if (!diceBusy) nextDice(); }
-function nextDice() {
-  const e = diceQueue.shift();
-  if (!e) { diceBusy = false; return; }
-  diceBusy = true;
-  const ov = document.createElement('div');
-  ov.className = 'diceov';
-  const headline = narrate(e, current.view?.tiles || []).split(' (needed')[0];
-  ov.innerHTML = `<div class="dicebox"><div class="dicehead">${esc(headline)}</div><div class="diceneed">Needs ${e.need}+ (a 0 always hits)</div>
-    <div class="dicerow">${e.dice.map(() => `<div class="dwrap rolling">${A.die(Math.floor(Math.random() * 10))}</div>`).join('')}</div>
-    <div class="diceres"></div></div>`;
-  document.body.appendChild(ov);
-  const wraps = [...ov.querySelectorAll('.dwrap')];
-  const reduce = matchMedia('(prefers-reduced-motion: reduce)').matches;
-  let ticks = 0;
-  const spin = setInterval(() => {
-    wraps.forEach((w) => (w.querySelector('.die-num').textContent = Math.floor(Math.random() * 10)));
-    if (++ticks > (reduce ? 1 : 14)) settle();
-  }, 70);
-  let done = false;
-  function settle() {
-    clearInterval(spin);
-    e.dice.forEach((d, i) => {
-      const w = wraps[i];
-      w.classList.remove('rolling');
-      w.querySelector('.die-num').textContent = d;
-      w.classList.add(d === 0 || d >= e.need ? 'hit' : 'miss');
-    });
-    const res = ov.querySelector('.diceres');
-    res.textContent = e.hit ? (e.text.includes('Suppressed') ? 'Suppressed!' : 'Hit!') : 'Miss';
-    res.className = 'diceres show ' + (e.hit ? 'hit' : 'miss');
-    setTimeout(close, 2600);
-  }
-  function close() {
-    if (done) return;
-    done = true;
-    ov.classList.add('out');
-    setTimeout(() => { ov.remove(); nextDice(); }, 250);
-  }
-  ov.onclick = () => { if (ov.querySelector('.diceres.show')) close(); };
+// ------------------------------------------------------------------ playback
+// Rewinds the board to before the first entry, then plays each entry forward: tokens slide along
+// their paths, shots trace across the map before the dice roll, bids flip over, and a caption card
+// explains each step. Your own actions animate without captions.
+
+function wait(ms) {
+  if (play.skip) return Promise.resolve();
+  return new Promise((res) => {
+    const done = () => { clearTimeout(t); if (play.wake === done) play.wake = null; res(); };
+    const t = setTimeout(done, ms);
+    play.wake = done;
+  });
 }
+const readTime = (text) => Math.min(6500, 1700 + text.length * 30);
+const reduceMotion = () => matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+function skipPlayback() {
+  play.skip = true;
+  if (play.wake) play.wake();
+  if (play.closeOverlay) play.closeOverlay();
+}
+
+// Leaving the game page stops any playback.
+function cancelPlayback() {
+  if (!play.active) return;
+  play.token++;
+  skipPlayback();
+  hideBar();
+  play.active = false;
+  play.board = null;
+}
+
+async function startPlayback(entries, recap, label) {
+  const v = current.view;
+  // Your own bid choices play no step of their own, so they don't count toward the step numbers.
+  entries = entries.filter((l) => !(l.side === v.you && /initiative card\.$/.test(l.text)));
+  if (!entries.length) { renderGame(); seen.points = { ...v.points }; return; }
+  const token = ++play.token;
+  Object.assign(play, { active: true, recap, label, skip: false, queue: entries.slice(), idx: 0, total: entries.length, lastN: entries[entries.length - 1].n });
+  play.board = R.boardBefore(v, entries[0].n);
+  play.round = entries[0].round;
+  seen.points = { ...boardView().points };
+  ui.mode = null; ui.sel = null; ui.cardSel = null;
+  renderGame();
+  if (recap) {
+    const b = document.getElementById('board');
+    if (b && b.getBoundingClientRect().top < 0) b.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+  }
+  while (play.queue.length && token === play.token) {
+    const l = play.queue.shift();
+    play.idx++;
+    if (!current.view.log.some((x) => x.n === l.n)) continue; // taken back with Undo
+    if (play.skip) continue;
+    try { await playEntry(l); } catch (e) { console.error(e); }
+  }
+  if (token !== play.token) return;
+  if (recap && !play.skip) {
+    const st = statusLine(current.view);
+    setCaption({ text: play.label === 'Replay' ? 'End of replay.' : `All caught up. ${st.text}.`, done: true });
+    await wait(1800);
+  }
+  hideBar();
+  play.active = false;
+  play.board = null;
+  if (token !== play.token) return;
+  renderGame();
+  seen.points = { ...current.view.points };
+}
+
+// Redraw only the board and objective bars for the replayed moment.
+function refreshBoard() {
+  const bv = boardView();
+  const b = document.getElementById('board');
+  if (!b) return;
+  b.innerHTML = boardSVG(bv);
+  const ob = document.querySelector('.objectives');
+  if (ob) ob.innerHTML = [bv.you, E.other(bv.you)].map((sd) => objectiveBar(bv, sd)).join('');
+  const rd = document.querySelector('.statright > span:not(.replaybtn)');
+  if (rd) rd.textContent = 'Round ' + bv.round;
+  seen.points = { ...bv.points };
+}
+
+const svgEl = () => document.querySelector('#board svg.board');
+function unitPos(el) {
+  const m = /translate\(([-\d.]+),\s*([-\d.]+)\)/.exec(el.getAttribute('transform') || '');
+  return m ? { x: +m[1], y: +m[2] } : { x: 0, y: 0 };
+}
+function tileCenter(L, t) { const p = L.pos[t]; return p ? { x: p.cx, y: p.cy + 5 } : null; }
+
+// Keep the action on screen when the map is wider than the phone.
+function focusOn(pt) {
+  const wrap = document.getElementById('board');
+  const svg = svgEl();
+  if (!wrap || !svg || !pt || wrap.scrollWidth <= wrap.clientWidth + 4) return;
+  const vb = svg.viewBox.baseVal;
+  const scale = svg.getBoundingClientRect().width / vb.width;
+  const x = (pt.x - vb.x) * scale;
+  wrap.scrollTo({ left: Math.max(0, x - wrap.clientWidth / 2), behavior: reduceMotion() ? 'auto' : 'smooth' });
+}
+
+function tween(el, from, to, ms) {
+  if (play.skip || reduceMotion()) { el.setAttribute('transform', `translate(${to.x},${to.y})`); return Promise.resolve(); }
+  return new Promise((res) => {
+    const t0 = performance.now();
+    const ease = (k) => (k < 0.5 ? 2 * k * k : 1 - Math.pow(-2 * k + 2, 2) / 2);
+    const step = (now) => {
+      const k = Math.min(1, (now - t0) / ms);
+      const e = ease(k);
+      el.setAttribute('transform', `translate(${from.x + (to.x - from.x) * e},${from.y + (to.y - from.y) * e})`);
+      if (k < 1 && !play.skip) requestAnimationFrame(step);
+      else { el.setAttribute('transform', `translate(${to.x},${to.y})`); res(); }
+    };
+    requestAnimationFrame(step);
+  });
+}
+
+function fxAdd(markup) {
+  const layer = document.getElementById('fxlayer');
+  if (!layer) return null;
+  const g = document.createElementNS('http://www.w3.org/2000/svg', 'g');
+  g.innerHTML = markup;
+  layer.appendChild(g);
+  return g;
+}
+function ping(pt, color, cls = 'ping') {
+  if (!pt) return;
+  const g = fxAdd(`<circle class="${cls}" cx="${pt.x}" cy="${pt.y}" r="40" fill="none" stroke="${color}" stroke-width="6"/>`);
+  setTimeout(() => g && g.remove(), 1400);
+}
+
+// Slide tokens from where the board shows them to where the board stood just before an entry.
+// Normally nothing moves; it matters after an Undo, which puts units back.
+async function syncBoard(target) {
+  const svg = svgEl();
+  const cur = play.board;
+  const moved = Object.keys(target.units).filter((k) => (cur.units[k]?.tile || null) !== (target.units[k].tile || null));
+  if (svg && moved.length) {
+    const L = layout(current.view, ui.rot);
+    const slots = unitSlots({ ...current.view, units: target.units }, L);
+    await Promise.all(moved.map((k) => {
+      const el = svg.querySelector(`[data-unit="${k}"]`);
+      if (!el || !slots[k]) return null;
+      return tween(el, unitPos(el), { x: slots[k].cx, y: slots[k].cy }, 450);
+    }));
+  }
+  if (JSON.stringify(cur) !== JSON.stringify(target)) { play.board = target; refreshBoard(); }
+}
+
+async function playEntry(l) {
+  const v = current.view;
+  const mine = l.side === v.you;
+  const captions = !mine || play.recap;
+  const text = narrate(l, v.tiles);
+  play.round = l.round;
+  await syncBoard(R.boardBefore(v, l.n));
+
+  if (l.reveal) {
+    if (captions) setCaption({ side: null, text: `Round ${l.round} initiative bids are revealed.` });
+    await showReveal(l);
+    document.querySelector('.bidtray.temp')?.remove();
+    return afterFx(l);
+  }
+  if (/initiative card\.$/.test(l.text)) {
+    if (mine) return;
+    dropTheirBid(l);
+    setCaption({ side: l.side, text: `${E.SIDE_NAME[l.side]} ${/changed/.test(l.text) ? 'switched their' : 'placed an'} initiative bid, face down.`, extra: cardBack(l.side, 'drop small') });
+    return wait(2200);
+  }
+  if (l.dice) {
+    if (captions) setCaption({ side: l.side, text: text.split(' (needed')[0] + '.' });
+    showBoard();
+    await tracer(l);
+    await showDice(l);
+    await afterFx(l, true);
+    return captions ? wait(700) : null;
+  }
+  if (R.hasBoardFx(l)) {
+    if (captions) setCaption({ side: l.side, text });
+    showBoard();
+    const t0 = performance.now();
+    await animateFx(l, mine && !play.recap ? 260 : 520);
+    if (captions) await wait(Math.max(600, readTime(text) - (performance.now() - t0)));
+    return;
+  }
+  if (!captions) return;
+  if (/ ended their turn\.$/.test(l.text) && l.side !== v.you) setCaption({ side: l.side, text: `${E.SIDE_NAME[l.side]} ended their turn.` });
+  else setCaption({ side: l.side, text });
+  if (l.card && !mine) {
+    const bar = document.querySelector('.recapbar .rbtext');
+    if (bar) bar.insertAdjacentHTML('afterbegin', `<span class="rbcard">${tinyCard({ ...l.card, id: '' })}</span>`);
+  }
+  return wait(/^Round \d+ begins/.test(l.text) ? 1500 : readTime(text));
+}
+
+// Their face-down bid drops into the bid tray. If the bids were already revealed, the tray is gone
+// from the page, so a temporary one is shown until the reveal.
+function dropTheirBid(l) {
+  const v = current.view;
+  const slot = document.getElementById('bidtheirs');
+  if (slot) { slot.innerHTML = `${cardBack(l.side, 'drop')}<span>${E.SIDE_NAME[l.side]}</span>`; slot.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  const head = document.querySelector('.handhead');
+  if (!head) return;
+  const rv = v.log.find((x) => x.reveal && x.n > l.n);
+  const myBid = rv ? rv.reveal[v.you] : null;
+  head.insertAdjacentHTML('beforebegin', `<div class="bidtray temp">
+    <div class="bidslot ${v.you}">${myBid ? tinyCard(myBid) : '<div class="slotempty">No bid</div>'}<span>Your bid</span></div>
+    <div class="bidvs">VS</div>
+    <div class="bidslot ${l.side}">${cardBack(l.side, 'drop')}<span>${E.SIDE_NAME[l.side]}</span></div></div>`);
+  document.querySelector('.bidtray.temp').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+}
+
+// Bring the map back on screen before something happens on it.
+function showBoard() {
+  const b = document.getElementById('board');
+  if (!b) return;
+  const r = b.getBoundingClientRect();
+  if (r.bottom < 120 || r.top > innerHeight * 0.55) b.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+}
+
+// Apply an entry's board changes with effects: hits flash, removed units fade, captures pop.
+async function afterFx(l, combat) {
+  const v = current.view;
+  const L = layout(v, ui.rot);
+  const svg = svgEl();
+  const fx = l.fx || [];
+  if (combat && svg && l.tgt) {
+    const el = svg.querySelector(`[data-unit="${l.tgt}"] .tk`);
+    if (el && l.hit) {
+      el.classList.add('hitfx');
+      const gone = fx.find((f) => f.u === l.tgt && f.t[1] === null);
+      if (gone) { await wait(350); el.classList.add('gone'); await wait(650); }
+      else await wait(600);
+    }
+  }
+  play.board = R.applyFx(R.cloneBoard(play.board), l, 1);
+  refreshBoard();
+  for (const f of fx) {
+    if (f.c) ping(tileCenter(L, f.c), A.SIDE_INK[Object.keys(f.a).find((sd) => f.a[sd] === 'controlled' && f.b[sd] !== 'controlled') || l.side] || '#f2c14e');
+    if (f.tg && f.a) ping(tileCenter(L, f.a), A.SIDE_INK[f.tg], 'ping target');
+    if (f.u && combat && f.s[1] && !f.s[0]) {
+      const el = svgEl()?.querySelector(`[data-unit="${f.u}"] .tk`);
+      if (el) el.classList.add('suppfx');
+    }
+  }
+}
+
+async function animateFx(l, perStep) {
+  const v = current.view;
+  const L = layout(v, ui.rot);
+  const after = R.applyFx(R.cloneBoard(play.board), l, 1);
+  const slots = unitSlots({ ...v, units: after.units }, L);
+  const svg = svgEl();
+  const entering = [];
+  for (const f of l.fx || []) {
+    if (!f.u || f.t[0] === f.t[1]) continue;
+    if (f.t[0] === null) { entering.push(f.u); continue; }
+    const el = svg && svg.querySelector(`[data-unit="${f.u}"]`);
+    if (!el) continue;
+    if (f.t[1] === null) { el.querySelector('.tk')?.classList.add('gone'); await wait(600); continue; }
+    const ctx = l.ctx && l.ctx.to === f.t[1] && Array.isArray(l.ctx.path) && l.ctx.path.length ? l.ctx.path : [f.t[1]];
+    const pts = ctx.slice(0, -1).map((t) => tileCenter(L, t)).filter(Boolean);
+    const end = slots[f.u] ? { x: slots[f.u].cx, y: slots[f.u].cy } : tileCenter(L, f.t[1]);
+    pts.push(end);
+    let from = unitPos(el);
+    const ink = A.SIDE_INK[v.units[f.u]?.side] || '#2b2a24';
+    const trail = fxAdd(`<polyline class="trail" points="${[from, ...pts].map((p) => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 11"/>`);
+    svg.insertBefore(el, document.getElementById('fxlayer')?.nextSibling || null);
+    el.classList.add('moving');
+    focusOn(end);
+    for (const p of pts) { await tween(el, from, p, perStep); from = p; }
+    el.classList.remove('moving');
+    setTimeout(() => trail && trail.remove(), 900);
+  }
+  play.board = after;
+  refreshBoard();
+  for (const k of entering) {
+    const el = svgEl()?.querySelector(`[data-unit="${k}"] .tk`);
+    if (el) el.classList.add('arrive');
+    const sl = slots[k];
+    if (sl) { ping({ x: sl.cx, y: sl.cy }, A.SIDE_INK[v.units[k].side]); focusOn({ x: sl.cx, y: sl.cy }); }
+  }
+  for (const f of l.fx || []) {
+    if (f.c) ping(tileCenter(L, f.c), A.SIDE_INK[l.side] || '#f2c14e');
+    if (f.tg && f.a) ping(tileCenter(L, f.a), A.SIDE_INK[f.tg], 'ping target');
+    if (f.u && f.s[0] && !f.s[1]) {
+      const el = svgEl()?.querySelector(`[data-unit="${f.u}"] .tk`);
+      if (el) el.classList.add('rally');
+    }
+  }
+  if (entering.length) await wait(500);
+}
+
+// A shot travels from the attacker to the target before the dice roll.
+async function tracer(l) {
+  const svg = svgEl();
+  if (!svg) return;
+  const v = current.view;
+  const L = layout(v, ui.rot);
+  const slots = unitSlots({ ...v, units: play.board.units }, L);
+  const a = slots[l.att] ? { x: slots[l.att].cx, y: slots[l.att].cy } : tileCenter(L, l.ctx?.from);
+  const t = slots[l.tgt] ? { x: slots[l.tgt].cx, y: slots[l.tgt].cy } : tileCenter(L, l.ctx?.to);
+  if (!a || !t) return;
+  focusOn({ x: (a.x + t.x) / 2, y: (a.y + t.y) / 2 });
+  const ink = A.SIDE_INK[l.side] || '#b5361f';
+  const tk = svg.querySelector(`[data-unit="${l.tgt}"] .tk`);
+  if (tk) tk.classList.add('aimed');
+  const blast = l.kind === 'blast';
+  const mx = (a.x + t.x) / 2, my = Math.min(a.y, t.y) - (blast ? 120 : 0);
+  const d = blast ? `M${a.x},${a.y} Q${mx},${my} ${t.x},${t.y}` : `M${a.x},${a.y} L${t.x},${t.y}`;
+  const g = fxAdd(`<path class="tracer ${blast ? 'arc' : ''} ${l.kind === 'suppress' ? 'supp' : ''}" d="${d}" fill="none" stroke="${ink}" stroke-width="6" stroke-linecap="round"/>
+    <circle class="muzzle" cx="${a.x}" cy="${a.y}" r="16" fill="#ffd36b"/>
+    <circle class="impact" cx="${t.x}" cy="${t.y}" r="34" fill="none" stroke="#b5361f" stroke-width="5"/>`);
+  await wait(play.recap || l.side !== v.you ? 1300 : 700);
+  play.afterShot = () => { g && g.remove(); if (tk) tk.classList.remove('aimed'); };
+}
+
+// ------------------------------------------------------------------ caption card
+function bar() {
+  let b = document.querySelector('.recapbar');
+  if (!b) {
+    b = document.createElement('div');
+    b.className = 'recapbar';
+    document.body.appendChild(b);
+  }
+  return b;
+}
+function setCaption({ side, text, extra = '', done = false }) {
+  const b = bar();
+  const opp = current.view ? E.other(current.view.you) : null;
+  const head = play.label || `${E.SIDE_NAME[opp]} is playing`;
+  b.className = 'recapbar show ' + (side || 'neutral');
+  b.innerHTML = `<div class="rbhead"><span>${esc(head)}${play.total > 1 && !done ? ` <small>${Math.min(play.idx, play.total)} of ${play.total}</small>` : ''}</span>${done ? '' : '<button class="rbskip">Skip</button>'}</div>
+    <div class="rbtext">${extra}<span>${esc(text)}</span></div>
+    <button class="rbnext">${done ? 'Done' : 'Next'}</button>`;
+  b.querySelector('.rbnext').onclick = () => play.wake && play.wake();
+  const sk = b.querySelector('.rbskip');
+  if (sk) sk.onclick = skipPlayback;
+}
+function hideBar() {
+  const b = document.querySelector('.recapbar');
+  if (b) { b.classList.remove('show'); setTimeout(() => { if (!b.classList.contains('show')) b.remove(); }, 300); }
+}
+
+// ------------------------------------------------------------------ dice
+function showDice(e) {
+  return new Promise((resolve) => {
+    const ov = document.createElement('div');
+    ov.className = 'diceov';
+    const headline = narrate(e, current.view?.tiles || []).split(' (needed')[0];
+    ov.innerHTML = `<div class="dicebox"><div class="dicehead ${e.side}">${esc(headline)}</div><div class="diceneed">Needs ${e.need}+ (a 0 always hits)</div>
+      <div class="dicerow">${e.dice.map(() => `<div class="dwrap rolling">${A.die(Math.floor(Math.random() * 10))}</div>`).join('')}</div>
+      <div class="diceres"></div></div>`;
+    document.body.appendChild(ov);
+    const wraps = [...ov.querySelectorAll('.dwrap')];
+    let ticks = 0, done = false;
+    const spin = setInterval(() => {
+      wraps.forEach((w) => (w.querySelector('.die-num').textContent = Math.floor(Math.random() * 10)));
+      if (++ticks > (reduceMotion() ? 1 : 14)) settle();
+    }, 70);
+    let closeT;
+    function settle() {
+      clearInterval(spin);
+      if (ov.querySelector('.diceres.show')) return;
+      e.dice.forEach((d, i) => {
+        const w = wraps[i];
+        w.classList.remove('rolling');
+        w.querySelector('.die-num').textContent = d;
+        w.classList.add(d === 0 || d >= e.need ? 'hit' : 'miss');
+      });
+      const res = ov.querySelector('.diceres');
+      const removed = (e.fx || []).some((f) => f.u === e.tgt && f.t[1] === null);
+      res.textContent = e.hit ? (e.kind === 'suppress' ? 'Suppressed!' : removed ? 'Hit! Unit wiped out' : 'Hit!') : 'Miss';
+      res.className = 'diceres show ' + (e.hit ? 'hit' : 'miss');
+      closeT = setTimeout(close, 2600);
+    }
+    function close() {
+      if (done) return;
+      done = true;
+      clearInterval(spin);
+      clearTimeout(closeT);
+      if (play.closeOverlay === close) play.closeOverlay = null;
+      if (play.afterShot) { play.afterShot(); play.afterShot = null; }
+      ov.classList.add('out');
+      setTimeout(() => { ov.remove(); resolve(); }, 250);
+    }
+    play.closeOverlay = close;
+    if (play.skip) return close();
+    ov.onclick = () => { if (ov.querySelector('.diceres.show')) close(); };
+  });
+}
+
+// ------------------------------------------------------------------ initiative reveal
+function showReveal(l) {
+  return new Promise((resolve) => {
+    const v = current.view;
+    const me = v.you, opp = E.other(me);
+    const r = l.reveal;
+    const face = (c) => (c ? A.cardFace(c, 'revface') : '<div class="nocard">No card</div>');
+    const slot = (sd, who) => `<div class="revcard ${sd}" data-side="${sd}"><div class="flip"><div class="back">${cardBack(sd)}</div><div class="front">${face(r[sd])}</div></div><div class="who">${who}</div></div>`;
+    const ov = document.createElement('div');
+    ov.className = 'diceov revealov';
+    ov.innerHTML = `<div class="dicebox"><div class="dicehead">Round ${l.round} initiative</div>
+      <div class="revrow">${slot(me, 'You')}<div class="bidvs">VS</div>${slot(opp, E.SIDE_NAME[opp])}</div>
+      <div class="diceres"></div><div class="revnote"></div></div>`;
+    document.body.appendChild(ov);
+    let done = false;
+    const timers = [];
+    const at = (ms, fn) => timers.push(setTimeout(fn, reduceMotion() ? 0 : ms));
+    at(450, () => ov.querySelector(`.revcard.${me}`).classList.add('open'));
+    at(1050, () => ov.querySelector(`.revcard.${opp}`).classList.add('open'));
+    at(1900, () => {
+      const winner = r.init;
+      const val = (sd) => (r[sd] ? E.CARD_TYPES[r[sd].type].init : 0);
+      const tie = val('US') === val('DE');
+      ov.querySelector(`.revcard.${winner}`).classList.add('win');
+      if (!tie) ov.querySelector(`.revcard.${E.other(winner)}`).classList.add('lose');
+      const res = ov.querySelector('.diceres');
+      const keeps = tie && r.prev === winner;
+      res.textContent = winner === me ? (keeps ? 'You keep the initiative' : 'You take the initiative') : `${E.SIDE_NAME[winner]} ${keeps ? 'keeps' : 'takes'} the initiative`;
+      res.className = 'diceres show ' + (winner === me ? 'hit' : 'miss');
+      ov.querySelector('.revnote').textContent = `Your ${val(me)} against their ${val(opp)}${tie ? '. A tie, so the initiative stays where it was' : ''}. ${winner === me ? 'You go first this round.' : `${E.SIDE_NAME[winner]} goes first this round.`}`;
+      at(3200, close);
+    });
+    function close() {
+      if (done) return;
+      done = true;
+      timers.forEach(clearTimeout);
+      if (play.closeOverlay === close) play.closeOverlay = null;
+      ov.classList.add('out');
+      setTimeout(() => { ov.remove(); resolve(); }, 250);
+    }
+    play.closeOverlay = close;
+    if (play.skip) return close();
+    ov.onclick = () => { if (ov.querySelector('.diceres.show')) close(); };
+  });
+}
+
+// ------------------------------------------------------------------ bid card flight
+// Your chosen card flies from your hand into the bid slot.
+function flyBid(id) {
+  const src = document.querySelector(`#hand [data-card="${id}"]`);
+  const dst = document.getElementById('bidmine');
+  if (!src || !dst || reduceMotion()) return;
+  const a = src.getBoundingClientRect(), b = dst.getBoundingClientRect();
+  const ghost = src.cloneNode(true);
+  ghost.classList.remove('bid', 'sel');
+  ghost.classList.add('flying');
+  Object.assign(ghost.style, { position: 'fixed', left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', margin: 0, zIndex: 60 });
+  document.body.appendChild(ghost);
+  const scale = 70 / a.width;
+  const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + 8 - a.top;
+  ghost.animate([
+    { transform: 'translate(0,0) rotate(0) scale(1)' },
+    { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 40}px) rotate(-8deg) scale(${(1 + scale) / 2})`, offset: 0.55 },
+    { transform: `translate(${dx}px,${dy}px) rotate(0) scale(${scale})`, opacity: 0.9 },
+  ], { duration: 650, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }).onfinish = () => ghost.remove();
+}
+
 
 // ------------------------------------------------------------------ sheets
 function openSheet(html, wire) {
@@ -511,7 +1046,7 @@ function onCardTap(id) {
     const change = v.bids.mineDone;
     openSheet(`<h3>${change ? 'Change bid to' : 'Bid'} ${esc(label)}?</h3><p>Initiative value <b>${E.CARD_TYPES[card.type].init}</b>. You can change your bid until your opponent bids. The card is discarded after the reveal.</p>
       <button class="opt" id="ok"><b>${change ? 'Change bid' : 'Bid this card'}</b></button><button class="opt" id="no">Cancel</button>`, (s) => {
-      s.querySelector('#ok').onclick = () => { closeSheet(); send({ type: 'bid', card: id }); };
+      s.querySelector('#ok').onclick = () => { closeSheet(); flyBid(id); send({ type: 'bid', card: id }); };
       s.querySelector('#no').onclick = closeSheet;
     });
     return;
