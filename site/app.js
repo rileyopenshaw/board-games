@@ -561,10 +561,21 @@ function oppZone(v) {
     <div class="zonehead"><b>${E.SIDE_NAME[opp]}</b><span>${esc(name)}</span></div>
     <div class="zrow"><div class="zlabel">Supply</div><div data-zone="${opp}-supply">${clusters(v.them.supply)}</div></div>
     <div class="zrow piles">${pile('deck', opp, v)}
-      <div class="opphand" data-zone="${opp}-hand" style="--n:${n}">${Array.from({ length: n }, (_, i) => `<div class="hb" style="--i:${i}">${cardBack(opp, 'handback')}</div>`).join('')}<span>${n} card${n === 1 ? '' : 's'} in hand</span></div>
+      ${oppHand(v, opp, n)}
       ${pile('discard', opp, v)}${pile('removed', opp, v)}</div>
     <div class="zrow"><div class="zlabel">Play area</div>${playRow(v.them.play, opp)}</div>
   </section>`;
+}
+
+// Their hand is face down, except while they play second after your turn, when it is turned face up.
+function oppHand(v, opp, n) {
+  if (v.them.hand) {
+    const key = current.game.id + '-' + v.round;
+    const fresh = ui.oppHandOpen !== key;
+    ui.oppHandOpen = key;
+    return `<div class="opphand open ${fresh ? 'fresh' : ''}" data-zone="${opp}-hand">${v.them.hand.map((c, i) => `<div class="ohc" style="--i:${i}">${tinyCard(c)}</div>`).join('')}<span>Hand (face up)</span></div>`;
+  }
+  return `<div class="opphand" data-zone="${opp}-hand" style="--n:${n}">${Array.from({ length: n }, (_, i) => `<div class="hb" style="--i:${i}">${cardBack(opp, 'handback')}</div>`).join('')}<span>${n} card${n === 1 ? '' : 's'} in hand</span></div>`;
 }
 
 function renderGame() {
@@ -662,7 +673,7 @@ function captureCards() {
 function zoneOf(v, id) {
   const me = v.you, opp = E.other(me);
   for (const z of ['hand', 'play', 'discard', 'supply', 'removed']) if ((v.me[z] || []).some((c) => c.id === id)) return `${me}-${z}`;
-  for (const z of ['play', 'discard', 'supply']) if ((v.them[z] || []).some((c) => c.id === id)) return `${opp}-${z}`;
+  for (const z of ['hand', 'play', 'discard', 'supply']) if ((v.them[z] || []).some((c) => c.id === id)) return `${opp}-${z}`;
   return id.startsWith(me) ? `${me}-deck` : `${opp}-hand`;
 }
 
