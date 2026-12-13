@@ -114,7 +114,7 @@ async function renderLobby() {
       <div><label>Scenario</label><select id="scen">${Object.entries(E.SCENARIOS).map(([k, s]) => `<option value="${k}">${k}. ${esc(s.name)}</option>`).join('')}</select></div>
       <div><label>Your side</label><select id="side"><option value="US">US</option><option value="DE">Germany</option></select></div>
     </div>
-    <div class="row" style="margin-top:12px"><button class="btn us" id="create">Create game</button></div>
+    <div class="row" style="margin-top:12px"><button class="btn us" id="create">Create game</button><button class="btn ghost" id="solo">Test game (play both sides)</button></div>
   </div>
   <div class="panel">
     <h2>Join a battle</h2>
@@ -126,6 +126,13 @@ async function renderLobby() {
     e.target.disabled = true;
     try {
       const { game } = await call({ op: 'create', scenario: document.getElementById('scen').value, side: document.getElementById('side').value });
+      location.hash = `#game/${game.id}`;
+    } catch (er) { toast(er.message); e.target.disabled = false; }
+  };
+  document.getElementById('solo').onclick = async (e) => {
+    e.target.disabled = true;
+    try {
+      const { game } = await call({ op: 'create', solo: true, scenario: document.getElementById('scen').value });
       location.hash = `#game/${game.id}`;
     } catch (er) { toast(er.message); e.target.disabled = false; }
   };
@@ -141,13 +148,19 @@ async function renderLobby() {
   if (!games.length) { ul.innerHTML = '<li class="muted">No games yet.</li>'; return; }
   const me = session.user.id;
   ul.innerHTML = games.map((g) => {
+    const solo = g.us_player === g.de_player;
     const mySide = g.us_player === me ? 'US' : 'DE';
     const opp = mySide === 'US' ? g.de_name : g.us_name;
+    const del = solo || g.status === 'over' ? `<button class="btn small ghost" data-del="${g.id}">Delete</button>` : '';
+    if (solo) return `<li><div><b>${g.scenario}. ${esc(E.SCENARIOS[g.scenario]?.name || '')}</b><br><span class="muted">Test game, you play both sides · round ${g.round || 1}</span></div><div class="row" style="flex:0 0 auto"><span class="pill">${g.status === 'over' ? 'Finished' : 'Test'}</span>${del}<a class="btn small" href="#game/${g.id}">Open</a></div></li>`;
     let st = '<span class="pill">Waiting for opponent</span>';
     if (g.status === 'active') st = g.phase === 'bid' ? '<span class="pill go">Choose initiative</span>' : g.active_side === mySide ? '<span class="pill go">Your turn</span>' : '<span class="pill">Their turn</span>';
     if (g.status === 'over') st = `<span class="pill">${g.winner === mySide ? 'You won' : 'You lost'}</span>`;
-    return `<li><div><b>${g.scenario}. ${esc(E.SCENARIOS[g.scenario]?.name || '')}</b><br><span class="muted">You: ${E.SIDE_NAME[mySide]}${opp ? ' vs ' + esc(opp) : ''} · code ${g.code}</span></div><div class="row" style="flex:0 0 auto">${st}<a class="btn small" href="#game/${g.id}">Open</a></div></li>`;
+    return `<li><div><b>${g.scenario}. ${esc(E.SCENARIOS[g.scenario]?.name || '')}</b><br><span class="muted">You: ${E.SIDE_NAME[mySide]}${opp ? ' vs ' + esc(opp) : ''} · code ${g.code}</span></div><div class="row" style="flex:0 0 auto">${st}${del}<a class="btn small" href="#game/${g.id}">Open</a></div></li>`;
   }).join('');
+  ul.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => confirmSheet('Delete this game for good? This cannot be undone.', 'Delete game', async () => {
+    try { await call({ op: 'delete', gameId: b.dataset.del }); renderLobby(); } catch (er) { toast(er.message); }
+  })));
 }
 
 // ------------------------------------------------------------------ game
@@ -193,8 +206,8 @@ function renderWaiting() {
 
 async function send(cmd) {
   try {
-    const res = await call({ op: 'act', gameId: current.game.id, cmd });
-    ui = { mode: null, sel: null };
+    const res = await call({ op: 'act', gameId: current.game.id, cmd, side: current.solo ? current.view.you : undefined });
+    ui.mode = null; ui.sel = null; ui.cardSel = null;
     applyView(res.view);
   } catch (e) {
     toast(e.message);
@@ -217,8 +230,23 @@ const maxLogN = (v) => Math.max(0, ...v.log.map((l) => l.n));
 const isTheirs = (v, l) => l.side === E.other(v.you) || !!l.reveal;
 const worthAnimating = (v, l) => isTheirs(v, l) || !!l.dice || R.hasBoardFx(l);
 
+// In a test game the server sends both sides; show the side whose move it is unless one is pinned.
+function soloSide(sv) {
+  if (ui.soloPin) return ui.soloPin;
+  const us = sv.US;
+  if (us.phase === 'bid') return us.bids.mineDone ? 'DE' : 'US';
+  if (us.phase === 'turn') return us.active;
+  return current.view?.you || 'US';
+}
 function applyView(v) {
   if (!v) return;
+  if (v.solo) {
+    current.solo = v;
+    const side = soloSide(v);
+    if (current.view && current.view.you !== side) ui.rot = undefined;
+    v = v[side];
+    if (current.view && v.seq === current.view.seq && v.you !== current.view.you) current.view = null;
+  } else current.solo = null;
   if (current.view && v.seq < current.view.seq) return; // stale realtime message
   const gid = current.game.id;
   if (seen.gameId !== gid) seen = { gameId: gid, logN: null, points: null };
@@ -248,7 +276,8 @@ function applyView(v) {
     if (more.length) { play.queue.push(...more); play.total += more.length; play.lastN = maxLogN({ log: more }); rememberRange(v, more); }
     return;
   }
-  const show = recap ? fresh.some((l) => isTheirs(v, l)) : fresh.some((l) => worthAnimating(v, l));
+  // Test games: you made every move yourself, so only the dice are worth animating.
+  const show = current.solo ? !recap && fresh.some((l) => !!l.dice) : recap ? fresh.some((l) => isTheirs(v, l)) : fresh.some((l) => worthAnimating(v, l));
   if (show) {
     rememberRange(v, fresh);
     startPlayback(fresh, recap, recap ? 'Catching you up' : '');
@@ -316,7 +345,7 @@ function clusters(cards) {
 // ------------------------------------------------------------------ board svg
 const TW = 150, TH = 150;
 
-function rotKey() { return 'un-rot-' + current.game.id; }
+function rotKey() { return 'un-rot-' + current.game.id + (current.solo ? '-' + current.view.you : ''); }
 function getRot(v) {
   try { const r = localStorage.getItem(rotKey()); if (r !== null) return Number(r); } catch {}
   // Default: put your own entry point at the bottom of the screen.
@@ -499,6 +528,7 @@ function renderGame() {
   $app.innerHTML = `
   <div class="game">
     <div>
+      ${current.solo ? `<div class="solobar"><span>Test game. Playing as</span>${['US', 'DE'].map((s) => `<button class="btn small ${v.you === s ? (s === 'US' ? 'us' : 'de') : 'ghost'}" data-solo="${s}">${E.SIDE_NAME[s]}</button>`).join('')}<button class="btn small ${ui.soloPin ? 'ghost' : 'dark'}" data-solo="auto">Auto</button></div>` : ''}
       <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}<span>Round ${v.round}</span><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div>
       <div class="board-wrap" id="board">
         ${boardSVG(v)}
@@ -530,7 +560,7 @@ function renderGame() {
       </div>
       <div class="panel"><h3>Your supply</h3>${clusters(v.me.supply)}<h3 style="margin-top:12px">${E.SIDE_NAME[E.other(v.you)]} supply</h3>${clusters(v.them.supply)}</div>
       <div class="panel"><h3>Battle log</h3><div class="log">${lastLog.map((l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d}</b>`).join('')}</span> ` : ''}${esc(narrate(l, v.tiles))}</div>`).join('')}</div></div>
-      <div class="row"><a class="btn ghost small" href="#">All games</a>${!v.winner ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}</div>
+      <div class="row"><a class="btn ghost small" href="#">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
     </div>
   </div>`;
   wireGame();
@@ -547,6 +577,15 @@ function wireGame() {
     const playable = v.me.hand.filter((c) => c.type !== 'FogOfWar').length;
     confirmSheet(playable ? `End your turn with ${playable} playable card${playable > 1 ? 's' : ''} left? They will be discarded.` : 'End your turn?', 'End turn', () => send({ type: 'endTurn' }));
   };
+  document.querySelectorAll('[data-solo]').forEach((b) => (b.onclick = () => {
+    ui.soloPin = b.dataset.solo === 'auto' ? null : b.dataset.solo;
+    ui.mode = null; ui.sel = null; ui.cardSel = null;
+    applyView(current.solo);
+  }));
+  const dg = document.getElementById('delgame');
+  if (dg) dg.onclick = () => confirmSheet('Delete this game for good? This cannot be undone.', 'Delete game', async () => {
+    try { await call({ op: 'delete', gameId: current.game.id }); location.hash = ''; } catch (er) { toast(er.message); }
+  });
   const un = document.getElementById('undo');
   if (un) un.onclick = () => { if (!play.active) send({ type: 'undo' }); };
   document.getElementById('rotate').onclick = () => { ui.rot = ((ui.rot ?? 0) + 90) % 360; setRot(ui.rot); renderGame(); };

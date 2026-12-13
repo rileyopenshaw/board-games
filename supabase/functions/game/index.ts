@@ -28,10 +28,20 @@ const admin = createClient(Deno.env.get('SUPABASE_URL')!, Deno.env.get('SUPABASE
   auth: { persistSession: false },
 });
 
+const isSolo = (game: any) => !!game.us_player && game.us_player === game.de_player;
+
+// A solo test game stores both sides' views in one row, since one person plays both.
+function soloView(state: any) {
+  return { solo: true, US: viewFor(state, 'US'), DE: viewFor(state, 'DE') };
+}
+
 async function writeViews(game: any, state: any) {
   const rows = [];
+  if (isSolo(game)) rows.push({ game_id: game.id, user_id: game.us_player, side: 'SOLO', view: soloView(state), updated_at: new Date().toISOString() });
+  else {
   if (game.us_player) rows.push({ game_id: game.id, user_id: game.us_player, side: 'US', view: viewFor(state, 'US'), updated_at: new Date().toISOString() });
   if (game.de_player) rows.push({ game_id: game.id, user_id: game.de_player, side: 'DE', view: viewFor(state, 'DE'), updated_at: new Date().toISOString() });
+  }
   const { error } = await admin.from('game_views').upsert(rows);
   if (error) throw error;
   const { error: e2 } = await admin
@@ -64,6 +74,17 @@ Deno.serve(async (req) => {
       const scenario = Number(body.scenario);
       if (!SCENARIOS[scenario as keyof typeof SCENARIOS]) return json({ error: 'That scenario is not available yet.' }, 400);
       const side = body.side === 'DE' ? 'DE' : 'US';
+      if (body.solo) {
+        // Test game: the same account plays both sides, and it starts right away.
+        const row: any = { code: code(), scenario, status: 'active', us_player: user.id, de_player: user.id, us_name: displayName + ' (US)', de_name: displayName + ' (Germany)' };
+        const { data: g, error } = await admin.from('games').insert(row).select().single();
+        if (error) throw error;
+        const state = newGame(scenario, rng);
+        const { error: e3 } = await admin.from('game_state').insert({ game_id: g.id, state, version: 0 });
+        if (e3) throw e3;
+        await writeViews(g, state);
+        return json({ game: g });
+      }
       for (let attempt = 0; attempt < 5; attempt++) {
         const row: any = { code: code(), scenario, status: 'waiting' };
         if (side === 'US') { row.us_player = user.id; row.us_name = displayName; }
@@ -96,7 +117,7 @@ Deno.serve(async (req) => {
     if (op === 'act') {
       const { data: game } = await admin.from('games').select('*').eq('id', body.gameId).maybeSingle();
       if (!game) return json({ error: 'Game not found.' }, 404);
-      const side = game.us_player === user.id ? 'US' : game.de_player === user.id ? 'DE' : null;
+      const side = isSolo(game) && game.us_player === user.id ? (body.side === 'DE' ? 'DE' : 'US') : game.us_player === user.id ? 'US' : game.de_player === user.id ? 'DE' : null;
       if (!side) return json({ error: 'You are not in this game.' }, 403);
       for (let attempt = 0; attempt < 4; attempt++) {
         const { data: gs } = await admin.from('game_state').select('*').eq('game_id', game.id).single();
@@ -117,7 +138,7 @@ Deno.serve(async (req) => {
         if (error) throw error;
         if (saved && saved.length) {
           await writeViews(game, state);
-          return json({ ok: true, view: viewFor(state, side) });
+          return json({ ok: true, view: isSolo(game) ? soloView(state) : viewFor(state, side) });
         }
       }
       return json({ error: 'The game was busy. Please try again.' }, 409);
@@ -126,7 +147,7 @@ Deno.serve(async (req) => {
     if (op === 'resign') {
       const { data: game } = await admin.from('games').select('*').eq('id', body.gameId).maybeSingle();
       if (!game) return json({ error: 'Game not found.' }, 404);
-      const side = game.us_player === user.id ? 'US' : game.de_player === user.id ? 'DE' : null;
+      const side = isSolo(game) && game.us_player === user.id ? (body.side === 'DE' ? 'DE' : 'US') : game.us_player === user.id ? 'US' : game.de_player === user.id ? 'DE' : null;
       if (!side) return json({ error: 'You are not in this game.' }, 403);
       if (game.status === 'waiting') {
         await admin.from('games').delete().eq('id', game.id);
@@ -142,6 +163,17 @@ Deno.serve(async (req) => {
         await admin.from('game_state').update({ state, version: gs.version + 1 }).eq('game_id', game.id);
         await writeViews(game, state);
       }
+      return json({ ok: true });
+    }
+
+    if (op === 'delete') {
+      // Allowed for test games, games nobody joined, and finished games, so a game in progress can't vanish on your opponent.
+      const { data: game } = await admin.from('games').select('*').eq('id', body.gameId).maybeSingle();
+      if (!game) return json({ error: 'Game not found.' }, 404);
+      if (game.us_player !== user.id && game.de_player !== user.id) return json({ error: 'You are not in this game.' }, 403);
+      if (!isSolo(game) && game.status === 'active') return json({ error: 'Withdraw from the game first, then you can delete it.' }, 400);
+      const { error } = await admin.from('games').delete().eq('id', game.id);
+      if (error) throw error;
       return json({ ok: true });
     }
 
