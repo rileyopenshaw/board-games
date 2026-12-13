@@ -542,7 +542,9 @@ function pile(kind, side, v) {
     const list = mine ? v.me.discard : v.them.discard || [];
     const n = mine ? v.me.discard.length : v.them.discardCount;
     const top = list[list.length - 1];
-    return `<div class="pile" data-zone="${side}-discard">${top ? tinyCard(top) : n ? cardBack(side, 'pileback') : '<div class="pileempty"></div>'}<b class="pcount">${n}</b><span>Discard</span></div>`;
+    // Only your own discard pile shows its top card and opens to show everything in it.
+    if (!mine) return `<div class="pile" data-zone="${side}-discard">${n ? cardBack(side, 'pileback') : '<div class="pileempty"></div>'}<b class="pcount">${n}</b><span>Discard</span></div>`;
+    return `<button class="pile pilebtn" data-zone="${side}-discard" id="mydiscard" ${n ? '' : 'disabled'}>${top ? tinyCard(top) : '<div class="pileempty"></div>'}<b class="pcount">${n}</b><span>Discard</span></button>`;
   }
   return '';
 }
@@ -555,26 +557,41 @@ function oppZone(v) {
   const opp = E.other(v.you);
   const g = current.game;
   const name = (opp === 'US' ? g.us_name : g.de_name) || E.SIDE_NAME[opp];
-  const n = v.them.handCount;
+  const n = v.them.hand ? v.them.hand.length : v.them.handCount;
+  // Mirrors your side: supply on the outside, then piles, hand, and the play area nearest the map.
   return `<section class="zone them ${opp}">
     <div class="zonehead"><b>${E.SIDE_NAME[opp]}</b><span>${esc(name)}</span></div>
     <div class="zrow"><div class="zlabel">Supply</div><div data-zone="${opp}-supply">${clusters(v.them.supply)}</div></div>
-    <div class="zrow piles">${pile('deck', opp, v)}
-      ${oppHand(v, opp, n)}
-      ${pile('discard', opp, v)}</div>
-    <div class="zrow"><div class="zlabel">Play area</div>${playRow(v.them.play, opp)}</div>
+    <div class="zrow piles">${pile('deck', opp, v)}${pile('discard', opp, v)}</div>
+    <div class="row handhead"><h3>Their hand (${n})</h3></div>
+    ${oppHand(v, opp, n)}
+    <div class="zrow"><div class="zlabel">Their play area</div>${playRow(v.them.play, opp)}</div>
   </section>`;
 }
 
-// Their hand is face down, except while they play second after your turn, when it is turned face up.
+// Their hand, at the same size as yours: face down, or face up while they are taking their turn.
 function oppHand(v, opp, n) {
   if (v.them.hand) {
-    const key = current.game.id + '-' + v.round;
+    const key = current.game.id + '-' + v.round + '-' + v.active;
     const fresh = ui.oppHandOpen !== key;
     ui.oppHandOpen = key;
-    return `<div class="opphand open ${fresh ? 'fresh' : ''}" data-zone="${opp}-hand">${v.them.hand.map((c, i) => `<div class="ohc" style="--i:${i}">${tinyCard(c)}</div>`).join('')}<span>Hand (face up)</span></div>`;
+    return `<div class="hand opp open ${fresh ? 'fresh' : ''}" data-zone="${opp}-hand">${v.them.hand.map((c, i) => `<div class="ohc" style="--i:${i}">${A.cardFace(c)}</div>`).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
   }
-  return `<div class="opphand" data-zone="${opp}-hand" style="--n:${n}">${Array.from({ length: n }, (_, i) => `<div class="hb" style="--i:${i}">${cardBack(opp, 'handback')}</div>`).join('')}<span>${n} card${n === 1 ? '' : 's'} in hand</span></div>`;
+  return `<div class="hand opp" data-zone="${opp}-hand">${Array.from({ length: n }, () => cardBack(opp, 'full')).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
+}
+
+// Your discard pile, laid out so you can see every card in it.
+function showDiscard() {
+  const v = current.view;
+  if (!v || !v.me.discard.length) return;
+  const ov = document.createElement('div');
+  ov.className = 'discardview';
+  const cards = v.me.discard.slice().reverse();
+  ov.innerHTML = `<div class="dvhead"><b>Your discard pile (${cards.length})</b><button class="fclose" aria-label="Close">✕</button></div><p class="muted small">Newest first.</p><div class="dvgrid">${cards.map((c) => A.cardFace(c)).join('')}</div>`;
+  ov.querySelectorAll('[data-card]').forEach((el) => el.removeAttribute('data-card'));
+  const close = () => ov.remove();
+  ov.onclick = (e) => { if (e.target === ov || e.target.closest('.fclose')) close(); };
+  document.body.appendChild(ov);
 }
 
 function renderGame() {
@@ -760,6 +777,8 @@ function wireGame() {
   document.querySelectorAll('#hand .card').forEach((el) => (el.onclick = () => { if (!play.active) onCardTap(el.dataset.card); }));
   const trayCard = document.querySelector('#bidmine .card');
   if (trayCard) trayCard.onclick = () => { if (play.active) return; ui.bidPick = ui.bidPick === trayCard.dataset.card ? null : trayCard.dataset.card; renderGame(); };
+  const md = document.getElementById('mydiscard');
+  if (md) md.onclick = () => { if (!play.active) showDiscard(); };
   const rp = document.getElementById('replay');
   if (rp) rp.onclick = () => startReplay();
   const et = document.getElementById('endturn');

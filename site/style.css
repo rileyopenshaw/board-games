@@ -355,9 +355,6 @@ svg.tilepick .unit { pointer-events: none; }
 .card.tiny { height: 98px; overflow: hidden; }
 .cardback.pileback { width: 70px; height: 98px; border-width: 2px; } .cardback.pileback svg { width: 26px; height: 26px; }
 .pileempty { width: 70px; height: 98px; border: 2px dashed var(--line); border-radius: 9px; display: flex; align-items: center; justify-content: center; color: #b9b2a1; font-size: 20px; }
-.opphand { position: relative; width: calc(56px + max(var(--n, 1) - 1, 0) * 20px); min-width: 80px; height: 98px; display: flex; align-items: flex-start; }
-.opphand .hb { position: absolute; left: calc(var(--i) * 20px); top: 6px; transform: rotate(calc((var(--i) - 2) * 3deg)); }
-.opphand > span { position: absolute; left: 0; bottom: -2px; font-family: 'Oswald'; font-size: 11px; text-transform: uppercase; color: var(--muted); white-space: nowrap; }
 .cardback.handback { width: 52px; height: 74px; border-width: 2px; } .cardback.handback svg { width: 20px; height: 20px; }
 .playrow { display: flex; gap: 8px; flex-wrap: wrap; min-height: 40px; align-items: center; }
 .small { font-size: 13px; }
@@ -390,7 +387,19 @@ svg.tilepick .unit { pointer-events: none; }
 .footrow > * { flex: 0 0 auto; }
 .footrow .muted { margin-right: auto; }
 
-.opphand.open { width: auto; min-width: 80px; gap: 6px; height: auto; padding-bottom: 16px; flex-wrap: nowrap; }
-.opphand.open .ohc { position: static; }
-.opphand.open.fresh .ohc { animation: flipin .6s cubic-bezier(.3,.7,.3,1) both; animation-delay: calc(var(--i) * .12s); }
+.hand.opp { padding-top: 6px; min-height: 60px; }
+.hand.opp .card { cursor: default; }
+.hand.opp .cardback.full { flex: 0 0 auto; }
+.hand.opp.open.fresh .ohc { animation: flipin .6s cubic-bezier(.3,.7,.3,1) both; animation-delay: calc(var(--i) * .12s); }
 @keyframes flipin { from { transform: perspective(500px) rotateY(90deg); opacity: .3; } to { transform: perspective(500px) rotateY(0); opacity: 1; } }
+
+/* Your own discard pile opens into a laid-out view. */
+.pile.pilebtn { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; }
+.pile.pilebtn:disabled { cursor: default; }
+.pile.pilebtn:not(:disabled):active { transform: scale(.96); }
+.discardview { position: fixed; inset: 0; z-index: 80; background: rgba(20,24,16,.94); backdrop-filter: blur(3px); overflow-y: auto; padding: 16px 12px 40px; animation: fadein .2s ease; }
+.discardview .dvhead { display: flex; align-items: center; justify-content: space-between; color: #fff; font-family: 'Oswald'; font-size: 20px; text-transform: uppercase; position: sticky; top: -16px; padding: 8px 0; }
+.discardview .dvhead .fclose { position: static; }
+.discardview > p { color: #d8d4c4; margin: 0 0 10px; }
+.discardview .dvgrid { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
+.discardview .card { cursor: default; }
