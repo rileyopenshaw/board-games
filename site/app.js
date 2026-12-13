@@ -508,12 +508,13 @@ function bidTray(v) {
   if (v.phase !== 'bid' || v.winner) return '';
   const opp = E.other(v.you);
   const mine = v.bids.mine ? v.me.hand.find((c) => c.id === v.bids.mine) : null;
-  const fresh = v.bids.theirsDone && !ui.theirBidShown;
-  ui.theirBidShown = v.bids.theirsDone;
+  const theirs = v.bids.theirsDone && !(play.active && play.pendingTheirBid);
+  const fresh = theirs && !ui.theirBidShown && !play.active;
+  ui.theirBidShown = theirs;
   return `<div class="bidtray">
     <div class="bidslot ${v.you}" id="bidmine">${mine ? `<div class="cardwrap">${A.cardFace(mine, 'traycard' + (ui.bidPick === mine.id ? ' raised' : '') + (ui.flyingBid === mine.id ? ' landing' : ''))}${ui.bidPick === mine.id ? `<button class="cardact remove" data-bidact="remove" data-id="${mine.id}">Remove bid</button>` : ''}</div>` : '<div class="slotempty">Tap a card<br>to bid</div>'}<span>Your bid</span></div>
     <div class="bidvs">VS</div>
-    <div class="bidslot ${opp}" id="bidtheirs">${v.bids.theirsDone ? cardBack(opp, 'full' + (fresh ? ' drop' : '')) : '<div class="slotempty wait">Thinking…</div>'}<span>${E.SIDE_NAME[opp]}</span></div>
+    <div class="bidslot ${opp}" id="bidtheirs">${theirs ? cardBack(opp, 'full' + (fresh ? ' drop' : '')) : '<div class="slotempty wait">Thinking…</div>'}<span>${E.SIDE_NAME[opp]}</span></div>
   </div>`;
 }
 
@@ -674,6 +675,7 @@ async function startPlayback(entries, recap, label) {
   if (!entries.length) { renderGame(); seen.points = { ...v.points }; return; }
   const token = ++play.token;
   Object.assign(play, { active: true, recap, label, skip: false, queue: entries.slice(), idx: 0, total: entries.length, lastN: entries[entries.length - 1].n });
+  play.pendingTheirBid = entries.some((l) => l.side === E.other(v.you) && /initiative card\.$/.test(l.text));
   play.board = R.boardBefore(v, entries[0].n);
   play.round = entries[0].round;
   seen.points = { ...boardView().points };
@@ -800,7 +802,7 @@ async function playEntry(l) {
   if (/initiative card\.$/.test(l.text)) {
     if (mine) return;
     dropTheirBid(l);
-    setCaption({ side: l.side, text: `${E.SIDE_NAME[l.side]} ${/changed/.test(l.text) ? 'switched their' : 'placed an'} initiative bid, face down.`, extra: cardBack(l.side, 'drop small') });
+    setCaption({ side: l.side, text: `${E.SIDE_NAME[l.side]} ${/changed/.test(l.text) ? 'switched their' : /took back/.test(l.text) ? 'took back their' : 'placed an'} initiative bid${/took back/.test(l.text) ? '' : ', face down'}.` });
     return wait(2200);
   }
   if (l.dice) {
@@ -833,16 +835,24 @@ async function playEntry(l) {
 // from the page, so a temporary one is shown until the reveal.
 function dropTheirBid(l) {
   const v = current.view;
+  play.pendingTheirBid = false;
+  ui.theirBidShown = true;
+  const took = /took back/.test(l.text);
   const slot = document.getElementById('bidtheirs');
-  if (slot) { slot.innerHTML = `${cardBack(l.side, 'drop')}<span>${E.SIDE_NAME[l.side]}</span>`; slot.scrollIntoView({ block: 'nearest', behavior: 'smooth' }); return; }
+  if (slot) {
+    slot.innerHTML = `${took ? '<div class="slotempty wait">Thinking…</div>' : cardBack(l.side, 'full drop')}<span>${E.SIDE_NAME[l.side]}</span>`;
+    slot.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
+    return;
+  }
+  if (took) return;
   const head = document.querySelector('.handhead');
   if (!head) return;
   const rv = v.log.find((x) => x.reveal && x.n > l.n);
   const myBid = rv ? rv.reveal[v.you] : null;
   head.insertAdjacentHTML('beforebegin', `<div class="bidtray temp">
-    <div class="bidslot ${v.you}">${myBid ? tinyCard(myBid) : '<div class="slotempty">No bid</div>'}<span>Your bid</span></div>
+    <div class="bidslot ${v.you}">${myBid ? A.cardFace(myBid, 'traycard') : '<div class="slotempty">No bid</div>'}<span>Your bid</span></div>
     <div class="bidvs">VS</div>
-    <div class="bidslot ${l.side}">${cardBack(l.side, 'drop')}<span>${E.SIDE_NAME[l.side]}</span></div></div>`);
+    <div class="bidslot ${l.side}">${cardBack(l.side, 'full drop')}<span>${E.SIDE_NAME[l.side]}</span></div></div>`);
   document.querySelector('.bidtray.temp').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
