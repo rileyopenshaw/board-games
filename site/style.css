@@ -7,7 +7,7 @@
 * { box-sizing: border-box; }
 html, body { margin: 0; background: var(--bg); color: var(--ink); font-family: 'Source Sans 3', system-ui, sans-serif; font-size: 16px; }
 h1, h2, h3, .brand, .btn, .card .t, .pill { font-family: 'Oswald', sans-serif; letter-spacing: .02em; }
-.top { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #2f3b2a; color: #f1ebdd; position: sticky; top: 0; z-index: 5; }
+.top { display: flex; justify-content: space-between; align-items: center; padding: 10px 14px; background: #2f3b2a; color: #f1ebdd; position: sticky; top: 0; z-index: 20; }
 .brand { font-size: 20px; text-transform: uppercase; cursor: pointer; }
 .brand span { color: var(--hl); }
 .who { font-size: 14px; opacity: .9; }
@@ -339,7 +339,7 @@ svg.tilepick .unit { pointer-events: none; }
 
 /* ---------- table layout: opponent above, map in the middle, you below ---------- */
 .table { max-width: 780px; margin: 0 auto; display: flex; flex-direction: column; gap: 10px; }
-.table .status { position: sticky; top: 46px; z-index: 6; margin-bottom: 0; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
+.table .status { position: sticky; top: 46px; z-index: 19; margin-bottom: 0; box-shadow: 0 2px 8px rgba(0,0,0,.12); }
 .objectives.one { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
 .zone { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
 .zone.them { background: #eef3f4; }
@@ -416,3 +416,28 @@ svg.tilepick .unit { pointer-events: none; }
 @keyframes fogtag { 0% { opacity: 0; transform: translate(-50%, -60%); } 20% { opacity: 1; transform: translate(-50%, -100%); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -160%); } }
 
 .dicebox .diceok { display: block; margin: 14px auto 0; min-width: 140px; animation: fadein .3s ease; }
+
+/* Casualty: the lost card is pulled out and destroyed. */
+.casfx { position: fixed; z-index: 75; pointer-events: none; transition: transform .45s cubic-bezier(.2,1.2,.4,1); }
+.casfx.lift { transform: translate(var(--dx), var(--dy)) scale(1.5); }
+.casfx.big.lift { transform: translate(var(--dx), var(--dy)) scale(1.25); transition-duration: .55s; }
+.casfx .casflip { position: relative; width: 100%; height: 100%; transform-style: preserve-3d; transition: transform .35s ease; }
+.casfx .casflip.down { transform: rotateY(180deg); }
+.casfx .casface, .casfx .casback { position: absolute; inset: 0; backface-visibility: hidden; -webkit-backface-visibility: hidden; }
+.casfx .casback { transform: rotateY(180deg); }
+.casfx .casface > .card { width: 100%; height: 100%; margin: 0; box-sizing: border-box; }
+.casfx .casback .cardback { width: 100%; height: 100%; box-sizing: border-box; }
+.casfx.hit .casface > .card { animation: casflash .9s ease forwards; }
+.casfx.hit .casflip { animation: casshake .5s linear; }
+.casstamp { position: absolute; left: 50%; top: 45%; transform: translate(-50%,-50%) rotate(-18deg) scale(2.4); opacity: 0; border: 3px solid #b3261e; color: #b3261e; background: rgba(255,250,245,.85); font-family: 'Oswald'; font-size: 22px; text-transform: uppercase; letter-spacing: 1px; padding: 2px 10px; border-radius: 6px; white-space: nowrap; z-index: 4; }
+.casfx:not(.big) .casstamp { font-size: 12px; padding: 1px 5px; border-width: 2px; }
+.casfx.hit .casstamp { animation: casstamp .35s cubic-bezier(.2,1.4,.4,1) .15s forwards; }
+.casfx .half { position: absolute; inset: 0; }
+.casfx .half.l { clip-path: polygon(0 0, 55% 0, 42% 22%, 58% 41%, 40% 63%, 56% 82%, 45% 100%, 0 100%); }
+.casfx .half.r { clip-path: polygon(55% 0, 100% 0, 100% 100%, 45% 100%, 56% 82%, 40% 63%, 58% 41%, 42% 22%); }
+.castag { background: #b3261e; }
+body.casshake #app { animation: screenshake .45s linear; }
+@keyframes casflash { 0% { box-shadow: 0 0 0 0 rgba(179,38,30,0); filter: none; } 25% { box-shadow: 0 0 0 6px rgba(179,38,30,.9), 0 0 40px 10px rgba(179,38,30,.7); filter: sepia(.6) saturate(3) hue-rotate(-30deg); } 100% { box-shadow: 0 0 0 3px rgba(179,38,30,.8), 0 0 24px 4px rgba(179,38,30,.5); filter: sepia(.4) saturate(2) hue-rotate(-25deg) brightness(.9); } }
+@keyframes casshake { 0%,100% { transform: translate(0,0); } 15% { transform: translate(-7px,2px) rotate(-3deg); } 30% { transform: translate(6px,-2px) rotate(3deg); } 45% { transform: translate(-5px,1px) rotate(-2deg); } 60% { transform: translate(4px,0) rotate(2deg); } 80% { transform: translate(-2px,0); } }
+@keyframes casstamp { to { opacity: 1; transform: translate(-50%,-50%) rotate(-18deg) scale(1); } }
+@keyframes screenshake { 0%,100% { transform: translate(0,0); } 20% { transform: translate(-6px,3px); } 40% { transform: translate(5px,-3px); } 60% { transform: translate(-4px,2px); } 80% { transform: translate(3px,-1px); } }

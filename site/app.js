@@ -233,6 +233,14 @@ const maxLogN = (v) => Math.max(0, ...v.log.map((l) => l.n));
 const isTheirs = (v, l) => l.side === E.other(v.you) || !!l.reveal;
 // Fog of War moving from a supply to a discard pile: Conceal, or Scout entering new tiles.
 const fogMove = (l) => (/used Conceal: .* takes a Fog of War card\.$/.test(l.text) ? { side: E.other(l.side), n: 1 } : (m => (m ? { side: l.side, n: +m[1] } : null))(/scouted to .*, adding (\d+) Fog of War/.exec(l.text)));
+// A hit that cost the target a card: which side, and whether it came from the hand, discard or deck.
+function casualtyOf(v, l) {
+  const m = l.dice && l.hit && l.tgt && /lost a card \(from (hand|discard pile|deck)\)/.exec(l.text);
+  if (!m) return null;
+  const u = v.units[l.tgt];
+  if (!u) return null;
+  return { n: l.n, side: u.side, zone: m[1] === 'discard pile' ? 'discard' : m[1], card: { id: 'cas' + l.n, side: u.side, type: u.type, squad: u.squad || null } };
+}
 const worthAnimating = (v, l) => isTheirs(v, l) || !!l.dice || R.hasBoardFx(l) || !!fogMove(l);
 
 // In a test game the server sends both sides. You pick which side to look at, like handing the
@@ -555,11 +563,14 @@ function playRow(cards, side) {
   return `<div class="playrow" data-zone="${side}-play">${cards.length ? cards.map((c) => tinyCard(c)).join('') : '<span class="muted small">Nothing played yet</span>'}</div>`;
 }
 
+const pendingCas = (side) => (play.active && play.pendingCas ? play.pendingCas.filter((c) => c.side === side) : []);
+
 function oppZone(v) {
   const opp = E.other(v.you);
   const g = current.game;
   const name = (opp === 'US' ? g.us_name : g.de_name) || E.SIDE_NAME[opp];
-  const n = v.them.hand ? v.them.hand.length : v.them.handCount;
+  const extra = pendingCas(opp);
+  const n = (v.them.hand ? v.them.hand.length : v.them.handCount) + extra.length;
   // Mirrors your side: supply on the outside, then piles, hand, and the play area nearest the map.
   return `<section class="zone them ${opp}">
     <div class="zonehead"><b>${E.SIDE_NAME[opp]}</b><span>${esc(name)}</span></div>
@@ -577,7 +588,7 @@ function oppHand(v, opp, n) {
     const key = current.game.id + '-' + v.round + '-' + v.active;
     const fresh = ui.oppHandOpen !== key;
     ui.oppHandOpen = key;
-    return `<div class="hand opp open ${fresh ? 'fresh' : ''}" data-zone="${opp}-hand">${v.them.hand.map((c, i) => `<div class="ohc" style="--i:${i}">${A.cardFace(c)}</div>`).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
+    return `<div class="hand opp open ${fresh ? 'fresh' : ''}" data-zone="${opp}-hand">${v.them.hand.concat(pendingCas(opp).map((c) => c.card)).map((c, i) => `<div class="ohc" style="--i:${i}">${A.cardFace(c)}</div>`).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
   }
   return `<div class="hand opp" data-zone="${opp}-hand">${Array.from({ length: n }, () => cardBack(opp, 'full')).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
 }
@@ -616,7 +627,7 @@ function renderGame() {
     return `<div class="cardwrap">${A.cardFace(c, handCls(c))}<button class="cardact ${act[0]}" data-bidact="${act[0]}" data-id="${c.id}">${act[1]}</button></div>`;
   };
   const me = v.you, opp = E.other(me);
-  const handList = v.me.hand.filter((c) => !(bidding && c.id === v.bids.mine));
+  const handList = v.me.hand.filter((c) => !(bidding && c.id === v.bids.mine)).concat(pendingCas(me).map((c) => c.card));
   $app.innerHTML = `
   <div class="table">
     ${current.solo ? soloBar(v) : ''}
@@ -720,7 +731,7 @@ function animateCards(before) {
   const now = {};
   document.querySelectorAll('#app [data-card]').forEach((el) => { if (!el.closest('.revealov')) now[el.dataset.card] = el; });
   for (const [id, el] of Object.entries(now)) {
-    if (el.classList.contains('landing') || el.closest('.bidtray')) continue;
+    if (el.classList.contains('landing') || el.closest('.bidtray') || id.startsWith('cas')) continue;
     const b = el.getBoundingClientRect();
     let a = before.cards[id] ? before.cards[id].r : null;
     if (!a) {
@@ -737,10 +748,10 @@ function animateCards(before) {
   }
   // Cards that are no longer drawn individually fly to the pile that now holds them.
   for (const [id, info] of Object.entries(before.cards)) {
-    if (now[id] || info.fogSupply) continue;
+    if (now[id] || info.fogSupply || id.startsWith('cas')) continue;
     const z = zoneOf(v, id);
     const gone = z === `${v.you}-removed` || (!id.startsWith(v.you) && z === `${E.other(v.you)}-hand` && (v.them.removedCount || 0) > before.oppRemoved);
-    if (gone) { moves.push(() => flingAway(info)); continue; }
+    if (gone) { if (!play.active) moves.push(() => flingAway(info)); continue; } // during a replay the casualty is shown with its hit
     const to = zoneRect(z);
     if (!to) continue;
     moves.push(() => {
@@ -868,6 +879,7 @@ function cancelPlayback() {
   hideBar();
   play.active = false;
   play.board = null;
+  play.pendingCas = [];
 }
 
 async function startPlayback(entries, recap, label) {
@@ -881,6 +893,8 @@ async function startPlayback(entries, recap, label) {
   play.board = R.boardBefore(v, entries[0].n);
   play.round = entries[0].round;
   play.side = entries[0].reveal ? null : entries[0].side;
+  // Cards lost from a hand stay in view until their hit is shown, so the dice aren't spoiled.
+  play.pendingCas = entries.map((l) => casualtyOf(v, l)).filter((c) => c && c.zone === 'hand');
   seen.points = { ...boardView().points };
   ui.mode = null; ui.sel = null; ui.cardSel = null;
   renderGame();
@@ -904,6 +918,7 @@ async function startPlayback(entries, recap, label) {
   hideBar();
   play.active = false;
   play.board = null;
+  play.pendingCas = [];
   if (token !== play.token) return;
   renderGame();
   seen.points = { ...current.view.points };
@@ -1015,6 +1030,8 @@ async function playEntry(l) {
     await tracer(l);
     await showDice(l);
     await afterFx(l, true);
+    const cas = casualtyOf(v, l);
+    if (cas && !play.skip) await casualtyFx(cas);
     return captions ? wait(700) : null;
   }
   const fog = fogMove(l);
@@ -1069,6 +1086,87 @@ function dropTheirBid(l) {
 }
 
 // Bring the map back on screen before something happens on it.
+// A casualty: the lost card is pulled from where it was and destroyed in front of you.
+// Losing a card from a hand gets the full treatment: shake, red flash, stamp, torn in two.
+async function casualtyFx(c) {
+  if (reduceMotion()) { play.pendingCas = (play.pendingCas || []).filter((x) => x.n !== c.n); renderGame(); return; }
+  const me = current.view.you;
+  const where = { hand: 'hand', discard: 'discard pile', deck: 'deck' }[c.zone];
+  let src, html, faceDown = false;
+  if (c.zone === 'hand') {
+    const own = c.side === me;
+    const handEl = document.querySelector(`#app [data-zone="${c.side}-hand"]`);
+    if (!handEl) return;
+    handEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    await wait(600);
+    const el = own ? handEl.querySelector(`[data-card="${c.card.id}"]`) : (handEl.querySelector(`[data-card="${c.card.id}"]`) || [...handEl.querySelectorAll('.cardback')].pop());
+    if (!el) return;
+    src = el.getBoundingClientRect();
+    faceDown = el.classList.contains('cardback');
+    html = A.cardFace(c.card);
+    play.pendingCas = (play.pendingCas || []).filter((x) => x.n !== c.n);
+    renderGame();
+  } else {
+    const pileEl = document.querySelector(`#app [data-zone="${c.side}-${c.zone}"]`);
+    if (!pileEl) return;
+    const r = pileEl.getBoundingClientRect();
+    if (r.top < 70 || r.bottom > innerHeight - 20) { pileEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); await wait(600); }
+    src = pileEl.getBoundingClientRect();
+    src = { left: src.left, top: src.top, width: 70, height: 98 };
+    html = tinyCard(c.card);
+    faceDown = c.zone === 'deck';
+  }
+  const big = c.zone === 'hand';
+  const box = document.createElement('div');
+  box.className = 'casfx' + (big ? ' big' : '');
+  Object.assign(box.style, { left: src.left + 'px', top: src.top + 'px', width: src.width + 'px', height: src.height + 'px' });
+  // A card from a hand is pulled to the middle of the screen so nobody misses it.
+  box.style.setProperty('--dx', (big ? innerWidth / 2 - (src.left + src.width / 2) : 0) + 'px');
+  box.style.setProperty('--dy', (big ? innerHeight * 0.42 - (src.top + src.height / 2) : -30) + 'px');
+  const inner = html.replace('data-card=', 'data-x=');
+  box.innerHTML = `<div class="casflip ${faceDown ? 'down' : ''}"><div class="casback">${cardBack(c.side, big ? 'full' : 'pileback')}</div><div class="casface">${inner}<div class="casstamp">${big ? 'Casualty' : 'Lost'}</div></div></div>`;
+  document.body.appendChild(box);
+  const tag = document.createElement('div');
+  tag.className = 'fogtag castag';
+  tag.textContent = `${E.cardLabel(c.card)} lost from ${c.side === me ? 'your' : 'their'} ${where}`;
+  const tagX = big ? innerWidth / 2 : src.left + src.width / 2;
+  const tagY = big ? innerHeight * 0.42 - src.height * 0.62 - 14 : src.top - 40;
+  const flip = box.querySelector('.casflip');
+  // 1. Lift out (and turn face up if it was hidden).
+  await wait(30);
+  box.classList.add('lift');
+  if (faceDown) { await wait(250); flip.classList.remove('down'); }
+  await wait(450);
+  // 2. Hit: shake, red flash, stamp.
+  document.body.appendChild(tag);
+  const tw = tag.offsetWidth;
+  Object.assign(tag.style, { left: Math.min(innerWidth - tw / 2 - 8, Math.max(tw / 2 + 8, tagX)) + 'px', top: tagY + 'px' });
+  box.classList.add('hit');
+  if (big) document.body.classList.add('casshake');
+  await wait(big ? 900 : 650);
+  document.body.classList.remove('casshake');
+  // 3. Destroyed: a hand card tears in two and falls away; others are flung off the table.
+  if (big) {
+    const face = box.querySelector('.casface');
+    const halves = [0, 1].map((i) => {
+      const h = face.cloneNode(true);
+      h.classList.add('half', i ? 'r' : 'l');
+      box.appendChild(h);
+      return h;
+    });
+    flip.style.visibility = 'hidden';
+    halves[0].animate([{ transform: 'translate(0,0) rotate(0)' , opacity: 1 }, { transform: 'translate(-90px,260px) rotate(-38deg)', opacity: 0 }], { duration: 900, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' });
+    halves[1].animate([{ transform: 'translate(0,0) rotate(0)', opacity: 1 }, { transform: 'translate(90px,280px) rotate(42deg)', opacity: 0 }], { duration: 950, easing: 'cubic-bezier(.5,0,.9,.6)', fill: 'forwards' });
+    await wait(950);
+  } else {
+    box.animate([{ transform: 'translate(0,-30px) scale(1.5)', opacity: 1 }, { transform: `translate(${innerWidth - src.left + 40}px,-160px) rotate(50deg) scale(1)`, opacity: .9 }], { duration: 650, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' });
+    await wait(650);
+  }
+  box.remove();
+  setTimeout(() => tag.remove(), 600);
+  await wait(300);
+}
+
 // A Fog of War card lifts off a supply and lands face up on that side's discard pile.
 async function flyFog(side, n = 1) {
   const pileEl = document.querySelector(`#app [data-zone="${side}-discard"]`);
