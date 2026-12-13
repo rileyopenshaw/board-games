@@ -277,7 +277,7 @@ function applyView(v) {
     return;
   }
   // Test games: you made every move yourself, so only the dice are worth animating.
-  const show = current.solo ? !recap && fresh.some((l) => !!l.dice) : recap ? fresh.some((l) => isTheirs(v, l)) : fresh.some((l) => worthAnimating(v, l));
+  const show = current.solo ? !recap && fresh.some((l) => !!l.dice || !!l.reveal) : recap ? fresh.some((l) => isTheirs(v, l)) : fresh.some((l) => worthAnimating(v, l));
   if (show) {
     rememberRange(v, fresh);
     startPlayback(fresh, recap, recap ? 'Catching you up' : '');
@@ -457,7 +457,7 @@ function unitSlots(v, L) {
 function objectiveBar(v, side) {
   const o = v.objectives[side];
   const name = E.SIDE_NAME[side] + (side === v.you ? ' (you)' : '');
-  const init = v.initiative === side ? '<span class="initpill">Initiative</span>' : '';
+  const init = (ui.initOverride ?? v.initiative) === side ? '<span class="initpill">Initiative</span>' : '';
   if (o.type !== 'control') {
     const enemy = E.other(side);
     const left = Object.values(v.units).filter((u) => u.side === enemy && u.type === 'Rifleman' && u.tile).length;
@@ -504,9 +504,9 @@ function bidTray(v) {
   const fresh = v.bids.theirsDone && !ui.theirBidShown;
   ui.theirBidShown = v.bids.theirsDone;
   return `<div class="bidtray">
-    <div class="bidslot ${v.you}" id="bidmine">${mine ? tinyCard(mine) : '<div class="slotempty">Tap a card<br>to bid</div>'}<span>Your bid</span></div>
+    <div class="bidslot ${v.you}" id="bidmine">${mine ? A.cardFace(mine, 'traycard') : '<div class="slotempty">Tap a card<br>to bid</div>'}<span>Your bid</span></div>
     <div class="bidvs">VS</div>
-    <div class="bidslot ${opp}" id="bidtheirs">${v.bids.theirsDone ? cardBack(opp, fresh ? 'drop' : '') : '<div class="slotempty wait">Thinking…</div>'}<span>${E.SIDE_NAME[opp]}</span></div>
+    <div class="bidslot ${opp}" id="bidtheirs">${v.bids.theirsDone ? cardBack(opp, 'full' + (fresh ? ' drop' : '')) : '<div class="slotempty wait">Thinking…</div>'}<span>${E.SIDE_NAME[opp]}</span></div>
   </div>`;
 }
 
@@ -1014,44 +1014,134 @@ function showReveal(l) {
     const v = current.view;
     const me = v.you, opp = E.other(me);
     const r = l.reveal;
+    const winner = r.init, loser = E.other(winner);
+    const val = (sd) => (r[sd] ? E.CARD_TYPES[r[sd].type].init : 0);
+    const tie = val('US') === val('DE');
+    const changed = winner !== r.prev;
+    const name = (sd) => (sd === me ? 'You' : E.SIDE_NAME[sd]);
+    const cardName = (sd) => (r[sd] ? E.cardLabel(r[sd]) : 'No card');
     const face = (c) => (c ? A.cardFace(c, 'revface') : '<div class="nocard">No card</div>');
-    const slot = (sd, who) => `<div class="revcard ${sd}" data-side="${sd}"><div class="flip"><div class="back">${cardBack(sd)}</div><div class="front">${face(r[sd])}</div></div><div class="who">${who}</div></div>`;
+    const slot = (sd) => `<div class="revcard ${sd}" data-side="${sd}"><div class="revval">${val(sd)}</div><div class="flip"><div class="back">${cardBack(sd, 'full')}</div><div class="front">${face(r[sd])}</div></div><div class="who">${name(sd)}</div></div>`;
+
+    // Keep the initiative marker on its old holder until the winning card lands on it.
+    ui.initOverride = r.prev;
+    renderGame();
+
     const ov = document.createElement('div');
     ov.className = 'diceov revealov';
-    ov.innerHTML = `<div class="dicebox"><div class="dicehead">Round ${l.round} initiative</div>
-      <div class="revrow">${slot(me, 'You')}<div class="bidvs">VS</div>${slot(opp, E.SIDE_NAME[opp])}</div>
+    ov.innerHTML = `<div class="dicebox revbox"><div class="dicehead">Round ${l.round} initiative</div>
+      <div class="revstep">Revealing bids</div>
+      <div class="revrow">${slot(me)}<div class="bidvs">VS</div>${slot(opp)}</div>
       <div class="diceres"></div><div class="revnote"></div></div>`;
     document.body.appendChild(ov);
+    const $ = (q) => ov.querySelector(q);
+    const step = (t) => { const s = $('.revstep'); s.textContent = t; s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); };
     let done = false;
     const timers = [];
-    const at = (ms, fn) => timers.push(setTimeout(fn, reduceMotion() ? 0 : ms));
-    at(450, () => ov.querySelector(`.revcard.${me}`).classList.add('open'));
-    at(1050, () => ov.querySelector(`.revcard.${opp}`).classList.add('open'));
-    at(1900, () => {
-      const winner = r.init;
-      const val = (sd) => (r[sd] ? E.CARD_TYPES[r[sd].type].init : 0);
-      const tie = val('US') === val('DE');
-      ov.querySelector(`.revcard.${winner}`).classList.add('win');
-      if (!tie) ov.querySelector(`.revcard.${E.other(winner)}`).classList.add('lose');
-      const res = ov.querySelector('.diceres');
-      const keeps = tie && r.prev === winner;
-      res.textContent = winner === me ? (keeps ? 'You keep the initiative' : 'You take the initiative') : `${E.SIDE_NAME[winner]} ${keeps ? 'keeps' : 'takes'} the initiative`;
-      res.className = 'diceres show ' + (winner === me ? 'hit' : 'miss');
-      ov.querySelector('.revnote').textContent = `Your ${val(me)} against their ${val(opp)}${tie ? '. A tie, so the initiative stays where it was' : ''}. ${winner === me ? 'You go first this round.' : `${E.SIDE_NAME[winner]} goes first this round.`}`;
-      at(3200, close);
+    const fast = reduceMotion();
+    const at = (ms, fn) => timers.push(setTimeout(fn, fast ? 0 : ms));
+
+    // 1. Flip both cards, yours first.
+    at(500, () => $(`.revcard.${me}`).classList.add('open'));
+    at(1100, () => $(`.revcard.${opp}`).classList.add('open'));
+    // 2. Show the initiative numbers.
+    at(1800, () => {
+      step('Comparing initiative');
+      ov.querySelectorAll('.revval').forEach((el) => el.classList.add('show'));
+      $('.bidvs').textContent = tie ? '=' : val(me) > val(opp) ? '>' : '<';
+      $('.bidvs').classList.add('cmp');
     });
-    function close() {
+    // 3. Highlight the winner.
+    at(2700, () => {
+      $(`.revcard.${winner}`).classList.add('win');
+      $(`.revcard.${loser}`).classList.add('lose');
+      step(tie ? 'A tie' : `${name(winner)} ${winner === me ? 'win' : 'wins'} the bid`);
+      const res = $('.diceres');
+      res.textContent = tie ? `Tie at ${val(winner)}` : `${val(winner)} beats ${val(loser)}`;
+      res.className = 'diceres show ' + (winner === me ? 'hit' : 'miss');
+      $('.revnote').textContent = tie
+        ? `Both bid ${val(winner)}. Ties stay with whoever already holds the initiative: ${name(winner).toLowerCase() === 'you' ? 'you' : E.SIDE_NAME[winner]}.`
+        : `${cardName(winner)} (${val(winner)}) beats ${cardName(loser)} (${val(loser)}).`;
+    });
+    // 4. The losing card slides under the winner and disappears.
+    at(3900, () => {
+      const lc = $(`.revcard.${loser}`), wc = $(`.revcard.${winner}`);
+      const a1 = lc.getBoundingClientRect(), b1 = wc.getBoundingClientRect();
+      lc.style.setProperty('--tx', `${b1.left - a1.left}px`);
+      lc.classList.add('tuck');
+      wc.classList.add('ontop');
+      $('.bidvs').classList.add('gone');
+    });
+    // 5. The winning card shrinks and flies to the initiative marker.
+    at(5000, () => {
+      step(changed ? `Initiative passes to ${name(winner)}` : `${name(winner)} ${winner === me ? 'keep' : 'keeps'} the initiative`);
+      const objs = document.querySelector('.objectives');
+      if (objs) objs.scrollIntoView({ behavior: fast ? 'auto' : 'smooth', block: 'center' });
+    });
+    at(5700, () => {
+      const src = $(`.revcard.${winner} .front > *`);
+      const head = document.querySelector(`.obj.${winner} .objhead`);
+      if (!src || !head || fast) return;
+      const a1 = src.getBoundingClientRect(), h = head.getBoundingClientRect();
+      const ghost = src.cloneNode(true);
+      ghost.classList.add('flying');
+      Object.assign(ghost.style, { position: 'fixed', left: a1.left + 'px', top: a1.top + 'px', width: a1.width + 'px', margin: 0, zIndex: 70 });
+      document.body.appendChild(ghost);
+      ov.classList.add('clear');
+      const tx = h.left + Math.min(h.width * 0.45, 140) - a1.left - a1.width / 2;
+      const ty = h.top + h.height / 2 - a1.top - a1.height / 2;
+      ghost.animate([
+        { transform: 'translate(0,0) scale(1) rotate(0)', opacity: 1 },
+        { transform: `translate(${tx * 0.45}px,${ty * 0.45 - 30}px) scale(.6) rotate(-6deg)`, opacity: 1, offset: 0.5 },
+        { transform: `translate(${tx}px,${ty}px) scale(.12) rotate(0)`, opacity: 0.2 },
+      ], { duration: 900, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }).onfinish = () => ghost.remove();
+    });
+    // 6. The marker moves (or stays) with a flourish.
+    at(6650, () => finish(true));
+
+    function finish(animate) {
       if (done) return;
       done = true;
       timers.forEach(clearTimeout);
       if (play.closeOverlay === close) play.closeOverlay = null;
       ov.classList.add('out');
-      setTimeout(() => { ov.remove(); resolve(); }, 250);
+      setTimeout(() => ov.remove(), 250);
+      const from = document.querySelector(`.obj.${r.prev} .initpill`);
+      const fromRect = from ? from.getBoundingClientRect() : null;
+      ui.initOverride = null;
+      renderGame();
+      if (animate && !fast) markerFlourish(winner, changed, fromRect, me);
+      setTimeout(resolve, animate && !fast ? 1300 : 250);
     }
+    function close() { finish(false); }
     play.closeOverlay = close;
     if (play.skip) return close();
-    ov.onclick = () => { if (ov.querySelector('.diceres.show')) close(); };
+    ov.onclick = () => close();
   });
+}
+
+// The initiative marker hops to its new holder, or pulses if it stays put.
+function markerFlourish(winner, changed, fromRect, me) {
+  const pill = document.querySelector(`.obj.${winner} .initpill`);
+  const bar = document.querySelector(`.obj.${winner}`);
+  if (!pill || !bar) return;
+  const label = document.createElement('div');
+  label.className = 'initburst';
+  label.textContent = changed ? (winner === me ? 'You take the initiative!' : `${E.SIDE_NAME[winner]} takes the initiative!`) : (winner === me ? 'You keep the initiative' : `${E.SIDE_NAME[winner]} keeps the initiative`);
+  bar.appendChild(label);
+  setTimeout(() => label.remove(), 2200);
+  if (changed && fromRect) {
+    const to = pill.getBoundingClientRect();
+    const ghost = pill.cloneNode(true);
+    Object.assign(ghost.style, { position: 'fixed', left: fromRect.left + 'px', top: fromRect.top + 'px', margin: 0, zIndex: 70 });
+    document.body.appendChild(ghost);
+    pill.style.visibility = 'hidden';
+    ghost.animate([
+      { transform: 'translate(0,0) scale(1)' },
+      { transform: `translate(${(to.left - fromRect.left) / 2}px,${(to.top - fromRect.top) / 2 - 40}px) scale(1.5)`, offset: 0.5 },
+      { transform: `translate(${to.left - fromRect.left}px,${to.top - fromRect.top}px) scale(1)` },
+    ], { duration: 750, easing: 'cubic-bezier(.4,0,.3,1)' }).onfinish = () => { ghost.remove(); pill.style.visibility = ''; pill.classList.add('pillpop'); };
+  } else pill.classList.add('pillpulse');
 }
 
 // ------------------------------------------------------------------ bid card flight
@@ -1066,8 +1156,8 @@ function flyBid(id) {
   ghost.classList.add('flying');
   Object.assign(ghost.style, { position: 'fixed', left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', margin: 0, zIndex: 60 });
   document.body.appendChild(ghost);
-  const scale = 70 / a.width;
-  const dx = b.left + b.width / 2 - (a.left + a.width / 2), dy = b.top + 8 - a.top;
+  const scale = b.width / a.width;
+  const dx = b.left - a.left, dy = b.top - a.top;
   ghost.animate([
     { transform: 'translate(0,0) rotate(0) scale(1)' },
     { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 40}px) rotate(-8deg) scale(${(1 + scale) / 2})`, offset: 0.55 },

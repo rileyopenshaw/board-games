@@ -142,7 +142,7 @@ svg.tilepick .unit { pointer-events: none; }
 /* ---------- objectives ---------- */
 .objectives { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 10px; }
 @media (max-width: 520px) { .objectives { grid-template-columns: minmax(0, 1fr); } }
-.obj { position: relative; padding: 10px 12px; border-radius: 10px; background: #2f3b2a; color: #f1ebdd; overflow: hidden; }
+.obj { position: relative; padding: 10px 12px; border-radius: 10px; background: #2f3b2a; color: #f1ebdd; overflow: visible; }
 .obj.DE { background: #223c43; }
 .objhead { display: flex; align-items: center; gap: 8px; font-family: 'Oswald'; text-transform: uppercase; }
 .objhead b { font-size: 17px; font-weight: 500; }
@@ -241,7 +241,7 @@ svg.tilepick .unit { pointer-events: none; }
 .bidslot { display: flex; flex-direction: column; align-items: center; gap: 4px; min-width: 76px; }
 .bidslot > span { font-family: 'Oswald'; font-size: 12px; text-transform: uppercase; color: var(--muted); }
 .bidslot .card.tiny { animation: arrive .45s cubic-bezier(.2,1.4,.4,1); }
-.slotempty { width: 70px; height: 96px; border: 2px dashed var(--line); border-radius: 9px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 12px; color: var(--muted); line-height: 1.2; }
+.slotempty { width: 128px; height: 186px; border: 2px dashed var(--line); border-radius: 9px; display: flex; align-items: center; justify-content: center; text-align: center; font-size: 12px; color: var(--muted); line-height: 1.2; }
 .slotempty.wait { animation: aim 1.6s ease-in-out infinite; }
 .bidvs, .revrow .bidvs { font-family: 'Oswald'; font-size: 20px; color: var(--muted); }
 .cardback { width: 70px; height: 96px; border-radius: 9px; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--ink), 0 3px 8px rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.12) 0 6px, transparent 6px 12px); }
@@ -286,3 +286,41 @@ svg.tilepick .unit { pointer-events: none; }
 .cardact.change { background: #f2c14e; }
 .cardact.remove { background: #b5361f; color: #fff; }
 @keyframes actpop { from { transform: translateX(-50%) scale(.6); opacity: 0; } }
+
+/* ---------- full-size bid tray and staged initiative reveal ---------- */
+.bidtray { align-items: flex-start; }
+.bidslot { min-width: 128px; }
+.card.traycard { cursor: default; } .card.traycard:hover { transform: none; }
+.bidslot .card.traycard { animation: arrive .45s cubic-bezier(.2,1.4,.4,1); }
+.cardback.full { width: 128px; height: 186px; } .cardback.full svg { width: 58px; height: 58px; }
+.bidtray .bidvs { align-self: center; }
+@media (max-width: 380px) { .bidtray { gap: 6px; } .bidtray .bidvs { font-size: 16px; } }
+.revbox { max-width: 96vw; }
+.revstep { font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .06em; font-size: 13px; color: #b0602f; margin-top: 2px; }
+.revstep.pop { animation: land .35s ease-out; }
+.flip { width: 128px; height: 186px; }
+.flip .back .cardback.full { width: 128px; height: 186px; }
+.nocard { width: 128px; height: 186px; }
+.revcard { position: relative; }
+.revval { position: absolute; top: -18px; left: 50%; transform: translateX(-50%) scale(0); z-index: 4; width: 42px; height: 42px; border-radius: 50%; background: #2b2a24; color: #fff; font-family: 'Oswald'; font-size: 24px; display: flex; align-items: center; justify-content: center; box-shadow: 0 3px 10px rgba(0,0,0,.35); transition: transform .35s cubic-bezier(.2,1.6,.4,1); }
+.revval.show { transform: translateX(-50%) scale(1); }
+.revcard.win .revval { background: #e3a92c; color: #2b2a24; box-shadow: 0 0 18px 4px rgba(242,193,78,.9); }
+.bidvs.cmp { font-size: 34px; color: #2b2a24; animation: land .35s ease-out; transition: opacity .3s; }
+.bidvs.gone { opacity: 0; }
+.revcard.win { transform: scale(1.1); z-index: 3; }
+.revcard.win .front .card, .revcard.win .nocard { box-shadow: 0 0 0 4px var(--hl), 0 0 30px 8px rgba(242,193,78,.85); animation: winglow 1s ease-in-out infinite alternate; }
+@keyframes winglow { to { box-shadow: 0 0 0 4px var(--hl), 0 0 44px 14px rgba(242,193,78,.95); } }
+.revcard.lose { opacity: .7; filter: grayscale(.6); transform: scale(.92); z-index: 1; }
+.revcard.tuck { transition: transform .8s cubic-bezier(.5,0,.3,1), opacity .8s .25s, filter .5s; transform: translateX(var(--tx)) scale(.8) rotate(-6deg); opacity: 0; filter: grayscale(1) brightness(.7); }
+.revcard.ontop { z-index: 5; }
+.revcard.ontop .who { opacity: 0; }
+.revealov.clear { background: transparent; transition: background .3s; }
+.revealov.clear .dicebox { opacity: 0; transition: opacity .3s; }
+.initpill { display: inline-block; }
+.initpill.pillpop { animation: pillpop .7s cubic-bezier(.2,1.6,.4,1); box-shadow: 0 0 16px 4px rgba(242,193,78,.9); }
+.initpill.pillpulse { animation: pillpulse 1.4s ease-in-out 2; }
+@keyframes pillpop { 0% { transform: scale(.2); } 60% { transform: scale(1.5); } 100% { transform: scale(1); } }
+@keyframes pillpulse { 50% { transform: scale(1.35); box-shadow: 0 0 18px 5px rgba(242,193,78,.95); } }
+.initburst { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%); font-family: 'Oswald'; font-size: 18px; text-transform: uppercase; color: #2b2a24; background: linear-gradient(180deg, #ffe8a3, #e3a92c); padding: 4px 14px; border-radius: 16px; box-shadow: 0 0 18px 4px rgba(242,193,78,.85), 0 3px 8px rgba(0,0,0,.4); white-space: nowrap; pointer-events: none; animation: burst 2.2s ease-out both; z-index: 4; }
+@keyframes burst { 0% { opacity: 0; transform: translate(-50%, -30%) scale(.5); } 15% { opacity: 1; transform: translate(-50%, -50%) scale(1.15); } 70% { opacity: 1; transform: translate(-50%, -60%) scale(1); } 100% { opacity: 0; transform: translate(-50%, -90%) scale(1); } }
+@media (max-width: 420px) { .flip, .flip .back .cardback.full, .nocard { width: 118px; height: 176px; } .revface { transform: scale(.92); transform-origin: top center; } .revrow { gap: 6px; } .initburst { font-size: 16px; } }
