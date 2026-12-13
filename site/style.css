@@ -328,3 +328,11 @@ svg.tilepick .unit { pointer-events: none; }
 .solobar .btn.needs { position: relative; border-color: #e3a92c; animation: needs 1.4s ease-in-out infinite; }
 .solobar .btn.needs i { font-style: normal; font-size: 11px; margin-left: 6px; background: #e3a92c; color: #2b2a24; padding: 0 6px; border-radius: 8px; }
 @keyframes needs { 50% { box-shadow: 0 0 0 4px rgba(242,193,78,.45); } }
+
+/* every full-size card is the same height, so the bid slot matches the hand */
+.card:not(.tiny) { height: 186px; overflow: hidden; }
+.card:not(.tiny) .acts { margin-top: auto; }
+.slotempty, .cardback.full { width: 128px; height: 186px; }
+.bidslot .cardwrap .card.raised { transform: translateY(-10px) scale(1.04); }
+.bidtray { padding-top: 16px; }
+.card.landing { visibility: hidden; animation: none !important; }

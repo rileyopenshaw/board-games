@@ -511,7 +511,7 @@ function bidTray(v) {
   const fresh = v.bids.theirsDone && !ui.theirBidShown;
   ui.theirBidShown = v.bids.theirsDone;
   return `<div class="bidtray">
-    <div class="bidslot ${v.you}" id="bidmine">${mine ? A.cardFace(mine, 'traycard') : '<div class="slotempty">Tap a card<br>to bid</div>'}<span>Your bid</span></div>
+    <div class="bidslot ${v.you}" id="bidmine">${mine ? `<div class="cardwrap">${A.cardFace(mine, 'traycard' + (ui.bidPick === mine.id ? ' raised' : '') + (ui.flyingBid === mine.id ? ' landing' : ''))}${ui.bidPick === mine.id ? `<button class="cardact remove" data-bidact="remove" data-id="${mine.id}">Remove bid</button>` : ''}</div>` : '<div class="slotempty">Tap a card<br>to bid</div>'}<span>Your bid</span></div>
     <div class="bidvs">VS</div>
     <div class="bidslot ${opp}" id="bidtheirs">${v.bids.theirsDone ? cardBack(opp, 'full' + (fresh ? ' drop' : '')) : '<div class="slotempty wait">Thinking…</div>'}<span>${E.SIDE_NAME[opp]}</span></div>
   </div>`;
@@ -558,11 +558,11 @@ function renderGame() {
       ${ui.mode ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>` : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
       <div class="panel ${bidding ? 'bidpanel' : ''}" style="margin-top:12px">
         ${bidTray(v)}
-        ${bidding ? `<div class="bidhead"><b>Initiative bidding</b><span>Bid one card. The higher number goes first this round${v.initiative ? `, and a tie stays with ${v.initiative === v.you ? 'you' : E.SIDE_NAME[v.initiative]}` : ''}. Your bid card is discarded. ${v.bids.mineDone ? 'Tap another card to change your bid, or tap your bid to remove it.' : 'Tap a card to raise it, then tap Bid.'}</span></div>` : ''}
-        <div class="row handhead"><h3>Your hand (${v.me.hand.length})</h3>
+        ${bidding ? `<div class="bidhead"><b>Initiative bidding</b><span>Bid one card. The higher number goes first this round${v.initiative ? `, and a tie stays with ${v.initiative === v.you ? 'you' : E.SIDE_NAME[v.initiative]}` : ''}. Your bid card is discarded. ${v.bids.mineDone ? 'Tap a card in your hand to swap it in, or tap your bid card to take it back.' : 'Tap a card to raise it, then tap Bid.'}</span></div>` : ''}
+        <div class="row handhead"><h3>Your hand (${v.me.hand.length - (bidding && v.bids.mine ? 1 : 0)})</h3>
           ${v.canUndo ? '<button class="btn small ghost" id="undo">Undo</button>' : ''}
           ${myTurn() ? '<button class="btn small" id="endturn">End turn</button>' : ''}</div>
-        <div class="hand ${bidding ? 'bidhand' : ''}" id="hand">${v.me.hand.map(handCard).join('') || '<p class="muted">No cards in hand.</p>'}</div>
+        <div class="hand ${bidding ? 'bidhand' : ''}" id="hand">${v.me.hand.filter((c) => !(bidding && c.id === v.bids.mine)).map(handCard).join('') || '<p class="muted">No cards in hand.</p>'}</div>
         ${v.me.play.length ? `<h3 style="margin:8px 0 4px">Played this turn</h3>${clusters(v.me.play)}` : ''}
       </div>
     </div>
@@ -591,6 +591,8 @@ function renderGame() {
 function wireGame() {
   const v = current.view;
   document.querySelectorAll('#hand .card').forEach((el) => (el.onclick = () => { if (!play.active) onCardTap(el.dataset.card); }));
+  const trayCard = document.querySelector('#bidmine .card');
+  if (trayCard) trayCard.onclick = () => { if (play.active) return; ui.bidPick = ui.bidPick === trayCard.dataset.card ? null : trayCard.dataset.card; renderGame(); };
   const rp = document.getElementById('replay');
   if (rp) rp.onclick = () => startReplay();
   const et = document.getElementById('endturn');
@@ -1164,21 +1166,30 @@ function markerFlourish(winner, changed, fromRect, me) {
 // Your chosen card flies from your hand into the bid slot.
 function flyBid(id) {
   const src = document.querySelector(`#hand [data-card="${id}"]`);
-  const dst = document.getElementById('bidmine');
-  if (!src || !dst || reduceMotion()) return;
+  const dst = document.querySelector('#bidmine .slotempty, #bidmine .card');
+  if (!src) return;
+  // The card leaves your hand right away; the re-render after the server answers keeps it out.
+  const wrap = src.closest('.cardwrap') || src;
+  if (!dst || reduceMotion()) { wrap.style.visibility = 'hidden'; return; }
   const a = src.getBoundingClientRect(), b = dst.getBoundingClientRect();
   const ghost = src.cloneNode(true);
-  ghost.classList.remove('bid', 'sel');
+  ghost.classList.remove('bid', 'sel', 'raised');
   ghost.classList.add('flying');
-  Object.assign(ghost.style, { position: 'fixed', left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', margin: 0, zIndex: 60 });
+  Object.assign(ghost.style, { position: 'fixed', left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', margin: 0, zIndex: 60, transformOrigin: 'top left' });
   document.body.appendChild(ghost);
-  const scale = b.width / a.width;
+  wrap.style.visibility = 'hidden';
+  ui.flyingBid = id;
   const dx = b.left - a.left, dy = b.top - a.top;
   ghost.animate([
-    { transform: 'translate(0,0) rotate(0) scale(1)' },
-    { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 40}px) rotate(-8deg) scale(${(1 + scale) / 2})`, offset: 0.55 },
-    { transform: `translate(${dx}px,${dy}px) rotate(0) scale(${scale})`, opacity: 0.9 },
-  ], { duration: 650, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }).onfinish = () => ghost.remove();
+    { transform: 'translate(0,0) rotate(0)' },
+    { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 50}px) rotate(-7deg) scale(1.05)`, offset: 0.5 },
+    { transform: `translate(${dx}px,${dy}px) rotate(0) scale(1)` },
+  ], { duration: 600, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }).onfinish = () => {
+    ui.flyingBid = null;
+    const landed = document.querySelector('#bidmine .card.landing');
+    if (landed) landed.classList.remove('landing');
+    setTimeout(() => ghost.remove(), landed ? 60 : 400);
+  };
 }
 
 
