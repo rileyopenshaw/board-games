@@ -542,8 +542,8 @@ function pile(kind, side, v) {
     const list = mine ? v.me.discard : v.them.discard || [];
     const n = mine ? v.me.discard.length : v.them.discardCount;
     const top = list[list.length - 1];
-    // Only your own discard pile shows its top card and opens to show everything in it.
-    if (!mine) return `<div class="pile" data-zone="${side}-discard">${n ? cardBack(side, 'pileback') : '<div class="pileempty"></div>'}<b class="pcount">${n}</b><span>Discard</span></div>`;
+    // Both discard piles show their top card; only yours opens to show everything in it.
+    if (!mine) return `<div class="pile" data-zone="${side}-discard">${top ? tinyCard(top) : n ? cardBack(side, 'pileback') : '<div class="pileempty"></div>'}<b class="pcount">${n}</b><span>Discard</span></div>`;
     return `<button class="pile pilebtn" data-zone="${side}-discard" id="mydiscard" ${n ? '' : 'disabled'}>${top ? tinyCard(top) : '<div class="pileempty"></div>'}<b class="pcount">${n}</b><span>Discard</span></button>`;
   }
   return '';
@@ -618,10 +618,10 @@ function renderGame() {
   $app.innerHTML = `
   <div class="table">
     ${current.solo ? soloBar(v) : ''}
-    <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}<span>Round ${v.round}</span><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></span></div>
+    <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}<span>Round ${v.round}</span></span></div>
     ${oppZone(v)}
     <div class="objectives one">${objectiveBar(v, opp)}</div>
-    <div class="board-wrap" id="board">${boardSVG(v)}</div>
+    <div class="boardbox"><div class="board-wrap" id="board">${boardSVG(v)}</div><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="objectives one">${objectiveBar(v, me)}</div>
     ${ui.mode ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>` : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
     <section class="zone mine ${me} ${bidding ? 'bidpanel' : ''}">
@@ -1303,10 +1303,11 @@ function showReveal(l) {
     // 5. The winning card shrinks and flies to the initiative marker.
     at(5000, () => {
       step(changed ? `Initiative passes to ${name(winner)}` : `${name(winner)} ${winner === me ? 'keep' : 'keeps'} the initiative`);
-      const objs = document.querySelector('.objectives');
-      if (objs) objs.scrollIntoView({ behavior: fast ? 'auto' : 'smooth', block: 'center' });
+      // Bring the winner's objective bar into view, whichever side of the map it is on.
+      const bar = document.querySelector(`.obj.${winner}`);
+      if (bar) bar.scrollIntoView({ behavior: fast ? 'auto' : 'smooth', block: 'center' });
     });
-    at(5700, () => {
+    at(5900, () => {
       const src = $(`.revcard.${winner} .front > *`);
       const head = document.querySelector(`.obj.${winner} .objhead`);
       if (!src || !head || fast) return;

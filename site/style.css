@@ -403,3 +403,7 @@ svg.tilepick .unit { pointer-events: none; }
 .discardview > p { color: #d8d4c4; margin: 0 0 10px; }
 .discardview .dvgrid { display: flex; flex-wrap: wrap; gap: 10px; justify-content: center; }
 .discardview .card { cursor: default; }
+
+/* Rotate button sits on the map's corner, and stays there while the map scrolls sideways. */
+.boardbox { position: relative; }
+.boardbox .rotbtn { position: absolute; top: 10px; right: 10px; z-index: 5; box-shadow: 0 2px 6px rgba(0,0,0,.3); }
