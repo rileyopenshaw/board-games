@@ -1248,7 +1248,7 @@ function showDice(e) {
     const headline = narrate(e, current.view?.tiles || []).split(' (needed')[0];
     ov.innerHTML = `<div class="dicebox"><div class="dicehead ${e.side}">${esc(headline)}</div><div class="diceneed">Needs ${e.need}+ (a 0 always hits)</div>
       <div class="dicerow">${e.dice.map(() => `<div class="dwrap rolling">${A.die(Math.floor(Math.random() * 10))}</div>`).join('')}</div>
-      <div class="diceres"></div></div>`;
+      <div class="diceres"></div><button class="btn diceok" hidden>Continue</button></div>`;
     document.body.appendChild(ov);
     const wraps = [...ov.querySelectorAll('.dwrap')];
     let ticks = 0, done = false;
@@ -1270,7 +1270,10 @@ function showDice(e) {
       const removed = (e.fx || []).some((f) => f.u === e.tgt && f.t[1] === null);
       res.textContent = e.hit ? (e.kind === 'suppress' ? 'Suppressed!' : removed ? 'Hit! Unit wiped out' : 'Hit!') : 'Miss';
       res.className = 'diceres show ' + (e.hit ? 'hit' : 'miss');
-      closeT = setTimeout(close, 2600);
+      // The result stays up until the player dismisses it.
+      const ok = ov.querySelector('.diceok');
+      ok.hidden = false;
+      ok.focus({ preventScroll: true });
     }
     function close() {
       if (done) return;

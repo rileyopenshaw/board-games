@@ -414,3 +414,5 @@ svg.tilepick .unit { pointer-events: none; }
 @keyframes fogland { 0% { transform: scale(1); } 35% { transform: scale(1.12); filter: drop-shadow(0 0 10px rgba(150,150,150,.9)); } 100% { transform: scale(1); } }
 .fogtag { position: fixed; z-index: 66; transform: translate(-50%, -100%); background: #4a4a44; color: #fff; font-family: 'Oswald'; font-size: 14px; text-transform: uppercase; padding: 3px 10px; border-radius: 12px; pointer-events: none; animation: fogtag 1.4s ease forwards; white-space: nowrap; }
 @keyframes fogtag { 0% { opacity: 0; transform: translate(-50%, -60%); } 20% { opacity: 1; transform: translate(-50%, -100%); } 75% { opacity: 1; } 100% { opacity: 0; transform: translate(-50%, -160%); } }
+
+.dicebox .diceok { display: block; margin: 14px auto 0; min-width: 140px; animation: fadein .3s ease; }
