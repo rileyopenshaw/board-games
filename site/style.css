@@ -499,3 +499,15 @@ body.casshake #app { animation: screenshake .45s linear; }
 @keyframes armpulse { 0%,100% { box-shadow: 0 0 0 0 rgba(179,38,30,.5); } 50% { box-shadow: 0 0 0 6px rgba(179,38,30,0); } }
 /* Catch-up waits for you: the Next button pulses. */
 .recapbar.waiting .rbnext { animation: armpulse 1.2s ease-in-out infinite; box-shadow: 0 0 0 0 rgba(242,193,78,.6); }
+
+/* Opening shuffle. */
+.shuffleov { position: fixed; inset: 0; z-index: 70; display: flex; align-items: center; justify-content: center; background: rgba(20,24,16,.55); animation: fadein .25s ease; }
+.shuffleov.fade { background: transparent; transition: background .5s; }
+.shuffleov.fade .shuftitle { opacity: 0; transition: opacity .3s; }
+.shufbox { display: flex; flex-direction: column; align-items: center; gap: 18px; }
+.shuftitle { color: #fff; font-family: 'Oswald'; font-size: 22px; text-transform: uppercase; letter-spacing: 1px; text-shadow: 0 2px 6px rgba(0,0,0,.5); }
+.shufdeck { position: relative; width: 128px; height: 186px; transform-origin: top left; }
+.shufdeck .sc { position: absolute; inset: 0; transition: transform .3s cubic-bezier(.3,.7,.3,1); transform: translate(0, calc(var(--i) * -1.5px)); }
+.shufdeck .sc .cardback { box-shadow: 0 0 0 2px var(--ink), 0 2px 4px rgba(0,0,0,.3); }
+.shufdeck.bridge { animation: bridge .5s ease; }
+@keyframes bridge { 0% { transform: none; } 45% { transform: scaleY(.9) perspective(400px) rotateX(18deg); } 100% { transform: none; } }

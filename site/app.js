@@ -311,6 +311,21 @@ function applyView(v) {
     return;
   }
   const show = recap ? fresh.some((l) => isTheirs(v, l)) : fresh.some((l) => worthAnimating(v, l));
+  // First look at a brand new game: shuffle the decks and deal the opening hands.
+  const dealKey = 'un-dealt-' + gid + (current.solo ? '-' + v.you : '');
+  if (v.round === 1 && v.phase === 'bid' && !v.bids.mineDone && !lsGet(dealKey) && !reduceMotion()) {
+    lsSet(dealKey, 1);
+    ui.dealing = true;
+    renderGame();
+    seen.points = { ...v.points };
+    shuffleIntro().then(async () => {
+      ui.dealing = false;
+      renderGame();
+      await sleep(600 + v.me.hand.length * 300 + 500);
+      if (show && current.view === v) { rememberRange(v, fresh); startPlayback(fresh, recap, recap ? 'Catching you up' : ''); }
+    });
+    return;
+  }
   if (show) {
     rememberRange(v, fresh);
     startPlayback(fresh, recap, recap ? 'Catching you up' : '');
@@ -561,7 +576,7 @@ function soloBar(v) {
 function pile(kind, side, v) {
   const mine = side === v.you;
   if (kind === 'deck') {
-    const held = play.active && play.hold ? (mine ? play.hold.mine.length : play.hold.opp) : 0; // cards not dealt yet in a replay
+    const held = ui.dealing ? (mine ? v.me.hand.length : v.them.handCount) : play.active && play.hold ? (mine ? play.hold.mine.length : play.hold.opp) : 0; // cards not dealt yet
     const n = (mine ? v.me.deckCount : v.them.deckCount) + held;
     return `<div class="pile" data-zone="${side}-deck">${n ? cardBack(side, 'pileback') : '<div class="pileempty"></div>'}<b class="pcount">${n}</b><span>Deck</span></div>`;
   }
@@ -631,7 +646,7 @@ function oppZone(v) {
   const g = current.game;
   const name = (opp === 'US' ? g.us_name : g.de_name) || E.SIDE_NAME[opp];
   const extra = pendingCas(opp);
-  const n = (v.them.hand ? v.them.hand.length : Math.max(0, v.them.handCount - (play.active && play.hold ? play.hold.opp : 0))) + extra.length;
+  const n = ui.dealing ? 0 : (v.them.hand ? v.them.hand.length : Math.max(0, v.them.handCount - (play.active && play.hold ? play.hold.opp : 0))) + extra.length;
   // Mirrors your side: supply on the outside, then piles, hand, and the play area nearest the map.
   return `<section class="zone them ${opp}">
     <div class="zonehead"><b>${E.SIDE_NAME[opp]}</b><span>${esc(name)}</span></div>
@@ -668,12 +683,15 @@ function showDiscard() {
   document.body.appendChild(ov);
 }
 
+const SIDE_SCROLLERS = ['#hand', '.hand.opp', '#board', '.iplay', '.blineup', '.zone.mine .playrow', '.zone.them .playrow'];
+
 function renderGame() {
   const v0 = current.view;
   if (!v0) return;
   const v = boardView();
   const g = current.game;
   const before = captureCards();
+  const sideScroll = SIDE_SCROLLERS.map((q) => document.querySelector('#app ' + q)?.scrollLeft || 0);
   const st = play.active && (play.recap || play.side !== v.you) ? { cls: 'wait replay', text: play.recap ? 'Catching you up' : `${E.SIDE_NAME[E.other(v.you)]} is taking their turn` } : statusLine(v);
   const canReplay = !play.active && replayRange(v0);
   const lastLog = v.log.slice().reverse();
@@ -688,7 +706,7 @@ function renderGame() {
     return `<div class="cardwrap">${A.cardFace(c, handCls(c))}<button class="cardact ${act[0]}" data-bidact="${act[0]}" data-id="${c.id}">${act[1]}</button></div>`;
   };
   const me = v.you, opp = E.other(me);
-  const handList = v.me.hand.filter((c) => !(bidding && c.id === v.bids.mine) && !(play.active && play.hold && play.hold.mine.includes(c.id))).concat(pendingCas(me).map((c) => c.card));
+  const handList = ui.dealing ? [] : v.me.hand.filter((c) => !(bidding && c.id === v.bids.mine) && !(play.active && play.hold && play.hold.mine.includes(c.id))).concat(pendingCas(me).map((c) => c.card));
   $app.innerHTML = `
   <div class="table ${ui.mode && !ui.mode.noBar ? 'hasmode' : ''}">
     ${current.solo ? soloBar(v) : ''}
@@ -715,6 +733,8 @@ function renderGame() {
     <div class="row footrow"><span class="muted small">Scenario ${v.scenario}. ${esc(v.scenarioName)}</span><a class="btn ghost small" href="#">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
   </div>`;
   wireGame();
+  // Rows that scroll sideways keep their place when the screen redraws.
+  SIDE_SCROLLERS.forEach((q, i) => { const el = document.querySelector('#app ' + q); if (el && sideScroll[i]) el.scrollLeft = sideScroll[i]; });
   animateCards(before);
   if (ui.centeredFor !== g.id + v.you) {
     ui.centeredFor = g.id + v.you;
@@ -783,6 +803,46 @@ function flingAway(info) {
     { transform: 'translate(-12px,-18px) rotate(-6deg) scale(1.05)', opacity: 1, offset: 0.15 },
     { transform: `translate(${dx}px,-140px) rotate(48deg) scale(.9)`, opacity: 0.9 },
   ], { duration: 650, easing: 'cubic-bezier(.5,0,.8,.4)', fill: 'forwards' }).onfinish = () => el.remove();
+}
+
+// Opening shuffle: your deck riffles in the middle of the screen, squares up, and drops onto
+// your deck pile. The opening hands are then dealt from the decks.
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+async function shuffleIntro() {
+  const v = current.view;
+  const me = v.you;
+  const piles = document.querySelector(`#app [data-zone="${me}-deck"]`);
+  const hand = document.getElementById('hand');
+  if (hand) hand.scrollIntoView({ block: 'center' });
+  const ov = document.createElement('div');
+  ov.className = 'shuffleov';
+  const N = 10;
+  ov.innerHTML = `<div class="shufbox"><div class="shuftitle">Shuffling your deck</div><div class="shufdeck">${Array.from({ length: N }, (_, i) => `<div class="sc" style="--i:${i}">${cardBack(me, 'full')}</div>`).join('')}</div></div>`;
+  document.body.appendChild(ov);
+  const cards = [...ov.querySelectorAll('.sc')];
+  const riffle = async () => {
+    // Split into two halves, then let them fall back together, interleaved.
+    cards.forEach((c, i) => { c.style.transform = `translate(${i % 2 ? 62 : -62}px, ${-(i >> 1) * 2}px) rotate(${i % 2 ? 9 : -9}deg)`; });
+    await sleep(380);
+    for (let i = 0; i < N; i++) { cards[i].style.transform = `translate(0, ${-i * 1.5}px) rotate(0)`; cards[i].style.zIndex = i; await sleep(45); }
+    await sleep(250);
+  };
+  await sleep(150);
+  await riffle();
+  await riffle();
+  // Bridge: the deck bows up and snaps flat.
+  ov.querySelector('.shufdeck').classList.add('bridge');
+  await sleep(500);
+  ov.querySelector('.shuftitle').textContent = 'Dealing your hand';
+  const dst = piles && piles.getBoundingClientRect();
+  const box = ov.querySelector('.shufdeck').getBoundingClientRect();
+  if (dst) {
+    const sx = 70 / box.width;
+    ov.querySelector('.shufdeck').animate([{ transform: 'none' }, { transform: `translate(${dst.left - box.left}px, ${dst.top - box.top}px) scale(${sx})` }], { duration: 550, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+  }
+  ov.classList.add('fade');
+  await sleep(560);
+  ov.remove();
 }
 
 // Cards drawn into a hand: each one leaves the deck face down, glides to its place and turns over.
