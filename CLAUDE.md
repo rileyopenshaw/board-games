@@ -11,5 +11,5 @@ Two-player online Undaunted: Normandy for Riley and a friend. Static site on Net
 - Work on the `dev` branch. Pushing `dev` builds the free branch preview at https://dev--riley-board-games.netlify.app
 - Only merge `dev` into `main` when Riley explicitly says to. Each production deploy costs about 15 credits, so batch changes.
 - Never start Netlify Agent Runner runs; they spend AI credits.
-- Server: the dev preview calls the `game-dev` function, the live site calls `game`. Deploy rules changes to `game-dev` while working, and to `game` only when merging to main. Database changes must work for both.
+- Server: the live site calls the `game` function. The dev preview calls whatever `DEV_FUNCTION` in `site/config.js` names. When changing rules or server code, deploy it as `game-dev`, set `DEV_FUNCTION = 'game-dev'` on dev, and deploy to `game` only when merging to main. Database changes must work for both.
 - No em dashes or quotation marks in user-facing text Riley asked for.

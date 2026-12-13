@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY, DEV_FUNCTION } from './config.js';
 import * as E from './engine.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -20,10 +20,10 @@ function toast(msg, ms = 3200) {
   toast._t = setTimeout(() => t.classList.add('hidden'), ms);
 }
 
-// The dev preview (dev--*.netlify.app) and local testing talk to the game-dev server function,
-// so rules changes can be tried there without touching games on the live site.
+// The dev preview (dev--*.netlify.app) and local testing use DEV_FUNCTION from config.js.
+// Set it to 'game-dev' while rules changes are being tried, so live games are not affected.
 const IS_DEV = location.hostname.startsWith('dev--') || location.hostname === 'localhost';
-const FN = IS_DEV ? 'game-dev' : 'game';
+const FN = IS_DEV ? DEV_FUNCTION || 'game' : 'game';
 
 async function call(body) {
   const { data, error } = await sb.functions.invoke(FN, { body });
