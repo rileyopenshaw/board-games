@@ -2,6 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY, DEV_FUNCTION } from './config.js';
 import * as E from './engine.js';
 import * as A from './art.js';
+import { narrate } from './narrative.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $app = document.getElementById('app');
@@ -410,7 +411,7 @@ function renderGame() {
         ${v.them.play.length ? `<h3 style="margin-top:12px">${E.SIDE_NAME[E.other(v.you)]} played</h3>${clusters(v.them.play)}` : ''}
       </div>
       <div class="panel"><h3>Your supply</h3>${clusters(v.me.supply)}<h3 style="margin-top:12px">${E.SIDE_NAME[E.other(v.you)]} supply</h3>${clusters(v.them.supply)}</div>
-      <div class="panel"><h3>Battle log</h3><div class="log">${lastLog.map((l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d}</b>`).join('')}</span> ` : ''}${esc(l.text)}</div>`).join('')}</div></div>
+      <div class="panel"><h3>Battle log</h3><div class="log">${lastLog.map((l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d}</b>`).join('')}</span> ` : ''}${esc(narrate(l, v.tiles))}</div>`).join('')}</div></div>
       <div class="row"><a class="btn ghost small" href="#">All games</a>${!v.winner ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}</div>
     </div>
   </div>`;
@@ -450,7 +451,7 @@ function nextDice() {
   diceBusy = true;
   const ov = document.createElement('div');
   ov.className = 'diceov';
-  const headline = e.text.split(':')[0];
+  const headline = narrate(e, current.view?.tiles || []).split(' (needed')[0];
   ov.innerHTML = `<div class="dicebox"><div class="dicehead">${esc(headline)}</div><div class="diceneed">Needs ${e.need}+ (a 0 always hits)</div>
     <div class="dicerow">${e.dice.map(() => `<div class="dwrap rolling">${A.die(Math.floor(Math.random() * 10))}</div>`).join('')}</div>
     <div class="diceres"></div></div>`;
