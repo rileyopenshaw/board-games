@@ -60,7 +60,8 @@ svg.board { width: 100%; height: auto; display: block; touch-action: manipulatio
 .score.US { background: var(--us-soft); border-left: 5px solid var(--us); }
 .score.DE { background: var(--de-soft); border-left: 5px solid var(--de); }
 
-.actionbar { position: sticky; bottom: 0; background: #2f3b2a; color: #fff; border-radius: 10px; padding: 10px 12px; margin-top: 10px; display: flex; gap: 10px; align-items: center; z-index: 4; }
+.actionbar { position: fixed; left: 8px; right: 8px; bottom: calc(10px + env(safe-area-inset-bottom)); max-width: 680px; margin: 0 auto; background: #2f3b2a; color: #fff; border-radius: 12px; padding: 10px 12px; display: flex; gap: 10px; align-items: center; z-index: 30; box-shadow: 0 6px 20px rgba(0,0,0,.35); animation: fadein .2s ease; }
+.table.hasmode { padding-bottom: 110px; }
 .actionbar .msg { flex: 1; font-size: 15px; }
 
 .hand { display: flex; gap: 8px; overflow-x: auto; padding: 4px 2px 8px; }
@@ -441,3 +442,21 @@ body.casshake #app { animation: screenshake .45s linear; }
 @keyframes casshake { 0%,100% { transform: translate(0,0); } 15% { transform: translate(-7px,2px) rotate(-3deg); } 30% { transform: translate(6px,-2px) rotate(3deg); } 45% { transform: translate(-5px,1px) rotate(-2deg); } 60% { transform: translate(4px,0) rotate(2deg); } 80% { transform: translate(-2px,0); } }
 @keyframes casstamp { to { opacity: 1; transform: translate(-50%,-50%) rotate(-18deg) scale(1); } }
 @keyframes screenshake { 0%,100% { transform: translate(0,0); } 20% { transform: translate(-6px,3px); } 40% { transform: translate(5px,-3px); } 60% { transform: translate(-4px,2px); } 80% { transform: translate(3px,-1px); } }
+
+/* Bolster picker: your supply as clusters you tap to take from. */
+.bolsterpick { background: #fbf4dc; border: 2px solid #e2c25a; border-radius: 12px; padding: 8px 10px 10px; animation: fadein .25s ease; }
+.bolsterpick .zlabel { display: flex; justify-content: space-between; align-items: center; }
+.bolsterpick .bcount { font-family: 'Oswald'; background: #2b2a24; color: #fff; border-radius: 10px; padding: 1px 9px; font-size: 13px; }
+.bstack { position: relative; border-radius: 10px; padding: 4px 4px 0; transition: transform .15s, box-shadow .15s, opacity .15s; }
+.bstack.nope { opacity: .35; filter: grayscale(.8); }
+.bstack.can { cursor: pointer; box-shadow: 0 0 0 2px #e2c25a, 0 0 14px rgba(226,194,90,.7); }
+.bstack.can:active { transform: scale(.95); }
+.bstack:not(.can):not(.nope) { opacity: .7; }
+.bstack.has { opacity: 1; }
+.bstack .bpicked { position: absolute; top: -8px; right: -6px; background: #2e7d32; color: #fff; font-family: 'Oswald'; font-size: 15px; border-radius: 12px; padding: 1px 9px; z-index: 6; animation: pop .3s cubic-bezier(.2,1.5,.4,1); }
+.bstack .bminus { position: absolute; top: -10px; left: -8px; width: 28px; height: 28px; border-radius: 50%; border: 0; background: #b3261e; color: #fff; font-size: 18px; line-height: 1; cursor: pointer; z-index: 6; }
+.bchosen { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; margin-top: 8px; min-height: 30px; font-size: 14px; }
+.bchosen .card.tiny { animation: pop .3s cubic-bezier(.2,1.5,.4,1); }
+@keyframes pop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
+
+.bchosen > span:first-child { flex-basis: 100%; }

@@ -563,6 +563,29 @@ function playRow(cards, side) {
   return `<div class="playrow" data-zone="${side}-play">${cards.length ? cards.map((c) => tinyCard(c)).join('') : '<span class="muted small">Nothing played yet</span>'}</div>`;
 }
 
+// Bolster on the main screen: your supply laid out as clusters; tap a cluster to take one card from it.
+function bolsterPicker(v) {
+  const b = ui.mode.bolster;
+  const groups = {};
+  for (const c of v.me.supply) (groups[E.cardLabel(c)] ||= []).push(c);
+  const order = Object.values(groups).sort((a, c) => E.CARD_TYPES[c[0].type].init - E.CARD_TYPES[a[0].type].init || (a[0].squad || '').localeCompare(c[0].squad || ''));
+  const full = b.picked.length >= b.x;
+  const stacks = order.map((g) => {
+    const ok = g.filter((c) => b.choices.some((x) => x.id === c.id));
+    const picked = g.filter((c) => b.picked.includes(c.id)).length;
+    const left = g.length - picked;
+    const can = ok.length > picked && !full;
+    const shown = g.slice(0, Math.min(4, Math.max(left, 1)));
+    return `<div class="bstack ${ok.length ? '' : 'nope'} ${can ? 'can' : ''} ${picked ? 'has' : ''}" ${ok.length ? `data-bgroup="${esc(E.cardLabel(g[0]))}"` : ''}>
+      <div class="stack" style="--n:${shown.length}">${left ? shown.map((c, i) => `<div class="fan" style="--i:${i};--r:${(i - (shown.length - 1) / 2) * 5}deg">${tinyCard({ ...c, id: '' })}</div>`).join('') : '<div class="pileempty"></div>'}<span class="count">×${left}</span></div>
+      ${picked ? `<button class="bminus" data-bminus="${esc(E.cardLabel(g[0]))}" aria-label="Put one back">−</button><b class="bpicked">+${picked}</b>` : ''}</div>`;
+  }).join('');
+  const chosen = b.picked.map((id) => v.me.supply.find((c) => c.id === id)).filter(Boolean);
+  return `<div class="zrow bolsterpick" id="bolsterpick"><div class="zlabel">Bolster from your supply <span class="bcount">${b.picked.length} of ${b.x}</span></div>
+    <div class="clusters">${stacks || '<p class="muted">Your supply is empty.</p>'}</div>
+    <div class="bchosen">${chosen.length ? `<span>Going to your discard pile:</span>${chosen.map((c) => tinyCard({ ...c, id: '' })).join('')}` : '<span class="muted">Tap a highlighted stack to take a card. Tap the minus to put one back.</span>'}</div></div>`;
+}
+
 const pendingCas = (side) => (play.active && play.pendingCas ? play.pendingCas.filter((c) => c.side === side) : []);
 
 function oppZone(v) {
@@ -629,7 +652,7 @@ function renderGame() {
   const me = v.you, opp = E.other(me);
   const handList = v.me.hand.filter((c) => !(bidding && c.id === v.bids.mine)).concat(pendingCas(me).map((c) => c.card));
   $app.innerHTML = `
-  <div class="table">
+  <div class="table ${ui.mode ? 'hasmode' : ''}">
     ${current.solo ? soloBar(v) : ''}
     <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}<span>Round ${v.round}</span></span></div>
     ${oppZone(v)}
@@ -647,7 +670,7 @@ function renderGame() {
       ${myTurn() && !ui.focus && !ui.mode ? '<div class="hint">Tap a card to see what it can do.</div>' : ''}
       <div class="hand ${bidding ? 'bidhand' : ''} ${ui.focus ? 'focushand' : ''}" id="hand" data-zone="${me}-hand">${handList.map(handCard).join('') || '<p class="muted">No cards in hand.</p>'}</div>
       <div class="zrow piles">${pile('deck', me, v)}${pile('discard', me, v)}</div>
-      <div class="zrow"><div class="zlabel">Your supply</div><div data-zone="${me}-supply">${clusters(v.me.supply)}</div></div>
+      ${ui.mode && ui.mode.bolster ? bolsterPicker(v) : `<div class="zrow"><div class="zlabel">Your supply</div><div data-zone="${me}-supply">${clusters(v.me.supply)}</div></div>`}
     </section>
     <details class="panel logpanel" ${ui.logOpen ? 'open' : ''}><summary>Battle log</summary><div class="log">${lastLog.map((l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d}</b>`).join('')}</span> ` : ''}${esc(narrate(l, v.tiles))}</div>`).join('')}</div></details>
     <div class="row footrow"><span class="muted small">Scenario ${v.scenario}. ${esc(v.scenarioName)}</span><a class="btn ghost small" href="#">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
@@ -841,6 +864,22 @@ function wireGame() {
   if (rs) rs.onclick = () => confirmSheet('Withdraw from this battle? Your opponent wins.', 'Withdraw', () => call({ op: 'resign', gameId: current.game.id }));
   const mc = document.getElementById('mcancel');
   if (mc) mc.onclick = () => { ui.mode = null; ui.sel = null; ui.cardSel = null; renderGame(); };
+  if (ui.mode && ui.mode.bolster) {
+    const b = ui.mode.bolster;
+    const inGroup = (lbl) => b.choices.filter((c) => E.cardLabel(c) === lbl);
+    document.querySelectorAll('[data-bgroup]').forEach((el) => (el.onclick = (e) => {
+      if (e.target.closest('[data-bminus]') || b.picked.length >= b.x) return;
+      const next = inGroup(el.dataset.bgroup).find((c) => !b.picked.includes(c.id));
+      if (!next) return;
+      b.picked.push(next.id); ui.mode.sync(); renderGame();
+    }));
+    document.querySelectorAll('[data-bminus]').forEach((el) => (el.onclick = (e) => {
+      e.stopPropagation();
+      const ids = inGroup(el.dataset.bminus).map((c) => c.id);
+      const i = b.picked.map((id) => ids.includes(id)).lastIndexOf(true);
+      if (i >= 0) { b.picked.splice(i, 1); ui.mode.sync(); renderGame(); }
+    }));
+  }
   const mk = document.getElementById('mconfirm');
   if (mk) mk.onclick = () => ui.mode.confirm();
   document.querySelectorAll('#board [data-tile]').forEach((el) => (el.onclick = (e) => { if (ui.mode?.onTile) { e.stopPropagation(); ui.mode.onTile(el.dataset.tile); } }));
@@ -1688,7 +1727,22 @@ function startAction(card, unit, a) {
     renderGame();
     return scrollToUnit(unit && unit.key, E.effectiveTile(v, unit));
   }
-  if (a.k === 'bolster' || a.k === 'inspire') {
+  if (a.k === 'bolster') {
+    const choices = bolsterChoices(card, a);
+    const b = { choices, x: a.x, picked: [] };
+    const sync = () => {
+      const n = b.picked.length;
+      ui.mode.msg = `${label}. ${choices.length ? `Tap cards in your supply to add them to your discard pile, up to ${a.x}.` : 'Nothing in your supply can be bolstered.'}${n ? ` ${n} chosen.` : ''}`;
+      ui.mode.confirmLabel = n ? `Bolster ${n}` : 'Bolster';
+      ui.mode.canConfirm = n > 0;
+    };
+    ui.mode = { msg: '', bolster: b, confirm: () => send({ ...base, cards: b.picked }), sync };
+    sync();
+    renderGame();
+    requestAnimationFrame(() => document.getElementById('bolsterpick')?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' }));
+    return;
+  }
+  if (a.k === 'inspire') {
     const choices = a.k === 'bolster' ? bolsterChoices(card, a) : v.me.play.filter((c) => c.squad === card.squad);
     openSheet(`<h3>${esc(label)}</h3><p class="muted">Choose up to ${a.x}.</p>
       ${choices.map((c) => `<label class="chk"><input type="checkbox" value="${c.id}"> ${esc(E.cardLabel(c))} <span class="muted">(${E.CARD_TYPES[c.type].init})</span></label>`).join('')}
