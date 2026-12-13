@@ -109,19 +109,94 @@ export function narrate(entry, tiles) {
     const t = tileOf(id);
     return `${cap(unitName(side, name, squad))} shell ${pick(PLACE[kind(t)], n)}, but nobody is there.`;
   }
-  // Attacks and everything else: keep the facts, swap in friendlier unit names and battle verbs.
-  return text
-    .replace(/ attacked /, () => pick([' open fire on ', ' engage ', ' trade shots with '], n))
-    .replace(/ fired suppressing fire at /, () => pick([' rake ', ' pin down ', ' hose down '], n) + '')
-    .replace(/ shelled /, ' drop mortar rounds on ')
-    .replace(/: needs (\d+)\+, rolled ([\d, ]+)\. /, ' (needed $1+, rolled $2). ')
-    .replace(/Hit! Suppressed\./, () => pick(['Hit! They hug the dirt, suppressed.', 'Hit! Heads down, they are suppressed.'], n))
-    .replace(/Hit, but it was already suppressed\./, 'Hit, but they were already pinned down.')
-    .replace(/Miss\./, () => pick(['Miss. Rounds snap overhead.', 'Miss. Dirt kicks up short.', 'Miss.'], n))
-    .replace(new RegExp(`${UNIT_RE} lost a card \\(from [a-z ]+\\)\\.`), (_, side, name, squad) => pick([`The ${unitName(side, name, squad)} take a casualty.`, `A man goes down among the ${unitName(side, name, squad)}.`], n))
-    .replace(new RegExp(`${UNIT_RE} had no cards left to lose and was removed from the board\\.`), (_, side, name, squad) => `The ${unitName(side, name, squad)} are wiped out and fall back off the field.`)
-    .replace(new RegExp(UNIT_RE, 'g'), (_, side, name, squad) => unitName(side, name, squad))
-    .replace(/^./, (c) => c.toUpperCase());
+  // ---- combat
+  if ((m = text.match(new RegExp(`^${UNIT_RE} (attacked|fired suppressing fire at|shelled) ${UNIT_RE}: needs (\\d+)\\+, rolled ([\\d, ]+)\\. (.*)$`)))) {
+    const [, aSide, aName, aSq, verb, tSide, tName, tSq, need, rolled, result] = m;
+    const A = unitName(aSide, aName, aSq), T = unitName(tSide, tName, tSq);
+    const nums = ` (needed ${need}+, rolled ${rolled})`;
+    let open;
+    if (verb === 'shelled') open = pick(['{a} walk mortar rounds onto {t}', '{a} drop a salvo on {t}', 'Mortar rounds whistle down on {t}'], n);
+    else if (verb.startsWith('fired')) open = pick(['{a} rake {t} with long bursts', '{a} pin down {t} with a wall of fire', '{a} hose down {t}'], n);
+    else if (aName === 'Snipers') open = pick(['{a} take aim at {t}', 'A rifle cracks from cover as {a} pick out {t}'], n);
+    else open = pick(['{a} open fire on {t}', '{a} engage {t}', '{a} trade shots with {t}'], n);
+    open = cap(open.replace('{a}', A).replace('{t}', T)) + nums + '.';
+    let after;
+    if (/^Miss/.test(result)) after = pick(['Rounds snap overhead and thud into the earth.', 'Dirt kicks up short. They keep their heads down.', 'Every shot goes wide.', 'Splinters fly from the hedge, but nobody is hit.'], n);
+    else if (/already suppressed/.test(result)) after = `Hit, but the ${T} were already flat in the dirt.`;
+    else if (/Suppressed/.test(result)) after = pick([`Hit! The ${T} hug the mud and cannot lift their heads.`, `Hit! Tracers skip over the ${T}, and nobody dares move.`, `Hit! The ${T} are pinned, faces pressed into the dirt.`], n);
+    else if (/removed from the board/.test(result)) after = pick([`Hit! The ${T} are cut to pieces. The last survivors drag their wounded back off the field.`, `Hit! That was the last of the ${T}. Nobody is left standing at their position.`], n);
+    else if (verb === 'shelled') after = pick([`Hit! The shell lands square among the ${T}. When the smoke clears, one of them is gone.`, `Hit! Shrapnel tears through the ${T}. A man is thrown into the ditch, bleeding badly.`, `Hit! The blast lifts a man off his feet. The ${T} scream for a medic.`], n);
+    else if (aName === 'Snipers') after = pick([`Hit! One of the ${T} drops without a sound, shot through the head.`, `Hit! A man among the ${T} jerks back and does not move again.`], n);
+    else after = pick([`Hit! One of the ${T} takes a round in the chest and crumples into the mud.`, `Hit! A burst catches the ${T} in the open. One man spins and goes down screaming.`, `Hit! A bullet finds the ${T}' point man. He is dead before he hits the ground.`, `Hit! One of the ${T} clutches his gut and slumps against the hedge. Someone yells for a medic.`], n);
+    return `${open} ${after}`;
+  }
+
+  // ---- command and support cards
+  const SIDE_OF = entry.side === 'US' ? 'US' : entry.side === 'DE' ? 'Germany' : null;
+  const leader = (label) => {
+    const lm = label.match(/^(Platoon Sergeant|Platoon Guide|Squad Leader)(?: ([ABC]))?$/);
+    if (!lm) return label;
+    const adj = SIDE_OF ? ADJ[SIDE_OF] + ' ' : '';
+    return lm[1] === 'Squad Leader' ? `The leader of ${adj}squad ${lm[2]}` : `The ${adj}${lm[1].toLowerCase()}`;
+  };
+  if ((m = text.match(/^(.+?) bolstered: (.+)\.$/))) {
+    const [, label, list] = m;
+    if (list === 'nothing') return `${leader(label)} calls for reinforcements, but nobody comes.`;
+    const who = describeCards(list);
+    return pick([`${leader(label)} radios battalion. ${cap(who)} ${who.includes(' and ') || /^\d|^two|^three/.test(who) ? 'are' : 'is'} sent up to the line.`, `${leader(label)} rounds up stragglers from the rear: ${who}.`, `${leader(label)} calls up reinforcements: ${who} move forward.`], n);
+  }
+  if ((m = text.match(/^(.+?) drew (\d+) cards?\.$/))) {
+    const [, label, d] = m;
+    return pick([`${leader(label)} barks orders down the line, and the platoon surges into action (${d} card${d === '1' ? '' : 's'} drawn).`, `${leader(label)} runs from foxhole to foxhole, getting the men moving (${d} card${d === '1' ? '' : 's'} drawn).`], n);
+  }
+  if ((m = text.match(/^(.+?) inspired: (.+) returned to hand\.$/))) {
+    const [, label, list] = m;
+    if (list === 'nothing') return `${leader(label)} shouts encouragement, but nobody answers.`;
+    return pick([`${leader(label)} stands up under fire and waves the ${describeCards(list, true)} forward again.`, `${leader(label)} shouts the ${describeCards(list, true)} back to their feet for another push.`], n);
+  }
+  if ((m = text.match(new RegExp(`^${UNIT_RE} used Recon: .*$`)))) {
+    const [, side, name, squad] = m;
+    return pick([`The ${unitName(side, name, squad)} run a message back to headquarters, and the confusion clears (1 Fog of War removed, 1 card drawn).`, `The ${unitName(side, name, squad)} reestablish contact with the platoon on the radio (1 Fog of War removed, 1 card drawn).`], n);
+  }
+  if ((m = text.match(new RegExp(`^${UNIT_RE} used Conceal(, but .+)?: ?(.*)$`))) || (m = text.match(new RegExp(`^${UNIT_RE} used Conceal(, but .+)\\.$`)))) {
+    const [, side, name, squad, none] = m;
+    const enemy = side === 'US' ? 'German' : 'American';
+    if (none) return `The ${unitName(side, name, squad)} try to sow confusion, but the ${enemy} lines are already in chaos.`;
+    return pick([`The ${unitName(side, name, squad)} cut ${enemy} phone lines and light smoke. ${enemy} orders go astray (1 Fog of War added).`, `The ${unitName(side, name, squad)} feed false movements to the ${enemy}s, who chase shadows (1 Fog of War added).`], n);
+  }
+  if ((m = text.match(/^(US|Germany) hunkered down with (.+) \(returned to supply\)\.$/))) {
+    const [, side, label] = m;
+    const who = cap(describeCards(label, false, side));
+    return pick([`${who} finds a deep ditch and stays down (returned to supply).`, `${who} heads to the rear to wait it out (returned to supply).`], n);
+  }
+  if ((m = text.match(new RegExp(`^${UNIT_RE} recovered from suppression`)))) {
+    const [, side, name, squad] = m;
+    return pick([`The ${unitName(side, name, squad)} shake off the shock, check their weapons and get ready to fight again.`, `A sergeant kicks the ${unitName(side, name, squad)} back into action. They are ready again.`], n);
+  }
+  if ((m = text.match(/^(US|Germany) ended their turn\.$/))) return `${ADJ[m[1]]} orders are carried out. The ${ADJ[m[1]]}s wait for the enemy's move.`;
+  if ((m = text.match(/^(US|Germany) (chose an|changed their) initiative card\.$/))) return m[2] === 'chose an' ? `The ${ADJ[m[1]]} commander makes a plan.` : `The ${ADJ[m[1]]} commander changes the plan.`;
+  if ((m = text.match(/^(US|Germany) took back their last action\.$/))) return `The ${ADJ[m[1]]} commander countermands the last order.`;
+  if ((m = text.match(/^(US|Germany) shuffled their discard pile into a new deck\.$/))) return `The ${ADJ[m[1]]} platoon regroups (discard pile shuffled into a new deck).`;
+  if ((m = text.match(/^Round (\d+) begins/))) return `Round ${m[1]}. ${pick(['Mist hangs low over the hedgerows.', 'Artillery rumbles somewhere to the north.', 'The smell of cordite drifts across the fields.', 'A church bell tolls in the distance.', 'Smoke rises from a burning farmhouse.', 'Somewhere a dog is barking at the guns.'], n)} Both sides draw 4 cards.`;
+
+  // Anything else: keep the facts, swap in friendlier unit names.
+  return text.replace(new RegExp(UNIT_RE, 'g'), (_, side, name, squad) => unitName(side, name, squad)).replace(/^./, (c) => c.toUpperCase());
+}
+
+// "Rifleman A, Rifleman A, Scout B" -> "two riflemen of squad A and a scout of squad B"
+const CARD_WORD = { 'Rifleman': ['rifleman', 'riflemen'], 'Scout': ['scout', 'scouts'], 'Machine Gunner': ['machine gunner', 'machine gunners'], 'Sniper': ['sniper', 'snipers'], 'Mortar': ['mortar team', 'mortar teams'], 'Platoon Sergeant': ['platoon sergeant', 'platoon sergeants'], 'Platoon Guide': ['platoon guide', 'platoon guides'], 'Squad Leader': ['squad leader', 'squad leaders'], 'Fog of War': ['confused messenger', 'confused messengers'] };
+const NUMW = ['no', 'a', 'two', 'three', 'four', 'five', 'six'];
+function describeCards(list, plural = false, side = null) {
+  const counts = {};
+  for (const raw of list.split(', ')) counts[raw] = (counts[raw] || 0) + 1;
+  const parts = Object.entries(counts).map(([label, c]) => {
+    const lm = label.match(/^(.+?)(?: ([ABC]))?$/);
+    const w = CARD_WORD[lm[1]] || [lm[1].toLowerCase(), lm[1].toLowerCase()];
+    const word = c > 1 || plural ? w[1] : w[0];
+    const qty = plural ? '' : (NUMW[c] || c) + ' ';
+    return `${side ? ADJ[side] + ' ' : ''}${qty}${word}${lm[2] ? ` of squad ${lm[2]}` : ''}`.replace(/^(American|German) a /, 'an $1 ').replace(/^(American|German) /, (x) => (side ? 'the ' + x : x));
+  });
+  return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0];
 }
 
 function obj(t) {
