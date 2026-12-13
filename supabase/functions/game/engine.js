@@ -727,7 +727,7 @@ export function viewFor(state, side) {
     },
     them: {
       handCount: them.hand.length,
-      // Their hand turns face up once you have finished your turn this round and they are playing second.
+      // Their hand is face up while they are taking their turn, whether they go first or second.
       hand: state.phase === 'turn' && state.active === opp ? pub(them.hand) : null,
       play: pub(them.play),
       discard: pub(them.discard),
