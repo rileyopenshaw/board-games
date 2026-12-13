@@ -473,3 +473,11 @@ body.casshake #app { animation: screenshake .45s linear; }
 .bactions .btn:disabled { opacity: .45; }
 .bactions .bcancel { background: #fff; color: var(--ink); border: 2px solid var(--ink); }
 @keyframes slotin { 0% { transform: translateY(-40px) scale(.7); opacity: 0; } 100% { transform: none; opacity: 1; } }
+
+/* Inspire picker in the play area. */
+.iplay { display: flex; gap: 10px; overflow-x: auto; padding: 14px 4px 22px; }
+.ipick { position: relative; flex: 0 0 auto; border-radius: 11px; transition: transform .2s cubic-bezier(.2,1.4,.4,1), opacity .2s; }
+.ipick.nope { opacity: .35; filter: grayscale(.8); }
+.ipick.can { cursor: pointer; box-shadow: 0 0 0 3px #e2c25a, 0 0 16px rgba(226,194,90,.75); }
+.ipick.on { transform: translateY(-10px); box-shadow: 0 0 0 4px #2e7d32, 0 10px 20px rgba(0,0,0,.25); }
+.ipick .icheck { position: absolute; left: 50%; bottom: -12px; transform: translateX(-50%); background: #2e7d32; color: #fff; font-family: 'Oswald'; font-size: 13px; text-transform: uppercase; white-space: nowrap; padding: 2px 10px; border-radius: 12px; z-index: 3; animation: pop .3s cubic-bezier(.2,1.5,.4,1); }

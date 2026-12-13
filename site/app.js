@@ -564,6 +564,21 @@ function playRow(cards, side) {
   return `<div class="playrow" data-zone="${side}-play">${cards.length ? cards.map((c) => tinyCard(c)).join('') : '<span class="muted small">Nothing played yet</span>'}</div>`;
 }
 
+// Inspire on the main screen: your play area, with the cards you may return glowing.
+function inspirePicker(v) {
+  const ins = ui.mode.inspire;
+  const n = ins.picked.length;
+  const cards = v.me.play.map((c) => {
+    const ok = ins.choices.includes(c.id);
+    const on = ins.picked.includes(c.id);
+    return `<div class="ipick ${ok ? 'can' : 'nope'} ${on ? 'on' : ''}" ${ok ? `data-ipick="${c.id}"` : ''}>${A.cardFace(c)}${on ? '<b class="icheck">Back to hand</b>' : ''}</div>`;
+  }).join('');
+  return `<div class="zrow bolsterpick inspirepick" id="inspirepick"><div class="zlabel">Inspire from your play area <span class="bcount">${n} of ${ins.x}</span></div>
+    <p class="bhint">${ins.choices.length ? `Tap a glowing card to return it to your hand${ins.x > 1 ? ` (up to ${ins.x})` : ''}. Tap it again to change your mind. Lock in when you are ready.` : 'No cards in your play area can be inspired by this card.'}</p>
+    <div class="iplay">${cards || '<p class="muted">Nothing played yet.</p>'}</div>
+    <div class="bactions"><button class="btn bcancel" data-bcancel>Cancel</button><button class="btn ${v.you === 'US' ? 'us' : 'de'} block" data-block ${n ? '' : 'disabled'}>Lock in inspire${n ? ` (${n})` : ''}</button></div></div>`;
+}
+
 // Bolster on the main screen: your supply laid out as clusters; tap a cluster to take one card from it.
 function bolsterPicker(v) {
   const b = ui.mode.bolster;
@@ -668,7 +683,7 @@ function renderGame() {
     <div class="objectives one">${objectiveBar(v, me)}</div>
     ${ui.mode && !ui.mode.noBar ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>` : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
     <section class="zone mine ${me} ${bidding ? 'bidpanel' : ''}">
-      <div class="zrow"><div class="zlabel">Your play area</div>${playRow(v.me.play, me)}</div>
+      ${ui.mode && ui.mode.inspire ? inspirePicker(v) : `<div class="zrow"><div class="zlabel">Your play area</div>${playRow(v.me.play, me)}</div>`}
       ${bidTray(v)}
       ${bidding ? `<div class="bidhead"><b>Initiative bidding</b><span>Bid one card. The higher number goes first this round${v.initiative ? `, and a tie stays with ${v.initiative === v.you ? 'you' : E.SIDE_NAME[v.initiative]}` : ''}. Your bid card is discarded. ${v.bids.mineDone ? 'Tap a card in your hand to swap it in, or tap your bid card to take it back.' : 'Tap a card to raise it, then tap Bid.'}</span></div>` : ''}
       <div class="row handhead"><h3>Your hand (${handList.length})</h3>
@@ -902,6 +917,20 @@ function wireGame() {
   if (rs) rs.onclick = () => confirmSheet('Withdraw from this battle? Your opponent wins.', 'Withdraw', () => call({ op: 'resign', gameId: current.game.id }));
   const mc = document.getElementById('mcancel');
   if (mc) mc.onclick = () => { ui.mode = null; ui.sel = null; ui.cardSel = null; renderGame(); };
+  if (ui.mode && ui.mode.inspire) {
+    const ins = ui.mode.inspire;
+    document.querySelectorAll('[data-ipick]').forEach((el) => (el.onclick = () => {
+      const id = el.dataset.ipick;
+      if (ins.picked.includes(id)) ins.picked = ins.picked.filter((x) => x !== id);
+      else if (ins.picked.length < ins.x) ins.picked.push(id);
+      else if (ins.x === 1) ins.picked = [id];
+      renderGame();
+    }));
+    const lk = document.querySelector('[data-block]');
+    if (lk) lk.onclick = () => { if (ins.picked.length) ui.mode.confirm(); };
+    const bc = document.querySelector('[data-bcancel]');
+    if (bc) bc.onclick = () => { ui.mode = null; ui.sel = null; ui.cardSel = null; renderGame(); };
+  }
   if (ui.mode && ui.mode.bolster) {
     const b = ui.mode.bolster;
     const inGroup = (lbl) => b.choices.filter((c) => E.cardLabel(c) === lbl);
@@ -1822,15 +1851,12 @@ function startAction(card, unit, a) {
     return;
   }
   if (a.k === 'inspire') {
-    const choices = a.k === 'bolster' ? bolsterChoices(card, a) : v.me.play.filter((c) => c.squad === card.squad);
-    openSheet(`<h3>${esc(label)}</h3><p class="muted">Choose up to ${a.x}.</p>
-      ${choices.map((c) => `<label class="chk"><input type="checkbox" value="${c.id}"> ${esc(E.cardLabel(c))} <span class="muted">(${E.CARD_TYPES[c.type].init})</span></label>`).join('')}
-      <button class="opt" id="ok"><b>${E.ACTION_NAME[a.k]}</b></button><button class="opt" id="no">Cancel</button>`, (s) => {
-      const boxes = [...s.querySelectorAll('input')];
-      boxes.forEach((b) => (b.onchange = () => { const n = boxes.filter((x) => x.checked).length; boxes.forEach((x) => (x.disabled = !x.checked && n >= a.x)); }));
-      s.querySelector('#ok').onclick = () => { const ids = boxes.filter((x) => x.checked).map((x) => x.value); closeSheet(); send({ ...base, cards: ids }); };
-      s.querySelector('#no').onclick = () => { closeSheet(); ui.cardSel = null; };
-    });
+    // Chosen right in your play area: eligible cards glow, tap to pick, then lock in.
+    const choices = v.me.play.filter((c) => c.id !== card.id && (!a.squad || c.squad === card.squad)).map((c) => c.id);
+    const ins = { choices, x: a.x, picked: [] };
+    ui.mode = { msg: label, inspire: ins, confirm: () => send({ ...base, cards: ins.picked }), noBar: true };
+    renderGame();
+    requestAnimationFrame(() => document.getElementById('inspirepick')?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' }));
     return;
   }
   if (a.k === 'command') {
