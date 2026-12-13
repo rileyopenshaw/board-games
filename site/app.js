@@ -581,9 +581,15 @@ function bolsterPicker(v) {
       ${picked ? `<button class="bminus" data-bminus="${esc(E.cardLabel(g[0]))}" aria-label="Put one back">−</button><b class="bpicked">+${picked}</b>` : ''}</div>`;
   }).join('');
   const chosen = b.picked.map((id) => v.me.supply.find((c) => c.id === id)).filter(Boolean);
+  // The lineup: one slot per card you may take. Chosen cards line up here; tap one to put it back.
+  const slots = Array.from({ length: b.x }, (_, i) => chosen[i]
+    ? `<div class="bslot filled" data-bunpick="${chosen[i].id}">${A.cardFace({ ...chosen[i], id: '' })}<span class="bx">✕</span></div>`
+    : `<div class="bslot"><span>${i + 1}</span></div>`).join('');
   return `<div class="zrow bolsterpick" id="bolsterpick"><div class="zlabel">Bolster from your supply <span class="bcount">${b.picked.length} of ${b.x}</span></div>
+    <p class="bhint">Tap a glowing stack to line a card up. Tap a lined-up card to put it back. Lock in when you are ready.</p>
     <div class="clusters">${stacks || '<p class="muted">Your supply is empty.</p>'}</div>
-    <div class="bchosen">${chosen.length ? `<span>Going to your discard pile:</span>${chosen.map((c) => tinyCard({ ...c, id: '' })).join('')}` : '<span class="muted">Tap a highlighted stack to take a card. Tap the minus to put one back.</span>'}</div></div>`;
+    <div class="blineup">${slots}</div>
+    <div class="bactions"><button class="btn bcancel" data-bcancel>Cancel</button><button class="btn ${v.you === 'US' ? 'us' : 'de'} block" data-block ${b.picked.length ? '' : 'disabled'}>Lock in bolster${b.picked.length ? ` (${b.picked.length})` : ''}</button></div></div>`;
 }
 
 const pendingCas = (side) => (play.active && play.pendingCas ? play.pendingCas.filter((c) => c.side === side) : []);
@@ -652,14 +658,14 @@ function renderGame() {
   const me = v.you, opp = E.other(me);
   const handList = v.me.hand.filter((c) => !(bidding && c.id === v.bids.mine)).concat(pendingCas(me).map((c) => c.card));
   $app.innerHTML = `
-  <div class="table ${ui.mode ? 'hasmode' : ''}">
+  <div class="table ${ui.mode && !ui.mode.noBar ? 'hasmode' : ''}">
     ${current.solo ? soloBar(v) : ''}
     <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}<span>Round ${v.round}</span></span></div>
     ${oppZone(v)}
     <div class="objectives one">${objectiveBar(v, opp)}</div>
     <div class="boardbox"><div class="board-wrap" id="board">${boardSVG(v)}</div><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="objectives one">${objectiveBar(v, me)}</div>
-    ${ui.mode ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>` : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
+    ${ui.mode && !ui.mode.noBar ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>` : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
     <section class="zone mine ${me} ${bidding ? 'bidpanel' : ''}">
       <div class="zrow"><div class="zlabel">Your play area</div>${playRow(v.me.play, me)}</div>
       ${bidTray(v)}
@@ -873,6 +879,13 @@ function wireGame() {
       if (!next) return;
       b.picked.push(next.id); ui.mode.sync(); renderGame();
     }));
+    document.querySelectorAll('[data-bunpick]').forEach((el) => (el.onclick = () => {
+      b.picked = b.picked.filter((id) => id !== el.dataset.bunpick); ui.mode.sync(); renderGame();
+    }));
+    const lk = document.querySelector('[data-block]');
+    if (lk) lk.onclick = () => { if (b.picked.length) ui.mode.confirm(); };
+    const bc = document.querySelector('[data-bcancel]');
+    if (bc) bc.onclick = () => { ui.mode = null; ui.sel = null; ui.cardSel = null; renderGame(); };
     document.querySelectorAll('[data-bminus]').forEach((el) => (el.onclick = (e) => {
       e.stopPropagation();
       const ids = inGroup(el.dataset.bminus).map((c) => c.id);
@@ -1732,11 +1745,11 @@ function startAction(card, unit, a) {
     const b = { choices, x: a.x, picked: [] };
     const sync = () => {
       const n = b.picked.length;
-      ui.mode.msg = `${label}. ${choices.length ? `Tap cards in your supply to add them to your discard pile, up to ${a.x}.` : 'Nothing in your supply can be bolstered.'}${n ? ` ${n} chosen.` : ''}`;
+      ui.mode.msg = `${label}. ${n} of ${a.x} lined up.`;
       ui.mode.confirmLabel = n ? `Bolster ${n}` : 'Bolster';
       ui.mode.canConfirm = n > 0;
     };
-    ui.mode = { msg: '', bolster: b, confirm: () => send({ ...base, cards: b.picked }), sync };
+    ui.mode = { msg: '', bolster: b, confirm: () => send({ ...base, cards: b.picked }), sync, noBar: true };
     sync();
     renderGame();
     requestAnimationFrame(() => document.getElementById('bolsterpick')?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center' }));

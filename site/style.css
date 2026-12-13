@@ -447,9 +447,9 @@ body.casshake #app { animation: screenshake .45s linear; }
 .bolsterpick { background: #fbf4dc; border: 2px solid #e2c25a; border-radius: 12px; padding: 8px 10px 10px; animation: fadein .25s ease; }
 .bolsterpick .zlabel { display: flex; justify-content: space-between; align-items: center; }
 .bolsterpick .bcount { font-family: 'Oswald'; background: #2b2a24; color: #fff; border-radius: 10px; padding: 1px 9px; font-size: 13px; }
-.bstack { position: relative; border-radius: 10px; padding: 4px 4px 0; transition: transform .15s, box-shadow .15s, opacity .15s; }
+.bstack { position: relative; border-radius: 10px; padding: 6px 8px 2px 12px; transition: transform .15s, box-shadow .15s, opacity .15s; }
 .bstack.nope { opacity: .35; filter: grayscale(.8); }
-.bstack.can { cursor: pointer; box-shadow: 0 0 0 2px #e2c25a, 0 0 14px rgba(226,194,90,.7); }
+.bstack.can { cursor: pointer; background: rgba(226,194,90,.22); box-shadow: 0 0 0 2px #e2c25a, 0 0 14px rgba(226,194,90,.7); }
 .bstack.can:active { transform: scale(.95); }
 .bstack:not(.can):not(.nope) { opacity: .7; }
 .bstack.has { opacity: 1; }
@@ -460,3 +460,16 @@ body.casshake #app { animation: screenshake .45s linear; }
 @keyframes pop { 0% { transform: scale(.4); opacity: 0; } 100% { transform: scale(1); opacity: 1; } }
 
 .bchosen > span:first-child { flex-basis: 100%; }
+
+.bhint { margin: 2px 0 6px; font-size: 14px; color: var(--muted); }
+.blineup { display: flex; gap: 10px; overflow-x: auto; padding: 14px 2px 6px; margin-top: 6px; border-top: 1px dashed #e2c25a; }
+.bslot { flex: 0 0 auto; width: 128px; height: 186px; border: 2px dashed #d6b84c; border-radius: 10px; display: flex; align-items: center; justify-content: center; background: rgba(255,255,255,.4); position: relative; }
+.bslot > span { font-family: 'Oswald'; font-size: 34px; color: #d6b84c; }
+.bslot.filled { border: 0; background: none; cursor: pointer; animation: slotin .35s cubic-bezier(.2,1.4,.4,1); }
+.bslot.filled .card { box-shadow: 0 0 0 3px #e2c25a, 0 6px 14px rgba(0,0,0,.2); }
+.bslot .bx { position: absolute; top: -8px; right: -8px; width: 26px; height: 26px; border-radius: 50%; background: #b3261e; color: #fff; font-size: 13px; display: flex; align-items: center; justify-content: center; z-index: 3; }
+.bactions { display: flex; gap: 10px; margin-top: 10px; }
+.bactions .block { flex: 1; font-size: 17px; padding: 12px 16px; }
+.bactions .btn:disabled { opacity: .45; }
+.bactions .bcancel { background: #fff; color: var(--ink); border: 2px solid var(--ink); }
+@keyframes slotin { 0% { transform: translateY(-40px) scale(.7); opacity: 0; } 100% { transform: none; opacity: 1; } }
