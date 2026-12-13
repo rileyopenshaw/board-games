@@ -1142,6 +1142,7 @@ function dropTheirBid(l) {
 // Losing a card from a hand gets the full treatment: shake, red flash, stamp, torn in two.
 async function casualtyFx(c) {
   if (reduceMotion()) { play.pendingCas = (play.pendingCas || []).filter((x) => x.n !== c.n); renderGame(); return; }
+  const back = scrollAnchor();
   const me = current.view.you;
   const where = { hand: 'hand', discard: 'discard pile', deck: 'deck' }[c.zone];
   let src, html, faceDown = false;
@@ -1216,7 +1217,28 @@ async function casualtyFx(c) {
   }
   box.remove();
   setTimeout(() => tag.remove(), 600);
-  await wait(300);
+  await returnTo(back);
+}
+
+// After a side trip to show something elsewhere on the table, glide back to where you were.
+// The spot is remembered by what was on screen (the map, your hand...), since cards coming
+// and going above it change the page height.
+const ANCHORS = ['#board', '#bolsterpick', '#hand', '.zone.mine .piles', '.zone.mine', '.zone.them'];
+function scrollAnchor() {
+  for (const q of ANCHORS) {
+    const el = document.querySelector('#app ' + q);
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    if (r.bottom > innerHeight * 0.3 && r.top < innerHeight * 0.7) return { q, top: r.top };
+  }
+  return { q: null, y: window.scrollY };
+}
+async function returnTo(a) {
+  const el = a.q && document.querySelector('#app ' + a.q);
+  const y = el ? window.scrollY + el.getBoundingClientRect().top - a.top : a.y;
+  if (Math.abs(window.scrollY - y) < 30) return wait(300);
+  window.scrollTo({ top: y, behavior: reduceMotion() ? 'auto' : 'smooth' });
+  await wait(550);
 }
 
 // A Fog of War card lifts off a supply and lands face up on that side's discard pile.
@@ -1224,6 +1246,7 @@ async function flyFog(side, n = 1) {
   const pileEl = document.querySelector(`#app [data-zone="${side}-discard"]`);
   const supEl = document.querySelector(`#app [data-zone="${side}-supply"]`);
   if (!pileEl || !supEl || reduceMotion()) return;
+  const back = scrollAnchor();
   const zone = pileEl.closest('.zone');
   const zr = zone.getBoundingClientRect();
   if (zr.top < 60 || zr.bottom > innerHeight) {
@@ -1257,6 +1280,7 @@ async function flyFog(side, n = 1) {
   Object.assign(tag.style, { left: dst.left + dst.width / 2 + 'px', top: dst.top - 6 + 'px' });
   setTimeout(() => { document.body.appendChild(tag); setTimeout(() => tag.remove(), 1400); }, 700 + (Math.min(n, 4) - 1) * 220);
   await wait(1250 + (Math.min(n, 4) - 1) * 220);
+  await returnTo(back);
 }
 
 function showBoard() {
