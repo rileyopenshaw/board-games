@@ -288,9 +288,26 @@ function bookcaseSVG(games) {
   return s + '</svg>';
 }
 
+// The bookcase is sized to the visible screen. iPhone can report the wrong height for a moment
+// when the Home Screen app opens, so it is measured again as the screen settles.
+function fitShelf() {
+  const svg = document.querySelector('svg.bookcase');
+  if (!svg) return;
+  const room = svg.parentElement, cs = getComputedStyle(room);
+  const h = (window.visualViewport?.height || innerHeight) - parseFloat(cs.paddingTop) - parseFloat(cs.paddingBottom) - 8;
+  const w = Math.min(room.clientWidth * 0.94, 420, (h * 360) / 820);
+  svg.style.width = Math.max(200, w) + 'px';
+}
+addEventListener('resize', fitShelf);
+window.visualViewport?.addEventListener('resize', fitShelf);
+if ('scrollRestoration' in history) history.scrollRestoration = 'manual';
+
 function renderShelf() {
   document.body.classList.add('onshelf');
   $app.innerHTML = `<div class="room">${bookcaseSVG(SHELF_GAMES)}</div>`;
+  window.scrollTo(0, 0);
+  fitShelf();
+  [60, 250, 600, 1200].forEach((t) => setTimeout(fitShelf, t));
   document.querySelectorAll('svg.bookcase .gbox').forEach((a) => (a.onclick = (e) => {
     e.preventDefault();
     const g = SHELF_GAMES.find((x) => x.href === a.getAttribute('href'));

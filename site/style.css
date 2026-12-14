@@ -771,7 +771,9 @@ svg.bookcase .gbox:active > g { transform: translateY(-10px) rotate(-4deg); }
 /* Shelf page: no top bar, just the bookcase. The drawer opens Settings. */
 body.onshelf header.top { display: none; }
 body.onshelf .room { padding-top: calc(14px + env(safe-area-inset-top)); }
-body.onshelf svg.bookcase { width: min(92vw, calc((100dvh - 50px) * 360 / 820), 420px); }
+body.onshelf svg.bookcase { width: min(92vw, calc((100svh - 60px) * 360 / 820), 420px); }
+body.onshelf main { padding-top: 0; padding-bottom: 0; }
+body.onshelf .room { padding-bottom: calc(6px + env(safe-area-inset-bottom)); }
 svg.bookcase .drawerbtn { cursor: pointer; transition: transform .35s cubic-bezier(.3,.7,.3,1); transform-box: fill-box; transform-origin: center; }
 svg.bookcase .drawerbtn:hover { filter: brightness(1.06); }
 svg.bookcase .drawerbtn.opening { transform: translateY(10px) scale(1.05); filter: drop-shadow(0 8px 6px rgba(40,20,5,.45)); }
