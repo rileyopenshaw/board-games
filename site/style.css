@@ -761,35 +761,9 @@ body.casshake #app { animation: screenshake .45s linear; }
 
 /* ---------- Home: the game shelf, a walnut ladder bookcase ---------- */
 .backshelf { display: inline-block; margin: 4px 2px 10px; font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .05em; font-size: 14px; color: var(--muted); text-decoration: none; }
-.room { position: relative; max-width: 440px; margin: 0 auto; padding: 6px 0 0; }
-.shelfhi { text-align: center; font-family: 'Oswald'; font-weight: 500; text-transform: uppercase; letter-spacing: .06em; margin: 4px 0 14px; }
-.bookcase { --wood: #8a4f24; --wood2: #a5632f; --wood3: #6e3c19; position: relative; width: min(84vw, 340px); margin: 0 auto; padding: 26px 30px 0; }
-/* The two leaning side rails with rounded tops, splayed out at the bottom like the real one. */
-.bookcase .rail { position: absolute; top: 0; bottom: 6px; width: 16px; border-radius: 9px 9px 3px 3px; background: linear-gradient(90deg, var(--wood3), var(--wood2) 45%, var(--wood) 100%); box-shadow: 2px 2px 6px rgba(60,30,10,.25); z-index: 3; }
-.bookcase .rail.l { left: 14px; transform: rotate(1.6deg); transform-origin: top center; }
-.bookcase .rail.r { right: 14px; transform: rotate(-1.6deg); transform-origin: top center; }
-.shelf { position: relative; z-index: 2; }
-.shelf .items { display: flex; align-items: flex-end; gap: 4px; padding: 0 8px; min-height: 64px; }
-.shelf.s2 .items, .shelf.s4 .items { min-height: 200px; }
-.shelf.s3 .items { min-height: 84px; }
-.shelf .board { height: 15px; margin: 0 -6px; border-radius: 3px; background: linear-gradient(180deg, var(--wood2), var(--wood) 55%, var(--wood3)); box-shadow: 0 6px 8px -4px rgba(50,25,8,.45); }
-/* Back of each bay: a faint shadow so the shelf reads as open shelving against the wall. */
-.shelf::before { content: ''; position: absolute; inset: 0 2px 15px; background: linear-gradient(180deg, rgba(0,0,0,.05), rgba(0,0,0,.02)); border-radius: 2px; }
-.cabinet { position: relative; z-index: 2; margin: 0 -6px; padding: 10px 12px 12px; background: linear-gradient(180deg, var(--wood2), var(--wood) 40%, var(--wood3)); border-radius: 0 0 4px 4px; box-shadow: inset 0 2px 0 rgba(255,255,255,.08); }
-.drawer { height: 92px; border-radius: 3px; background: repeating-linear-gradient(90deg, rgba(0,0,0,.05) 0 3px, transparent 3px 11px), linear-gradient(180deg, #b06a32, #95562a); box-shadow: inset 0 0 0 2px rgba(60,30,10,.35), inset 0 3px 6px rgba(255,255,255,.08); display: grid; place-items: center; }
-.drawer .pull { width: 42%; height: 7px; border-radius: 4px; background: linear-gradient(180deg, #4a3527, #2b1d14); box-shadow: 0 2px 2px rgba(0,0,0,.35); }
-.legs { position: relative; height: 26px; margin: 0 -2px; }
-.legs span { position: absolute; top: 0; width: 15px; height: 26px; background: linear-gradient(90deg, var(--wood3), var(--wood2)); border-radius: 0 0 3px 3px; }
-.legs span:first-child { left: 4px; transform: skewX(4deg); } .legs span:last-child { right: 4px; transform: skewX(-4deg); }
-.floor { height: 34px; margin: -4px -10px 0; background: radial-gradient(60% 100% at 50% 0%, rgba(80,70,55,.25), transparent 70%); }
-/* A game box standing on the shelf, spine out. */
-.gbox { position: relative; display: block; width: var(--w); height: var(--h); text-decoration: none; transform-origin: bottom center; transition: transform .18s ease; }
-.gbox .gspine { position: absolute; inset: 0; border-radius: 3px; background: linear-gradient(90deg, rgba(0,0,0,.18), transparent 18%, transparent 80%, rgba(0,0,0,.22)), var(--c); box-shadow: 2px 3px 6px rgba(30,20,10,.35), inset 0 0 0 1px rgba(0,0,0,.25); display: flex; flex-direction: column; align-items: center; padding: 10px 0 8px; overflow: hidden; }
-.gbox .gspine img { width: 40px; height: 40px; border-radius: 8px; box-shadow: 0 1px 3px rgba(0,0,0,.4); flex: 0 0 auto; }
-.gbox .gtitle { flex: 1; min-height: 0; writing-mode: vertical-rl; transform: rotate(180deg); display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 2px; margin: 8px 0 18px; }
-.gbox .gtitle b { font-family: 'Oswald'; font-weight: 600; font-size: 19px; letter-spacing: .08em; text-transform: uppercase; color: var(--ink); line-height: 1; white-space: nowrap; }
-.gbox .gtitle i { font-style: normal; font-family: 'Oswald'; font-size: 11px; letter-spacing: .24em; text-transform: uppercase; color: var(--acc); line-height: 1; white-space: nowrap; }
-.gbox .gband { position: absolute; left: 0; right: 0; bottom: 0; height: 18px; background: var(--acc); opacity: .85; }
-.gbox .gtop { position: absolute; left: 3px; right: -5px; top: -6px; height: 7px; background: color-mix(in srgb, var(--c) 70%, #000); transform: skewX(-40deg); border-radius: 2px 2px 0 0; }
-.gbox:hover, .gbox:focus-visible { transform: translateY(-6px) rotate(-2deg); }
-.gbox:active { transform: translateY(-10px) rotate(-4deg) scale(1.03); }
+.room { max-width: 440px; margin: 0 auto; padding: 4px 0 20px; }
+.shelfhi { text-align: center; font-family: 'Oswald'; font-weight: 500; text-transform: uppercase; letter-spacing: .06em; margin: 4px 0 10px; }
+svg.bookcase { display: block; width: min(92vw, calc((100dvh - 150px) * 360 / 820), 400px); height: auto; margin: 0 auto; overflow: visible; }
+svg.bookcase .gbox > g { transform-box: fill-box; transform-origin: 50% 100%; transition: transform .18s ease; cursor: pointer; }
+svg.bookcase .gbox:hover > g, svg.bookcase .gbox:focus-visible > g { transform: translateY(-6px) rotate(-2deg); }
+svg.bookcase .gbox:active > g { transform: translateY(-10px) rotate(-4deg); }

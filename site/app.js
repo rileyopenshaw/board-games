@@ -82,29 +82,115 @@ if (player) sb.from('players').select('id, name').eq('id', player.id).maybeSingl
 });
 
 // ------------------------------------------------------------------ the game shelf
-// Home page: a walnut ladder bookcase. Each game built for the site stands on it as a box;
-// tap one to open that game's lobby. Add new games to SHELF_GAMES.
+// Home page: a walnut ladder bookcase drawn as one picture. Each game built for the site stands on
+// it as a box; tap one to open that game's lobby. Add new games to SHELF_GAMES.
 const SHELF_GAMES = [
-  { id: 'undaunted', href: '#undaunted', title: 'Undaunted', sub: 'Normandy', color: '#4b5a3a', ink: '#f3e9cf', accent: '#e0b04a', icon: 'icons/icon-192.png', h: 186, w: 58 },
+  { id: 'undaunted', href: '#undaunted', title: 'Undaunted', sub: 'Normandy', color: '#4b5a3a', dark: '#2f3a24', ink: '#f3e9cf', accent: '#e0b04a', icon: 'icons/icon-192.png', h: 196, w: 54 },
 ];
-function shelfBox(g) {
-  return `<a class="gbox" href="${g.href}" style="--c:${g.color};--ink:${g.ink};--acc:${g.accent};--h:${g.h}px;--w:${g.w}px" aria-label="Open ${esc(g.title)} ${esc(g.sub || '')}">
-    <span class="gtop"></span><span class="gspine"><img src="${g.icon}" alt=""><span class="gtitle"><b>${esc(g.title)}</b><i>${esc(g.sub || '')}</i></span><span class="gband"></span></span></a>`;
+
+// A bonsai in a glazed pot: gnarled trunk, cloud-shaped foliage pads, moss on the soil.
+function bonsaiSVG(x, y) {
+  const pad = (cx, cy, rx, ry) => {
+    let s = `<ellipse cx="${cx + 2}" cy="${cy + 4}" rx="${rx}" ry="${ry * 0.85}" fill="#1f3a17" opacity=".35"/>`;
+    const blobs = [[0, 0, 1], [-0.55, 0.15, 0.62], [0.55, 0.12, 0.66], [-0.25, -0.35, 0.55], [0.3, -0.3, 0.58], [0, 0.3, 0.6]];
+    for (const [dx, dy, k] of blobs) s += `<circle cx="${cx + dx * rx}" cy="${cy + dy * ry}" r="${ry * k}" fill="#3f6b2a"/>`;
+    for (const [dx, dy, k] of blobs.slice(0, 5)) s += `<circle cx="${cx + dx * rx - ry * 0.18}" cy="${cy + dy * ry - ry * 0.22}" r="${ry * k * 0.62}" fill="#5c8d38"/>`;
+    for (const [dx, dy, k] of blobs.slice(0, 4)) s += `<circle cx="${cx + dx * rx - ry * 0.3}" cy="${cy + dy * ry - ry * 0.36}" r="${ry * k * 0.3}" fill="#86b255" opacity=".9"/>`;
+    return s;
+  };
+  return `<g class="bonsai" transform="translate(${x} ${y})">
+    <ellipse cx="0" cy="2" rx="64" ry="6" fill="rgba(40,20,5,.28)"/>
+    <path d="M-6 -46 C-10 -70 -30 -78 -26 -100 C-23 -116 -6 -118 -10 -136 C-13 -150 6 -156 10 -168 M-12 -92 C-30 -94 -44 -104 -52 -116 M-16 -116 C-2 -122 18 -118 30 -128 M6 -150 C20 -152 32 -158 40 -168" fill="none" stroke="#4a3322" stroke-width="5" stroke-linecap="round"/>
+    <path d="M-12 -44 C-14 -60 -32 -74 -30 -98 C-28 -114 -12 -120 -14 -136 C-15 -150 2 -158 8 -170 L14 -168 C8 -154 -6 -148 -4 -134 C-2 -116 -20 -110 -20 -96 C-20 -78 -2 -64 4 -44 Z" fill="#5a3f2a"/>
+    <path d="M-9 -48 C-12 -64 -26 -76 -24 -98 M-10 -128 C-10 -140 0 -150 6 -162" fill="none" stroke="#8a6646" stroke-width="2" stroke-linecap="round" opacity=".8"/>
+    ${pad(-54, -122, 26, 15)}${pad(32, -132, 30, 16)}${pad(-2, -178, 30, 17)}${pad(44, -170, 18, 11)}
+    <path d="M-60 -48 H60 L54 -14 H-54 Z" fill="#2f5d73"/>
+    <path d="M-60 -48 H60 L59 -41 H-59 Z" fill="#4f86a0"/>
+    <path d="M-54 -14 H54 L52 -8 H-52 Z" fill="#244a5c"/>
+    <rect x="-48" y="-8" width="12" height="8" rx="2" fill="#244a5c"/><rect x="36" y="-8" width="12" height="8" rx="2" fill="#244a5c"/>
+    <path d="M-54 -38 Q0 -30 54 -38" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="3"/>
+    <ellipse cx="0" cy="-48" rx="58" ry="5" fill="#3b2a1b"/>
+    <ellipse cx="-20" cy="-49" rx="22" ry="3.6" fill="#5d8a35"/><ellipse cx="22" cy="-49" rx="18" ry="3.2" fill="#6f9b3f"/>
+    <circle cx="36" cy="-50" r="2.6" fill="#9a9488"/><circle cx="-38" cy="-50" r="2" fill="#9a9488"/>
+  </g>`;
 }
+
+function bookcaseSVG(games) {
+  const W = 360, H = 820;
+  // Leaning side rails, wider apart at the floor, like the real one.
+  const railL = (y) => 34 - (y / H) * 18, railR = (y) => W - railL(y), RW = 16;
+  const inL = (y) => railL(y) + RW / 2, inR = (y) => railR(y) - RW / 2;
+  const shelves = [70, 174, 420, 548, 702]; // top back rail, then shelf tops; the last is the cabinet top
+  const wood = (id, a, b) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
+  let s = `<svg class="bookcase" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><defs>
+    ${wood('wtop', '#c27b40', '#a8642f')}${wood('wfront', '#9a5828', '#6f3b17')}${wood('wcab', '#a8632f', '#7a4219')}${wood('wdraw', '#b56d35', '#94552a')}
+    <linearGradient id="wrail" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#6e3c19"/><stop offset=".45" stop-color="#b0692f"/><stop offset="1" stop-color="#7e461c"/></linearGradient>
+    <linearGradient id="bay" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="rgba(60,40,20,.16)"/><stop offset=".25" stop-color="rgba(60,40,20,.06)"/><stop offset="1" stop-color="rgba(60,40,20,.03)"/></linearGradient>
+    <pattern id="grain" width="40" height="8" patternUnits="userSpaceOnUse"><path d="M0 4 Q10 2 20 4 T40 4" stroke="rgba(60,30,10,.14)" fill="none"/></pattern>
+  </defs>`;
+  // Shadow the bookcase casts on the wall, and the open bays.
+  s += `<path d="M${railL(10) + 14} 20 H${railR(10) + 4} L${railR(H) + 10} ${H - 6} H${railL(H) + 14} Z" fill="rgba(60,40,20,.07)"/>`;
+  for (let i = 1; i < shelves.length; i++) {
+    const y0 = shelves[i - 1] + (i === 1 ? 0 : 16), y1 = shelves[i];
+    s += `<path d="M${inL(y0)} ${y0} H${inR(y0)} L${inR(y1)} ${y1} H${inL(y1)} Z" fill="url(#bay)"/>`;
+  }
+  // Back posts and the thin back rail under each shelf (you see them through the open shelving).
+  s += `<rect x="${inL(300) + 6}" y="${shelves[1]}" width="9" height="${shelves[4] - shelves[1]}" fill="#7a431c" opacity=".55"/><rect x="${inR(300) - 15}" y="${shelves[1]}" width="9" height="${shelves[4] - shelves[1]}" fill="#7a431c" opacity=".55"/>`;
+  // Top back rail with the rounded post tops above it.
+  s += `<rect x="${inL(70) - 2}" y="64" width="${inR(70) - inL(70) + 4}" height="12" rx="3" fill="url(#wfront)"/>`;
+  // Shelf boards: a lit top surface with depth, then the front edge.
+  const board = (y, isCab) => {
+    const l = inL(y) - 4, r = inR(y) + 4, d = 10;
+    return `<path d="M${l + 6} ${y - d} H${r - 6} L${r} ${y} H${l} Z" fill="url(#wtop)"/><path d="M${l + 6} ${y - d} H${r - 6} L${r} ${y} H${l} Z" fill="url(#grain)"/>
+      ${isCab ? '' : `<rect x="${l}" y="${y}" width="${r - l}" height="14" rx="2" fill="url(#wfront)"/><rect x="${l}" y="${y + 14}" width="${r - l}" height="6" fill="rgba(50,25,8,.18)"/>`}`;
+  };
+  // Items stand on shelves: games from the left of the second shelf, the bonsai in the open space.
+  const items = { 2: [], 3: [], 4: [] };
+  games.forEach((g, i) => items[i < 5 ? 2 : 4].push(g));
+  const bonsaiShelf = items[2].length <= 3 ? 2 : 3;
+  const itemSVG = (shelf) => {
+    const y = shelves[shelf] - 4;
+    let x = inL(y) + 14, out = '';
+    for (const g of items[shelf] || []) {
+      const h = g.h, w = g.w, top = y - h;
+      out += `<a href="${g.href}" class="gbox" aria-label="Open ${esc(g.title)} ${esc(g.sub || '')}"><g>
+        <ellipse cx="${x + w / 2 + 3}" cy="${y + 1}" rx="${w / 2 + 6}" ry="3.5" fill="rgba(40,20,5,.3)"/>
+        <path d="M${x + 2} ${top - 6} H${x + w + 6} L${x + w} ${top} H${x} Z" fill="${g.dark}"/>
+        <path d="M${x + w} ${top} L${x + w + 6} ${top - 6} V${y - 5} L${x + w} ${y} Z" fill="${g.dark}" opacity=".85"/>
+        <rect x="${x}" y="${top}" width="${w}" height="${h}" rx="2" fill="${g.color}"/>
+        <rect x="${x}" y="${top}" width="${w}" height="${h}" rx="2" fill="url(#grain)" opacity=".35"/>
+        <rect x="${x}" y="${top}" width="5" height="${h}" fill="rgba(255,255,255,.08)"/>
+        <rect x="${x}" y="${y - 16}" width="${w}" height="16" fill="${g.accent}" opacity=".9"/>
+        <image href="${g.icon}" x="${x + (w - 38) / 2}" y="${top + 8}" width="38" height="38"/>
+        <text transform="translate(${x + w / 2 - 3} ${y - 22}) rotate(-90)" font-family="Oswald, sans-serif" font-weight="600" font-size="19" letter-spacing="2" fill="${g.ink}" textLength="${h - 82}" lengthAdjust="spacingAndGlyphs">${esc(g.title.toUpperCase())}</text>
+        <text transform="translate(${x + w / 2 + 12} ${y - 22}) rotate(-90)" font-family="Oswald, sans-serif" font-size="10" letter-spacing="3" fill="${g.accent}">${esc((g.sub || '').toUpperCase())}</text>
+      </g></a>`;
+      x += w + 8;
+    }
+    if (shelf === bonsaiShelf) out += bonsaiSVG(Math.min(inR(y) - 74, Math.max(x + 70, (inL(y) + inR(y)) / 2 + 40)), y);
+    return out;
+  };
+  for (let i = 1; i < 4; i++) s += board(shelves[i]) + itemSVG(i + 1).replace(/^/, '');
+  // Cabinet with one big drawer and a long dark pull, on short splayed feet.
+  const cy = shelves[4], cl = inL(cy) - 4, cr = inR(H - 40) + 4;
+  s += board(cy, true);
+  s += `<path d="M${cl} ${cy} H${inR(cy) + 4} L${cr} ${H - 40} H${inL(H - 40) - 4} Z" fill="url(#wcab)"/>
+    <rect x="${cl + 12}" y="${cy + 12}" width="${cr - cl - 24}" height="${H - 40 - cy - 26}" rx="3" fill="url(#wdraw)" stroke="rgba(60,30,10,.45)" stroke-width="2"/>
+    <rect x="${cl + 12}" y="${cy + 12}" width="${cr - cl - 24}" height="${H - 40 - cy - 26}" rx="3" fill="url(#grain)"/>
+    <rect x="${(cl + cr) / 2 - 52}" y="${(cy + H - 40) / 2 - 4}" width="104" height="8" rx="4" fill="#2f2119"/><rect x="${(cl + cr) / 2 - 52}" y="${(cy + H - 40) / 2 - 4}" width="104" height="3" rx="2" fill="#5a4436"/>
+    <rect x="${inL(H - 40) - 4}" y="${H - 42}" width="${cr - inL(H - 40) + 4}" height="8" fill="#6f3b17"/>
+    <path d="M${inL(H - 34) + 8} ${H - 34} h14 l2 26 h-12 Z" fill="#7a421b"/><path d="M${inR(H - 34) - 22} ${H - 34} h14 l-4 26 h-12 Z" fill="#7a421b"/>`;
+  // The side rails go in front of everything, with rounded tops.
+  const rail = (f) => `<path d="M${f(14) - RW / 2} 22 Q${f(14)} 8 ${f(14) + RW / 2} 22 L${f(H) + RW / 2} ${H - 8} Q${f(H)} ${H - 2} ${f(H) - RW / 2} ${H - 8} Z" fill="url(#wrail)"/>`;
+  s += rail(railL) + rail(railR);
+  s += `<ellipse cx="${W / 2}" cy="${H - 4}" rx="${W / 2 - 10}" ry="6" fill="rgba(40,30,20,.18)"/>`;
+  return s + '</svg>';
+}
+
 function renderShelf() {
-  // Games fill the second shelf, then the fourth, like the real one.
-  const rows = [[], [], [], []];
-  SHELF_GAMES.forEach((g, i) => rows[i < 7 ? 1 : 3].push(g));
-  const shelf = (items, n) => `<div class="shelf s${n}"><div class="items">${items.map(shelfBox).join('')}</div><div class="board"></div></div>`;
   $app.innerHTML = `<div class="room">
     <h2 class="shelfhi">Pick a game, ${esc(player.name)}</h2>
-    <div class="bookcase">
-      <div class="rail l"></div><div class="rail r"></div>
-      ${rows.map((r, i) => shelf(r, i + 1)).join('')}
-      <div class="cabinet"><div class="drawer"><span class="pull"></span></div></div>
-      <div class="legs"><span></span><span></span></div>
-    </div>
-    <div class="floor"></div>
+    ${bookcaseSVG(SHELF_GAMES)}
   </div>`;
 }
 
