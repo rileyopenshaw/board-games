@@ -512,7 +512,10 @@ function boardSVG(v) {
     if (!sl) continue;
     const pick = pickUnits.has(u.key);
     const sel = ui.sel === u.key;
-    s += `<g class="unit ${pick ? 'pick' : ''} ${sel ? 'sel' : ''}" data-unit="${u.key}" transform="translate(${sl.cx},${sl.cy})"><g class="tk">${A.token(u, sl.r)}</g>`;
+    // The unit doing the shooting glows too, so both ends of the attack stand out.
+    const firing = play.active ? play.attacker === u.key : ui.mode?.attacker === u.key;
+    s += `<g class="unit ${pick ? 'pick' : ''} ${sel ? 'sel' : ''} ${firing ? 'firing' : ''}" data-unit="${u.key}" transform="translate(${sl.cx},${sl.cy})">${firing ? `<circle class="firering" r="${sl.r + 7}"/>` : ''}<g class="tk">${A.token(u, sl.r)}</g>`;
+    if (firing) s += `<g transform="translate(0,${-sl.r - 10})"><rect x="-30" y="-11" width="60" height="20" rx="10" fill="#c0281b" stroke="#fff" stroke-width="2"/><text y="4" font-size="12" text-anchor="middle" fill="#fff" font-family="Oswald" letter-spacing="1">FIRING</text></g>`;
     if (pick && pickUnits.get(u.key)) s += `<g transform="translate(0,${-sl.r - 9})"><rect x="-24" y="-11" width="48" height="20" rx="10" fill="#2b2a24" stroke="#f2c14e" stroke-width="2"/><text y="4" font-size="13" text-anchor="middle" fill="#fff" font-family="Oswald">${pickUnits.get(u.key)}</text></g>`;
     s += `</g>`;
   }
@@ -755,7 +758,9 @@ function renderGame() {
     <div class="objectives one">${objectiveBar(v, opp)}</div>
     <div class="boardbox"><div class="board-wrap" id="board">${boardSVG(v)}</div><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
     <div class="objectives one">${objectiveBar(v, me)}</div>
-    ${ui.mode && !ui.mode.noBar ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>` : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
+    ${ui.mode && !ui.mode.noBar ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? (ui.mode.confirmLabel === 'Fire'
+      ? `<button class="firebtn" id="mconfirm"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Fire</span></button>`
+      : `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>`) : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
     <section class="zone mine ${me} ${bidding ? 'bidpanel' : ''}">
       ${ui.mode && ui.mode.inspire ? inspirePicker(v) : `<div class="zrow"><div class="zlabel">Your play area</div>${playRow(v.me.play, me)}</div>`}
       ${bidTray(v)}
@@ -1371,8 +1376,11 @@ async function playEntry(l) {
   if (l.dice) {
     if (captions) setCaption({ side: l.side, text: text.split(' (needed')[0] + '.' });
     showBoard();
+    play.attacker = l.att || null;
+    refreshBoard({ bars: false });
     await tracer(l);
     await showDice(l);
+    play.attacker = null;
     await afterFx(l, true);
     const cas = casualtyOf(v, l);
     if (cas && !play.skip) await casualtyFx(cas);
@@ -2102,7 +2110,7 @@ function startAction(card, unit, a) {
       return [u.key, Math.round(E.hitChance(a.x, def) * 100) + '%'];
     });
     ui.mode = {
-      msg: `${label}. Tap an enemy unit. Labels show the chance to hit.`, pickUnits: pick,
+      msg: `${label}. Tap an enemy unit. Labels show the chance to hit.`, pickUnits: pick, attacker: unit.key,
       onUnit: (k) => {
         ui.sel = k;
         const u = v.units[k];

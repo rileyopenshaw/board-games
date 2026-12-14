@@ -531,3 +531,14 @@ body.casshake #app { animation: screenshake .45s linear; }
 .diceov.rollov:has(.diceres.hit) .dicebox { animation: hitflash .6s ease; }
 @keyframes hitflash { 0% { box-shadow: 0 0 0 0 rgba(192,40,27,.0); } 30% { box-shadow: 0 0 0 6px rgba(192,40,27,.7), 0 0 40px rgba(192,40,27,.6); } 100% { box-shadow: 0 6px 22px rgba(0,0,0,.3); } }
 @keyframes slam2 { 0% { opacity: 0; transform: scale(3) rotate(-8deg); } 60% { opacity: 1; transform: scale(.92) rotate(-3deg); } 100% { opacity: 1; transform: scale(1) rotate(-4deg); } }
+
+/* The attacking unit: a pulsing red ring and a FIRING tag. */
+.unit .firering { fill: none; stroke: #c0281b; stroke-width: 4; stroke-dasharray: 6 5; transform-box: fill-box; transform-origin: center; animation: firering 1.4s linear infinite; }
+@keyframes firering { 0% { transform: rotate(0) scale(1); opacity: 1; } 50% { transform: rotate(180deg) scale(1.08); opacity: .7; } 100% { transform: rotate(360deg) scale(1); opacity: 1; } }
+
+/* Fire: a red, glowing trigger with a crosshair. */
+.firebtn { display: inline-flex; align-items: center; gap: 8px; border: 2px solid #ff8a7a; border-radius: 10px; padding: 9px 18px; cursor: pointer; color: #fff; font-family: 'Oswald'; font-size: 20px; font-weight: 600; letter-spacing: 3px; text-transform: uppercase; background: linear-gradient(180deg, #e0301f, #8f1209); text-shadow: 0 1px 2px rgba(0,0,0,.5); box-shadow: 0 0 0 0 rgba(224,48,31,.7), inset 0 1px 0 rgba(255,255,255,.25); animation: firepulse 1.1s ease-in-out infinite, pop .3s cubic-bezier(.2,1.5,.4,1); flex: 0 0 auto; }
+.firebtn svg { animation: crosshair 2.4s linear infinite; }
+.firebtn:active { transform: scale(.94); background: linear-gradient(180deg, #b01f12, #6d0c05); }
+@keyframes firepulse { 0%,100% { box-shadow: 0 0 0 0 rgba(224,48,31,.75), 0 0 10px rgba(224,48,31,.6), inset 0 1px 0 rgba(255,255,255,.25); } 50% { box-shadow: 0 0 0 8px rgba(224,48,31,0), 0 0 22px rgba(255,60,40,.9), inset 0 1px 0 rgba(255,255,255,.25); } }
+@keyframes crosshair { to { transform: rotate(360deg); } }
