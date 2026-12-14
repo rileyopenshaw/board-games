@@ -500,13 +500,13 @@ const fogRowHtml = (fog, cls = '') => `<div class="suprow fogrow ${cls}"><div cl
 function casualtyRow(list, label) {
   const lost = (list || []).filter((c) => c.type !== 'FogOfWar');
   if (!lost.length) return '';
-  return `<div class="zrow casrow"><div class="zlabel">${label} <span class="cascount">${lost.length}</span></div><div class="caslist">${supplyRows(lost.map((c) => ({ ...c, id: '' })), (g) => fanStack(g, g.slice(0, 3), g.length), () => '')}</div></div>`;
+  return `<div class="zrow casrow"><div class="zlabel">${label} <span class="cascount">${lost.length}</span></div><div class="caslist">${supplyRows(lost.map((c) => ({ ...c, id: '' })), (g) => fanStack(g, g.slice(0, 4), g.length), () => '')}</div></div>`;
 }
 const lostCount = (list) => (list || []).filter((c) => c.type !== 'FogOfWar').length;
 
 function clusters(cards) {
   if (!cards.length) return '<p class="muted">Empty</p>';
-  return supplyRows(cards, (g) => fanStack(g, g.slice(0, 3), g.length), (fog) => fogRowHtml(fog));
+  return supplyRows(cards, (g) => fanStack(g, g.slice(0, 4), g.length), (fog) => fogRowHtml(fog));
 }
 
 // ------------------------------------------------------------------ board svg
@@ -810,7 +810,7 @@ function bolsterPicker(v) {
     const picked = g.filter((c) => b.picked.includes(c.id)).length;
     const left = g.length - picked;
     const can = ok.length > picked && !full;
-    const shown = g.filter((c) => !b.picked.includes(c.id)).slice(0, 3).map((c) => ({ ...c, id: '' }));
+    const shown = g.filter((c) => !b.picked.includes(c.id)).slice(0, 4).map((c) => ({ ...c, id: '' }));
     return `<div class="bstack ${ok.length ? '' : 'nope'} ${can ? 'can' : ''} ${picked ? 'has' : ''}" ${ok.length ? `data-bgroup="${esc(E.cardLabel(g[0]))}"` : ''}>${fanStack(g, shown, left)}</div>`;
   };
   const stacks = v.me.supply.length ? supplyRows(v.me.supply, stack, (fog) => fogRowHtml(fog.map((c) => ({ ...c, id: '' })), 'nope')) : '';
@@ -872,24 +872,41 @@ function showDiscard() {
 }
 
 // Hands shrink so four cards (or more, if you hold more) fit in one row without scrolling.
+// Cards are shrunk with the standard scale property plus negative margins (not CSS zoom, which
+// iPhone Safari handles differently), so every browser measures and animates them the same way.
+function shrink(el, z) {
+  el.style.scale = '';
+  el.style.marginRight = el.style.marginBottom = '';
+  if (z >= 0.999) return;
+  const w = el.offsetWidth, h = el.offsetHeight;
+  el.style.transformOrigin = 'top left';
+  el.style.scale = z.toFixed(3);
+  el.style.marginRight = (-(1 - z) * w).toFixed(1) + 'px';
+  el.style.marginBottom = (-(1 - z) * h).toFixed(1) + 'px';
+}
 function fitHands() {
   document.querySelectorAll('#app .hand').forEach((h) => {
-    const cards = [...h.children].filter((c) => c.matches('.card, .ohc, .cardback'));
-    if (!cards.length) return;
-    const gap = 6, natural = 132, focusW = 242;
-    const focus = cards.find((c) => c.classList.contains('focus'));
-    const n = Math.max(4, cards.length), avail = h.clientWidth - 8 - gap * (cards.length - 1);
+    const items = [...h.children].filter((c) => c.matches('.card, .ohc, .cardback, .cardwrap'));
+    if (!items.length) return;
+    // In a card with a Bid button, only the card shrinks; the button keeps its size.
+    const cardOf = (it) => (it.matches('.cardwrap') ? it.querySelector('.card') || it : it);
+    items.forEach((it) => shrink(cardOf(it), 1));
+    const gap = 6, natural = Math.max(...items.map((it) => cardOf(it).offsetWidth || 132)) || 132;
+    const focus = items.find((it) => cardOf(it).classList.contains('focus'));
+    const cs = getComputedStyle(h), n = Math.max(4, items.length), width = h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
     if (!focus) {
-      const z = Math.min(1, (h.clientWidth - 8 - gap * (n - 1)) / (n * natural));
-      h.style.setProperty('--hz', z.toFixed(3));
-      cards.forEach((c) => (c.style.zoom = ''));
+      const z = Math.min(1, (width - gap * (n - 1)) / (n * natural));
+      items.forEach((it) => shrink(cardOf(it), z));
       return;
     }
     // The opened card takes most of the row; the rest shrink beside it so nothing is pushed off.
-    const others = cards.length - 1;
-    const fz = Math.min(1, (others ? avail * 0.62 : avail) / focusW);
-    const oz = others ? Math.min(1, (avail - focusW * fz) / (others * natural)) : 1;
-    cards.forEach((c) => (c.style.zoom = c === focus ? fz.toFixed(3) : oz.toFixed(3)));
+    const fw = cardOf(focus).offsetWidth, others = items.filter((it) => it !== focus);
+    const avail = width - gap * (items.length - 1);
+    const fz = Math.min(1, (others.length ? avail * 0.62 : avail) / fw);
+    const ow = others.length ? Math.max(...others.map((it) => cardOf(it).offsetWidth)) : natural;
+    const oz = others.length ? Math.min(1, (avail - fw * fz) / (others.length * ow)) : 1;
+    shrink(cardOf(focus), fz);
+    others.forEach((it) => shrink(cardOf(it), oz));
   });
 }
 addEventListener('resize', () => fitHands());
@@ -952,14 +969,14 @@ function renderGame() {
       ? `<button class="firebtn${ui.mode.fireShown ? '' : ' first'}" id="mconfirm"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Fire</span></button>`
       : `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>`) : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
     <section class="zone mine ${me} ${bidding ? 'bidpanel' : ''}">
+      ${bidTray(v)}
       <div class="row handhead"><h3>Your hand</h3>
         ${v.canUndo ? '<button class="btn small ghost" id="undo">Undo</button>' : ''}
         ${myTurn() ? `<button class="btn small ${ui.endArm ? 'armed' : ''}" id="endturn">${ui.endArm ? 'Tap to confirm' : 'End turn'}</button>` : ''}</div>
       ${myTurn() && ui.endArm ? `<div class="endwarn">End your turn? ${ui.endArm > 0 ? `Your ${ui.endArm} unplayed card${ui.endArm > 1 ? 's go' : ' goes'} to your discard pile. ` : ''}Tap again to confirm.</div>` : ''}
       ${myTurn() && !ui.focus && !ui.mode ? '<div class="hint">Tap a card to see what it can do.</div>' : ''}
-      <div class="hand ${bidding ? 'bidhand' : ''} ${ui.focus ? 'focushand' : ''}" id="hand" data-zone="${me}-hand">${handList.map(handCard).join('') || '<p class="muted">No cards in hand.</p>'}</div>
+      <div class="hand ${bidding ? 'bidhand' : ''} ${ui.focus ? 'focushand' : ''} ${myTurn() || (bidding && !v.bids.mineDone) ? 'yourmove' : ''}" id="hand" data-zone="${me}-hand">${handList.map(handCard).join('') || '<p class="muted">No cards in hand.</p>'}</div>
       <div class="zrow piles">${pile('deck', me, v)}${pile('discard', me, v)}</div>
-      ${bidTray(v)}
       ${bidding ? `<div class="bidhead"><b>Initiative bidding</b><span>Bid one card. The higher number goes first this round${v.initiative ? `, and a tie stays with ${v.initiative === v.you ? 'you' : E.SIDE_NAME[v.initiative]}` : ''}. Your bid card is discarded. ${v.bids.mineDone ? 'Tap a card in your hand to swap it in, or tap your bid card to take it back.' : 'Tap a card to raise it, then tap Bid.'}</span></div>` : ''}
       ${ui.mode && ui.mode.inspire ? inspirePicker(v) : `<div class="zrow"><div class="zlabel">Your play area</div>${playRow(v.me.play, me)}</div>`}
       ${ui.mode && ui.mode.bolster ? bolsterPicker(v) : `<div class="zrow"><div class="zlabel">Your supply</div><div data-zone="${me}-supply">${clusters(v.me.supply)}</div></div>`}
@@ -1161,18 +1178,16 @@ async function shuffleIntro() {
 
 // Cards drawn into a hand: each one leaves the deck face down, glides to its place and turns over.
 // They come one at a time, after anything leaving the hand has gone.
-function drawCardsFx(draws, delay) {
+async function drawCardsFx(draws, delay) {
   draws.forEach(([el]) => (el.style.visibility = 'hidden'));
   const mine = draws.filter(([, sd]) => sd === current.view.you);
   let lead = delay;
   if (mine.length) {
+    if (delay) { await sleep(delay); lead = 0; }
     // Keep both your deck and your hand on screen while the cards come off the deck.
     const h = document.getElementById('hand'), dk = document.querySelector(`#app [data-zone="${current.view.you}-deck"]`);
     const r = h && h.getBoundingClientRect(), d = dk && dk.getBoundingClientRect();
-    if (r) {
-      const top = Math.min(r.top, d ? d.top : r.top), bottom = Math.max(r.bottom, d ? d.bottom : r.bottom);
-      if (top < 110 || bottom > innerHeight - 10) { window.scrollBy({ top: (top + bottom) / 2 - innerHeight / 2 - 20, behavior: 'smooth' }); lead += 550; }
-    }
+    if (r) await bringIntoView(Math.min(r.top, d ? d.top : r.top), Math.max(r.bottom, d ? d.bottom : r.bottom), 110);
   }
   draws.forEach(([el, side], i) => setTimeout(() => {
     if (!el.isConnected) return;
@@ -1184,6 +1199,8 @@ function drawCardsFx(draws, delay) {
     g.innerHTML = cardBack(side, 'full');
     const back = g.firstElementChild;
     Object.assign(back.style, { position: 'fixed', left: b.left + 'px', top: b.top + 'px', margin: 0, zIndex: 60, pointerEvents: 'none', transformOrigin: 'top left', boxSizing: 'border-box', width: b.width + 'px', height: b.height + 'px' });
+    const mark = back.querySelector('svg');
+    if (mark) Object.assign(mark.style, { width: b.width * 0.5 + 'px', height: b.width * 0.5 + 'px' });
     document.body.appendChild(back);
     const sx = Math.min(d.width, 70) / b.width;
     back.animate([
@@ -1198,9 +1215,19 @@ function drawCardsFx(draws, delay) {
   }, lead + i * 340));
 }
 
+// Bring a vertical band of the page (screen coordinates) into view and wait until scrolling has
+// really stopped, so animations measure positions that won't move under them.
+async function bringIntoView(top, bottom, margin = 100) {
+  if (top >= margin && bottom <= innerHeight - 10) return false;
+  window.scrollBy({ top: (top + bottom) / 2 - innerHeight / 2, behavior: reduceMotion() ? 'auto' : 'smooth' });
+  let last = -1, still = 0;
+  for (let i = 0; i < 30 && still < 3; i++) { await sleep(50); still = window.scrollY === last ? still + 1 : 0; last = window.scrollY; }
+  return true;
+}
+
 // How much an element is shrunk by CSS zoom (hand and supply cards are). Transforms on a zoomed
 // element are scaled by the same amount, so animation distances are divided by it.
-const czoom = (el) => el.currentCSSZoom || (el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1) || 1;
+const czoom = (el) => (el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1) || 1;
 
 function animateCards(before) {
   if (ui.skipAnim) return;
@@ -1309,8 +1336,13 @@ function wireGame() {
     const id = b.dataset.id;
     ui.bidPick = null;
     if (b.dataset.bidact === 'remove') return send({ type: 'unbid' });
-    flyBid(id);
-    send({ type: 'bid', card: id });
+    // Get the bid slots and your hand on screen together first, then the card flies up.
+    (async () => {
+      const tray = document.querySelector('#bidmine'), hand = document.getElementById('hand');
+      if (tray && hand) await bringIntoView(tray.getBoundingClientRect().top, hand.getBoundingClientRect().bottom, 110);
+      flyBid(id);
+      send({ type: 'bid', card: id });
+    })();
   }));
   document.querySelectorAll('[data-fclose]').forEach((b) => (b.onclick = (e) => { e.stopPropagation(); ui.focus = null; ui.mode = null; ui.sel = null; ui.cardSel = null; renderGame(); }));
   document.querySelectorAll('[data-fact]').forEach((b) => (b.onclick = (e) => {
@@ -1984,8 +2016,8 @@ async function flyBolster() {
   if (!cards.length || !pileEl || reduceMotion()) return;
   // Bring the lineup and the pile into view together if they aren't already.
   const top = Math.min(pileEl.getBoundingClientRect().top, cards[0].getBoundingClientRect().top);
-  const bottom = Math.max(pileEl.getBoundingClientRect().bottom, cards[0].getBoundingClientRect().bottom);
-  if (top < 60 || bottom > innerHeight - 10) { window.scrollBy({ top: (top + bottom) / 2 - innerHeight / 2, behavior: 'smooth' }); await wait(500); }
+  const bottom = Math.max(pileEl.getBoundingClientRect().bottom, cards[cards.length - 1].getBoundingClientRect().bottom);
+  await bringIntoView(top, bottom, 70);
   const dst = pileEl.getBoundingClientRect();
   cards.forEach((c, i) => {
     const r = c.getBoundingClientRect(), id = c.dataset.card;
@@ -2465,12 +2497,14 @@ function flyBid(id) {
   const wrap = src.closest('.cardwrap') || src;
   if (!dst || reduceMotion()) { wrap.style.visibility = 'hidden'; return; }
   // Measure the card as it sits in the hand, without the raised lift, so the flight starts exactly there.
+  src.style.transition = 'none';
   src.classList.remove('raised');
+  void src.offsetWidth;
   const a = src.getBoundingClientRect(), b = dst.getBoundingClientRect(), z = czoom(src);
   const ghost = src.cloneNode(true);
   ghost.classList.remove('bid', 'sel', 'raised');
   ghost.classList.add('flying');
-  Object.assign(ghost.style, { position: 'fixed', left: a.left + 'px', top: a.top + 'px', width: a.width / z + 'px', margin: 0, zIndex: 60, transformOrigin: 'top left', zoom: '' });
+  Object.assign(ghost.style, { position: 'fixed', left: a.left + 'px', top: a.top + 'px', width: src.offsetWidth + 'px', margin: 0, zIndex: 60, transformOrigin: 'top left', scale: '', zoom: '' });
   document.body.appendChild(ghost);
   wrap.style.visibility = 'hidden';
   ui.flyingBid = id;
