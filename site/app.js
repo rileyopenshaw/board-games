@@ -3060,7 +3060,7 @@ function openSheet(html, wire) {
   $sheet.onclick = (e) => { if (e.target === $sheet) closeSheet(); };
   wire && wire($sheet);
 }
-function closeSheet() { $sheet.classList.add('hidden'); $sheet.innerHTML = ''; }
+function closeSheet() { $sheet.classList.add('hidden'); $sheet.innerHTML = ''; document.getElementById('drawer')?.classList.remove('opening'); }
 function confirmSheet(text, label, fn) {
   openSheet(`<p>${esc(text)}</p><button class="opt" id="ok"><b>${esc(label)}</b></button><button class="opt" id="no">Cancel</button>`, (s) => {
     s.querySelector('#ok').onclick = () => { closeSheet(); fn(); };
