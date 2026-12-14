@@ -1263,6 +1263,8 @@ function animateCards(before) {
     if (!a && el.closest('#hand')) { draws.push([el, v.you]); continue; }
     if (!a && el.closest('.hand.opp')) { draws.push([el, E.other(v.you)]); continue; }
     if (!a && el.closest('.bolsterpick')) continue; // lined up for a bolster: it drops in on its own
+    // A supply card still in the same supply only shifted with the page layout: nothing to show.
+    if (a && el.closest('.supgrid') && before.where && before.where[id] && before.where[id] === zoneOf(v, id)) continue;
     if (!a) {
       // New on screen: it came from the pile it was in, or a deck or hidden hand.
       const z = (before.where && before.where[id]) || (id.startsWith(v.you) ? `${v.you}-deck` : `${E.other(v.you)}-hand`);
@@ -1302,7 +1304,9 @@ function animateCards(before) {
   const backs = [...document.querySelectorAll('#app .hand.opp > .cardback')];
   const drawnBacks = backs.length && !v.them.hand ? Math.max(0, backs.length - before.oppHand) : 0;
   backs.slice(backs.length - drawnBacks).forEach((el) => draws.push([el, E.other(v.you)]));
-  if (moves.length + draws.length > 40) return; // a full redraw (new game or new side): no animation
+  // A huge redraw (new game) only deals the cards; the rest just appears.
+  if (moves.length > 40) moves.length = 0;
+  if (draws.length > 16) return;
   moves.forEach((f) => f());
   if (draws.length) drawCardsFx(draws, outs ? 750 : moves.length ? 350 : 0);
 }
