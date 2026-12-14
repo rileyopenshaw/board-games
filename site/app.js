@@ -813,6 +813,24 @@ function showDiscard() {
 let trails = []; // [{ side, tiles: [from, ...path] }]
 const SIDE_SCROLLERS = ['#hand', '.hand.opp', '#board', '.iplay', '.blineup', '.zone.mine .playrow', '.zone.them .playrow'];
 
+// The battle log, one fold per round (newest round on top, entries in the order they happened).
+function logRounds(v) {
+  const rounds = new Map();
+  for (const l of v.log) {
+    if (!rounds.has(l.round)) rounds.set(l.round, []);
+    rounds.get(l.round).push(l);
+  }
+  const open = (ui.logRounds ||= {});
+  const line = (l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d === 0 ? 10 : d}</b>`).join('')}</span> ` : ''}${esc(narrate(l, v.tiles))}</div>`;
+  return `<div class="logrounds">${[...rounds.entries()].sort((a, b) => b[0] - a[0]).map(([r, ls]) => {
+    const rev = ls.find((l) => l.reveal);
+    const acts = ls.filter((l) => l.card && !/entered the board/.test(l.text)).length;
+    const isOpen = open[r] ?? (r === current.view.round); // the current round starts open
+    const sub = r ? [rev ? `${E.SIDE_NAME[rev.reveal.init]} initiative` : r === v.round && v.phase === 'bid' ? 'Bidding' : '', acts ? `${acts} action${acts === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') : '';
+    return `<details class="loground" data-round="${r}" ${isOpen ? 'open' : ''}><summary><b>${r ? `Round ${r}` : 'Setup'}</b><span>${sub}</span></summary><div class="log">${ls.map(line).join('')}</div></details>`;
+  }).join('')}</div>`;
+}
+
 function renderGame() {
   const v0 = current.view;
   if (!v0) return;
@@ -859,7 +877,7 @@ function renderGame() {
       <div class="zrow piles">${pile('deck', me, v)}${pile('discard', me, v)}</div>
       ${ui.mode && ui.mode.bolster ? bolsterPicker(v) : `<div class="zrow"><div class="zlabel">Your supply</div><div data-zone="${me}-supply">${clusters(v.me.supply)}</div></div>`}
     </section>
-    <details class="panel logpanel" ${ui.logOpen ? 'open' : ''}><summary>Battle log</summary><div class="log">${lastLog.map((l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d}</b>`).join('')}</span> ` : ''}${esc(narrate(l, v.tiles))}</div>`).join('')}</div></details>
+    <details class="panel logpanel" ${ui.logOpen ? 'open' : ''}><summary>Battle log</summary>${logRounds(v)}</details>
     <div class="row footrow"><span class="muted small">Scenario ${v.scenario}. ${esc(v.scenarioName)}</span><a class="btn ghost small" href="#">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}${v.winner ? '<button class="btn ghost small" id="seewin">Victory screen</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
   </div>`;
   wireGame();
@@ -1174,7 +1192,9 @@ function wireGame() {
     startAction(card, unit, ct.actions.find((x) => x.k === k));
   }));
   const lp = document.querySelector('.logpanel');
-  if (lp) lp.ontoggle = () => { ui.logOpen = lp.open; };
+  if (lp) lp.ontoggle = (e) => { if (e.target === lp) ui.logOpen = lp.open; };
+  // Remember only the folds you open or close yourself.
+  document.querySelectorAll('.loground > summary').forEach((sm) => (sm.onclick = () => { const d = sm.parentElement; setTimeout(() => ((ui.logRounds ||= {})[d.dataset.round] = d.open)); }));
   const un = document.getElementById('undo');
   if (un) un.onclick = () => { if (!play.active) send({ type: 'undo' }); };
   document.getElementById('rotate').onclick = () => { ui.rot = ((ui.rot ?? 0) + 90) % 360; setRot(ui.rot); renderGame(); };
