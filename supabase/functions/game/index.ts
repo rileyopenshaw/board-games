@@ -153,12 +153,28 @@ Deno.serve(async (req) => {
         await writeViews(g, state);
         return json({ game: g });
       }
+      // Invite a named player: they get a notification and an invite in their lobby.
+      let opp: any = null;
+      if (body.opponent) {
+        const { data: o } = await admin.from('players').select('id, name').eq('id', String(body.opponent)).maybeSingle();
+        if (!o) return json({ error: 'That player was not found.' }, 400);
+        if (o.id === user.id) return json({ error: 'Pick someone else, or start a test game.' }, 400);
+        opp = o;
+      }
       for (let attempt = 0; attempt < 5; attempt++) {
-        const row: any = { code: code(), scenario, status: 'waiting' };
+        const row: any = { code: code(), scenario, status: 'waiting', invited_player: opp ? opp.id : null };
         if (side === 'US') { row.us_player = user.id; row.us_name = displayName; }
         else { row.de_player = user.id; row.de_name = displayName; }
         const { data, error } = await admin.from('games').insert(row).select().single();
-        if (!error) return json({ game: data });
+        if (!error) {
+          if (opp) {
+            const sc = (SCENARIOS as any)[scenario];
+            const job = pushTo(opp.id, { title: 'Undaunted: you have been challenged', body: `${displayName} challenges you to ${sc.name}. You would play ${side === 'US' ? 'Germany' : 'America'}. Tap to answer.`, url: './#undaunted', tag: 'invite-' + data.id });
+            const rt = (globalThis as any).EdgeRuntime;
+            if (rt && rt.waitUntil) rt.waitUntil(job.catch(() => {}));
+          }
+          return json({ game: data });
+        }
         if (!String(error.message).includes('duplicate')) throw error;
       }
       return json({ error: 'Could not create a game code. Try again.' }, 500);
@@ -166,10 +182,13 @@ Deno.serve(async (req) => {
 
     if (op === 'join') {
       const c = String(body.code || '').trim().toUpperCase();
-      const { data: game } = await admin.from('games').select('*').eq('code', c).maybeSingle();
-      if (!game) return json({ error: 'No game with that code.' }, 404);
+      const { data: game } = body.gameId
+        ? await admin.from('games').select('*').eq('id', String(body.gameId)).maybeSingle()
+        : await admin.from('games').select('*').eq('code', c).maybeSingle();
+      if (!game) return json({ error: 'That battle is no longer open.' }, 404);
       if (game.us_player === user.id || game.de_player === user.id) return json({ game });
       if (game.status !== 'waiting') return json({ error: 'That game already has two players.' }, 400);
+      if (game.invited_player && game.invited_player !== user.id) return json({ error: 'That invite was for someone else.' }, 403);
       const patch: any = { status: 'active' };
       if (!game.us_player) { patch.us_player = user.id; patch.us_name = displayName; }
       else { patch.de_player = user.id; patch.de_name = displayName; }
@@ -181,6 +200,18 @@ Deno.serve(async (req) => {
       await writeViews(updated, state);
       turnAlerts(updated, { winner: null, phase: 'none', active: null, round: 0, bids: {} }, state, user.id);
       return json({ game: updated });
+    }
+
+    if (op === 'decline') {
+      const { data: game } = await admin.from('games').select('*').eq('id', String(body.gameId)).maybeSingle();
+      if (!game || game.status !== 'waiting' || game.invited_player !== user.id) return json({ error: 'That invite is no longer open.' }, 404);
+      await admin.from('games').delete().eq('id', game.id);
+      const host = game.us_player || game.de_player;
+      const sc = (SCENARIOS as any)[game.scenario];
+      const job = pushTo(host, { title: 'Undaunted: challenge declined', body: `${displayName} passed on ${sc ? sc.name : 'your battle'} for now.`, url: './#undaunted', tag: 'invite-' + game.id });
+      const rt = (globalThis as any).EdgeRuntime;
+      if (rt && rt.waitUntil) rt.waitUntil(job.catch(() => {}));
+      return json({ ok: true });
     }
 
     if (op === 'act') {

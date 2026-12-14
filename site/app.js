@@ -61,7 +61,7 @@ function route() {
   seen = { gameId: null, logN: null, points: null };
   play.pendingFrom = null;
   ui = { mode: null, sel: null };
-  document.body.classList.remove('onshelf');
+  document.body.classList.remove('onshelf', 'inlobby');
   if (!player) return renderPicker();
   const m = location.hash.match(/^#game\/(.+)$/);
   if (m) return openGame(m[1]);
@@ -256,6 +256,7 @@ function bookcaseSVG(games) {
         <image href="${g.icon}" x="${x + (w - 38) / 2}" y="${top + 8}" width="38" height="38"/>
         <text transform="translate(${x + w / 2 - 3} ${y - 22}) rotate(-90)" font-family="Oswald, sans-serif" font-weight="600" font-size="19" letter-spacing="2" fill="${g.ink}" textLength="${h - 82}" lengthAdjust="spacingAndGlyphs">${esc(g.title.toUpperCase())}</text>
         <text transform="translate(${x + w / 2 + 12} ${y - 22}) rotate(-90)" font-family="Oswald, sans-serif" font-size="10" letter-spacing="3" fill="${g.accent}">${esc((g.sub || '').toUpperCase())}</text>
+        <g class="gbadge" data-badge="${g.id}" transform="translate(${x + w + 2} ${top - 4})"></g>
       </g></a>`;
       x += w + 8;
     }
@@ -301,6 +302,7 @@ function renderShelf() {
     setTimeout(openSettings, 380);
   };
   d.onclick = open;
+  shelfBadges();
   d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
 }
 
@@ -347,6 +349,21 @@ async function pullFromShelf(a, g) {
   await cover.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-out', fill: 'forwards' }).finished;
   cover.remove();
   document.body.classList.remove('pulling');
+}
+
+// A red badge on a game's box when a challenge or your move is waiting in it.
+async function shelfBadges() {
+  const me = player.id;
+  const { data: games } = await sb.from('games').select('id, status, phase, active_side, us_player, de_player, invited_player').or(`us_player.eq.${me},de_player.eq.${me},invited_player.eq.${me}`).neq('status', 'over');
+  if (!games) return;
+  const act = games.filter((g) => g.status === 'active' && g.us_player !== g.de_player);
+  const ids = act.filter((g) => g.phase === 'bid').map((g) => g.id);
+  const { data: vrows } = ids.length ? await sb.from('game_views').select('game_id, view').in('game_id', ids).eq('user_id', me) : { data: [] };
+  const bidDone = Object.fromEntries((vrows || []).map((r) => [r.game_id, !!r.view?.bids?.mineDone]));
+  const n = games.filter((g) => g.status === 'waiting' && g.invited_player === me).length
+    + act.filter((g) => (g.phase === 'bid' ? !bidDone[g.id] : g.active_side === (g.us_player === me ? 'US' : 'DE'))).length;
+  const b = document.querySelector('[data-badge="undaunted"]');
+  if (b && n) b.innerHTML = `<circle r="13" fill="#c8321f" stroke="#fff" stroke-width="2.5"/><text y="5" text-anchor="middle" font-family="Oswald, sans-serif" font-size="15" font-weight="600" fill="#fff">${n}</text>`;
 }
 
 // Everything that used to be in the top bar or the lobby lives in the drawer.
@@ -450,62 +467,176 @@ async function renderAlerts() {
   };
 }
 
+// ------------------------------------------------------------------ the Undaunted lobby (War Room)
+// A small map of a scenario drawn from its real tiles, for cards and the header.
+const miniCache = new Map();
+function miniMap(n, maxW, maxH) {
+  const key = `${n}:${maxW}:${maxH}`;
+  if (miniCache.has(key)) return miniCache.get(key);
+  const sc = E.SCENARIOS[n], h = sc.orient === 'h';
+  const pos = {};
+  for (const t of sc.tiles) pos[t.id] = h ? { x: (t.row * TW) / 2, y: t.col * TH } : { x: t.col * TW, y: (t.row * TH) / 2 };
+  const ends = A.riverEnds(sc.tiles, pos, TW, TH);
+  const W = Math.max(...Object.values(pos).map((p) => p.x)) + TW, H = Math.max(...Object.values(pos).map((p) => p.y)) + TH;
+  let g = '';
+  for (const t of sc.tiles) {
+    g += `<g transform="translate(${pos[t.id].x} ${pos[t.id].y})">${A.tileArt(t, TW, TH, ends[t.id])}<rect x="1" y="1" width="${TW - 2}" height="${TH - 2}" fill="none" stroke="rgba(30,30,20,.35)" stroke-width="3"/>`;
+    if (t.obj) g += `<g transform="translate(${TW - 30} 30)"><circle r="20" fill="#f2c14e" stroke="#7a5a10" stroke-width="4"/><text y="9" text-anchor="middle" font-family="Oswald" font-size="26" font-weight="600" fill="#3a2a05">${t.obj}</text></g>`;
+    g += '</g>';
+  }
+  const k = Math.min(maxW / W, maxH / H);
+  const out = `<svg class="minimap" width="${Math.round(W * k)}" height="${Math.round(H * k)}" viewBox="0 0 ${W} ${H}">${g}</svg>`;
+  miniCache.set(key, out);
+  return out;
+}
+const objText = (o) => (o.type === 'pin' ? 'Pin the enemy' : `First to ${o.points} points`);
+const sideIcon = (side, c = '#f3e9cf', sz = 14) => side === 'US'
+  ? `<svg width="${sz}" height="${sz}" viewBox="-10 -10 20 20"><path d="M0 -9 L2.6 -3 L9 -2.8 L4 1.4 L5.6 8 L0 4.4 L-5.6 8 L-4 1.4 L-9 -2.8 L-2.6 -3Z" fill="${c}"/></svg>`
+  : `<svg width="${sz}" height="${sz}" viewBox="-10 -10 20 20"><path d="M-3 -9 H3 V-3 H9 V3 H3 V9 H-3 V3 H-9 V-3 H-3Z" fill="${c}" stroke="#222" stroke-width="1"/></svg>`;
+const AV_COLORS = ['#3f5a33', '#2f4b56', '#7a4a2a', '#5a3f6b', '#6b5a2a', '#2a5a5a'];
+const avColor = (name) => AV_COLORS[[...String(name || '?')].reduce((a, c) => a + c.charCodeAt(0), 0) % AV_COLORS.length];
+const avatar = (name) => `<span class="av" style="background:${avColor(name)}">${esc(String(name || '?').slice(0, 1).toUpperCase())}</span>`;
+function lobbyPrefs() { try { return { scen: 1, side: 'US', opp: null, ...JSON.parse(localStorage.getItem('un-lobby') || '{}') }; } catch { return { scen: 1, side: 'US', opp: null }; } }
+function saveLobbyPrefs(p) { try { localStorage.setItem('un-lobby', JSON.stringify(p)); } catch {} }
+
+// What the other side did last, told as a line of the battle story.
+function lastLine(view) {
+  const opp = E.other(view.you);
+  const skip = /ended their turn|initiative card|took back|Round \d+ begins|shuffled/;
+  const l = [...(view.log || [])].reverse().find((x) => x.side === opp && !skip.test(x.text));
+  if (!l) return view.phase === 'bid' ? 'Choosing initiative cards.' : '';
+  try { const t = narrate(l, view.tiles); return t.length > 120 ? t.slice(0, 117).replace(/\s+\S*$/, '') + '…' : t; } catch { return l.text; }
+}
+
 async function renderLobby() {
-  $app.innerHTML = `
-  <a class="backshelf" href="#">← Back to the shelf</a>
-  <div class="panel">
-    <h2>New battle</h2>
-    <div class="row">
-      <div><label>Scenario</label><select id="scen">${Object.entries(E.SCENARIOS).map(([k, s]) => `<option value="${k}">${k}. ${esc(s.name)}</option>`).join('')}</select></div>
-      <div><label>Your side</label><select id="side"><option value="US">US</option><option value="DE">Germany</option></select></div>
-    </div>
-    <div class="row" style="margin-top:12px"><button class="btn us" id="create">Create game</button><button class="btn ghost" id="solo">Test game (play both sides)</button></div>
+  document.body.classList.add('inlobby');
+  const me = player.id, prefs = lobbyPrefs();
+  $app.innerHTML = '<div class="warroom"><p class="muted center" style="padding:40px">Loading the war room…</p></div>';
+  const [{ data: games }, { data: players }] = await Promise.all([
+    sb.from('games').select('*').or(`us_player.eq.${me},de_player.eq.${me},invited_player.eq.${me}`).order('updated_at', { ascending: false }),
+    sb.from('players').select('id, name').order('name'),
+  ]);
+  if (location.hash !== '#undaunted') return;
+  const all = games || [];
+  const live = all.filter((g) => g.status === 'active' && g.us_player !== g.de_player);
+  const ids = all.filter((g) => g.status !== 'waiting').map((g) => g.id);
+  const { data: vrows } = ids.length ? await sb.from('game_views').select('game_id, view').in('game_id', ids).eq('user_id', me) : { data: [] };
+  const views = Object.fromEntries((vrows || []).map((r) => [r.game_id, r.view.solo ? r.view.US : r.view]));
+  if (location.hash !== '#undaunted') return;
+
+  const mySide = (g) => (g.us_player === me ? 'US' : 'DE');
+  const oppName = (g) => (mySide(g) === 'US' ? g.de_name : g.us_name);
+  const myMove = (g) => g.status === 'active' && (g.us_player === g.de_player || (g.phase === 'bid' ? !views[g.id]?.bids?.mineDone : g.active_side === mySide(g)));
+  const invites = all.filter((g) => g.status === 'waiting' && g.invited_player === me);
+  const sent = all.filter((g) => g.status === 'waiting' && g.invited_player !== me);
+  const active = all.filter((g) => g.status === 'active');
+  const mine = active.filter(myMove), theirs = active.filter((g) => !myMove(g));
+  const done = all.filter((g) => g.status === 'over');
+  const wins = done.filter((g) => g.us_player !== g.de_player && g.winner === mySide(g)).length;
+  const fought = done.filter((g) => g.us_player !== g.de_player).length;
+
+  const bar = (n, of, col) => `<div class="segbar">${Array.from({ length: Math.max(1, of) }, (_, i) => `<span style="background:${i < n ? col : 'rgba(255,255,255,.16)'}"></span>`).join('')}</div>`;
+  const scoreRows = (g, v) => {
+    if (!v) return '';
+    const me2 = v.you, op = E.other(me2), o1 = v.objectives[me2], o2 = v.objectives[op];
+    const row = (who, side, o, col) => o.type === 'pin' ? `<div class="dscore"><span class="os">${who}</span><span class="pin">Pin the enemy</span></div>` : `<div class="dscore"><span class="os">${who}</span>${bar(v.points[side], o.points, col)}<span class="os">${v.points[side]}/${o.points}</span></div>`;
+    return row('You', me2, o1, '#f2c14e') + row('Them', op, o2, '#c9775a');
+  };
+  const dispatch = (g, hot) => {
+    const v = views[g.id], solo = g.us_player === g.de_player, side = mySide(g);
+    const status = solo ? 'Test game' : g.phase === 'bid' ? (hot ? 'Pick your initiative card' : `${esc(oppName(g))} is bidding`) : hot ? `Round ${g.round}` : `${esc(oppName(g))} is moving`;
+    return `<a class="disp ${hot ? 'hot' : ''}" href="#game/${g.id}">
+      <div class="dmap">${miniMap(g.scenario, 104, 118)}</div>
+      <div class="dbody">
+        <div class="os dtop">${g.scenario}. ${esc(E.SCENARIOS[g.scenario]?.name || '')}</div>
+        <div class="dvs">${solo ? '<span>You vs yourself</span>' : `${avatar(oppName(g))}<span>vs <b>${esc(oppName(g))}</b></span>`}${solo ? '' : `<span class="side">${sideIcon(side, '#f3e9cf', 11)} ${side === 'US' ? 'America' : 'Germany'}</span>`}</div>
+        ${scoreRows(g, v)}
+        ${v && !solo ? `<div class="dlast">${esc(lastLine(v))}</div>` : ''}
+      </div>
+      ${hot ? `<div class="stamp os">${g.phase === 'bid' ? 'Bid now' : 'Your move'}</div>` : `<div class="wait os">${status}</div>`}
+    </a>`;
+  };
+  const invite = (g) => {
+    const host = g.us_player ? g.us_name : g.de_name, side = g.us_player ? 'DE' : 'US', sc = E.SCENARIOS[g.scenario];
+    return `<div class="invite"><div class="ihead">${avatar(host)}<div><b>${esc(host)}</b> challenges you<div class="isub">${g.scenario}. ${esc(sc?.name || '')} · you play ${sideIcon(side, '#2b3424', 12)} ${side === 'US' ? 'America' : 'Germany'}</div></div></div>
+      <div class="imap">${miniMap(g.scenario, 300, 120)}</div>
+      <div class="ibtns"><button class="btn ghost" data-decline="${g.id}">Not now</button><button class="btn accept" data-accept="${g.id}">Accept the challenge</button></div></div>`;
+  };
+  const sentCard = (g) => {
+    const who = (players || []).find((p) => p.id === g.invited_player)?.name || 'your friend';
+    return `<div class="sentinv">${avatar(who)}<div><b>Waiting for ${esc(who)}</b> to accept<div class="isub">${g.scenario}. ${esc(E.SCENARIOS[g.scenario]?.name || '')}</div></div><button class="btn ghost small" data-cancel="${g.id}">Cancel</button></div>`;
+  };
+  const others = (players || []).filter((p) => p.id !== me);
+  if (!prefs.opp || (prefs.opp !== 'self' && !others.some((p) => p.id === prefs.opp))) prefs.opp = others[0]?.id || 'self';
+  const scenCards = Object.entries(E.SCENARIOS).map(([n, sc]) => `<button class="scard ${Number(n) === Number(prefs.scen) ? 'sel' : ''}" data-scen="${n}"><span class="snum os">${n}</span><div class="smap">${miniMap(n, 150, 104)}</div><div class="os sname">${esc(sc.name)}</div><div class="sobj">${sideIcon('US', '#3f5a33', 10)} ${objText(sc.objectives.US)}<br>${sideIcon('DE', '#55595b', 10)} ${objText(sc.objectives.DE)}</div></button>`).join('');
+  const record = {};
+  for (const g of done) { if (g.us_player === g.de_player) continue; const o = oppName(g) || '?'; record[o] ||= [0, 0]; record[o][g.winner === mySide(g) ? 0 : 1]++; }
+  const heroScen = (mine[0] || theirs[0] || {}).scenario || prefs.scen || 3;
+
+  $app.innerHTML = `<div class="warroom">
+  <div class="hero"><div class="herobg">${miniMap(heroScen, 520, 300)}</div><a class="back os" href="#">← Shelf</a>
+    <h1>Undaunted<small>Normandy 1944</small></h1><div class="rec">${esc(player.name)} · ${fought} battle${fought === 1 ? '' : 's'} fought · ${wins} victor${wins === 1 ? 'y' : 'ies'}</div><img class="helm" src="icons/icon-192.png" alt=""></div>
+  ${invites.length ? `<h2><span class="dot"></span>Challenges for you</h2>${invites.map(invite).join('')}` : ''}
+  ${mine.length ? `<h2><span class="dot"></span>Your move</h2>${mine.map((g) => dispatch(g, true)).join('')}` : ''}
+  ${theirs.length || sent.length ? `<h2>Waiting on them</h2>${sent.map(sentCard).join('')}${theirs.map((g) => dispatch(g, false)).join('')}` : ''}
+  <h2 id="newbattle">New battle</h2>
+  <div class="scroller" id="scens">${scenCards}</div>
+  <div class="opts">
+    <div class="lbl">Fight as</div>
+    <div class="sides"><button class="sb us ${prefs.side === 'US' ? 'on' : ''}" data-side="US">${sideIcon('US', '#f3e9cf', 20)} America</button><button class="sb de ${prefs.side === 'DE' ? 'on' : ''}" data-side="DE">${sideIcon('DE', '#f3e9cf', 20)} Germany</button></div>
+    <div class="lbl">Against</div>
+    <div class="chips">${others.map((p) => `<button class="chip ${prefs.opp === p.id ? 'on' : ''}" data-opp="${p.id}">${avatar(p.name)}${esc(p.name)}</button>`).join('')}<button class="chip ${prefs.opp === 'self' ? 'on' : ''}" data-opp="self"><span class="av" style="background:#8a826c">🎲</span>Myself (test)</button></div>
   </div>
-  <div class="panel">
-    <h2>Join a battle</h2>
-    <div class="row"><input id="code" placeholder="Game code" style="text-transform:uppercase" maxlength="6"><button class="btn de" id="join" style="flex:0 0 auto">Join</button></div>
-    <div class="err" id="jerr"></div>
-  </div>
-  <div class="panel"><h2>Your games</h2><ul class="games" id="games"><li class="muted">Loading…</li></ul></div>`;
-  document.getElementById('create').onclick = async (e) => {
-    e.target.disabled = true;
-    try {
-      const { game } = await call({ op: 'create', scenario: document.getElementById('scen').value, side: document.getElementById('side').value });
-      location.hash = `#game/${game.id}`;
-    } catch (er) { toast(er.message); e.target.disabled = false; }
+  <button class="deploy" id="deploy">Deploy ${sideIcon('US', '#fff', 20)}</button>
+  <div class="deployhint" id="dhint"></div>
+  ${Object.keys(record).length ? `<h2>Service record</h2><div class="record">${Object.entries(record).map(([o, [w, l]]) => `<div class="rrow">${avatar(o)}<span>vs ${esc(o)}</span><span class="os">${w} – ${l}</span><span class="medals">${'🎖️'.repeat(Math.min(w, 5))}</span></div>`).join('')}</div>` : ''}
+  ${done.length ? `<details class="past"><summary class="os">Past battles (${done.length})</summary><ul class="games">${done.map((g) => { const solo = g.us_player === g.de_player; return `<li><div><b>${g.scenario}. ${esc(E.SCENARIOS[g.scenario]?.name || '')}</b><br><span class="muted">${solo ? 'Test game' : `vs ${esc(oppName(g))} · ${g.winner === mySide(g) ? 'Victory' : 'Defeat'}`}</span></div><div class="row" style="flex:0 0 auto"><button class="btn small ghost" data-del="${g.id}">Delete</button><a class="btn small" href="#game/${g.id}">Open</a></div></li>`; }).join('')}</ul></details>` : ''}
+  </div>`;
+
+  // Keep the chosen mission in view in the carousel.
+  const selCard = document.querySelector('.scard.sel');
+  if (selCard) document.getElementById('scens').scrollLeft = selCard.offsetLeft - 16 - 6;
+  const hint = () => {
+    const o = prefs.opp === 'self' ? null : others.find((p) => p.id === prefs.opp);
+    document.getElementById('dhint').textContent = o ? `${o.name} gets a notification and an invite to accept.` : 'A test game: you play both sides.';
   };
-  document.getElementById('solo').onclick = async (e) => {
-    e.target.disabled = true;
+  hint();
+  const pick = (attr, key) => document.querySelectorAll(`[data-${attr}]`).forEach((b) => (b.onclick = () => {
+    prefs[key] = b.dataset[attr]; saveLobbyPrefs(prefs);
+    document.querySelectorAll(`[data-${attr}]`).forEach((x) => x.classList.toggle('on', x === b));
+    document.querySelectorAll(`[data-${attr}]`).forEach((x) => x.classList.toggle('sel', attr === 'scen' && x === b));
+    hint();
+  }));
+  pick('scen', 'scen'); pick('side', 'side'); pick('opp', 'opp');
+  document.getElementById('deploy').onclick = async (e) => {
+    const btn = e.currentTarget; btn.disabled = true;
     try {
-      const { game } = await call({ op: 'create', solo: true, scenario: document.getElementById('scen').value });
-      location.hash = `#game/${game.id}`;
-    } catch (er) { toast(er.message); e.target.disabled = false; }
+      const body = prefs.opp === 'self' ? { op: 'create', solo: true, scenario: prefs.scen } : { op: 'create', scenario: prefs.scen, side: prefs.side, opponent: prefs.opp };
+      const { game } = await call(body);
+      if (body.solo) location.hash = `#game/${game.id}`;
+      else { toast('Invite sent.'); renderLobby(); }
+    } catch (er) { toast(er.message); btn.disabled = false; }
   };
-  document.getElementById('join').onclick = async () => {
-    try {
-      const { game } = await call({ op: 'join', code: document.getElementById('code').value });
-      location.hash = `#game/${game.id}`;
-    } catch (er) { document.getElementById('jerr').textContent = er.message; }
-  };
-  const { data: games, error } = await sb.from('games').select('*').or(`us_player.eq.${player.id},de_player.eq.${player.id}`).order('updated_at', { ascending: false });
-  const ul = document.getElementById('games');
-  if (error) { ul.innerHTML = `<li class="err">${esc(error.message)}</li>`; return; }
-  if (!games.length) { ul.innerHTML = '<li class="muted">No games yet.</li>'; return; }
-  const me = player.id;
-  ul.innerHTML = games.map((g) => {
-    const solo = g.us_player === g.de_player;
-    const mySide = g.us_player === me ? 'US' : 'DE';
-    const opp = mySide === 'US' ? g.de_name : g.us_name;
-    const del = solo || g.status === 'over' ? `<button class="btn small ghost" data-del="${g.id}">Delete</button>` : '';
-    if (solo) return `<li><div><b>${g.scenario}. ${esc(E.SCENARIOS[g.scenario]?.name || '')}</b><br><span class="muted">Test game, you play both sides · round ${g.round || 1}</span></div><div class="row" style="flex:0 0 auto"><span class="pill">${g.status === 'over' ? 'Finished' : 'Test'}</span>${del}<a class="btn small" href="#game/${g.id}">Open</a></div></li>`;
-    let st = '<span class="pill">Waiting for opponent</span>';
-    if (g.status === 'active') st = g.phase === 'bid' ? '<span class="pill go">Choose initiative</span>' : g.active_side === mySide ? '<span class="pill go">Your turn</span>' : '<span class="pill">Their turn</span>';
-    if (g.status === 'over') st = `<span class="pill">${g.winner === mySide ? 'You won' : 'You lost'}</span>`;
-    return `<li><div><b>${g.scenario}. ${esc(E.SCENARIOS[g.scenario]?.name || '')}</b><br><span class="muted">You: ${E.SIDE_NAME[mySide]}${opp ? ' vs ' + esc(opp) : ''} · code ${g.code}</span></div><div class="row" style="flex:0 0 auto">${st}${del}<a class="btn small" href="#game/${g.id}">Open</a></div></li>`;
-  }).join('');
-  ul.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => confirmSheet('Delete this game for good? This cannot be undone.', 'Delete game', async () => {
+  document.querySelectorAll('[data-accept]').forEach((b) => (b.onclick = async () => {
+    b.disabled = true;
+    try { const { game } = await call({ op: 'join', gameId: b.dataset.accept }); location.hash = `#game/${game.id}`; } catch (er) { toast(er.message); renderLobby(); }
+  }));
+  document.querySelectorAll('[data-decline]').forEach((b) => (b.onclick = async () => {
+    try { await call({ op: 'decline', gameId: b.dataset.decline }); renderLobby(); } catch (er) { toast(er.message); renderLobby(); }
+  }));
+  document.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => confirmSheet('Cancel this invite?', 'Cancel invite', async () => {
+    try { await call({ op: 'resign', gameId: b.dataset.cancel }); renderLobby(); } catch (er) { toast(er.message); }
+  })));
+  document.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => confirmSheet('Delete this game for good? This cannot be undone.', 'Delete game', async () => {
     try { await call({ op: 'delete', gameId: b.dataset.del }); renderLobby(); } catch (er) { toast(er.message); }
   })));
+  // Invites, accepts and moves show up here by themselves.
+  if (!channel) {
+    channel = sb.channel('lobby-' + me).on('postgres_changes', { event: '*', schema: 'public', table: 'games' }, (p) => {
+      const r = p.new && Object.keys(p.new).length ? p.new : p.old || {};
+      if (!r.id || [r.us_player, r.de_player, r.invited_player].includes(me) || all.some((g) => g.id === r.id)) { clearTimeout(renderLobby._t); renderLobby._t = setTimeout(() => { if (location.hash === '#undaunted') renderLobby(); }, 400); }
+    }).subscribe();
+  }
 }
 
 // ------------------------------------------------------------------ game
@@ -554,15 +685,24 @@ async function loadView() {
 
 
 function renderWaiting() {
-  const g = current.game;
-  $app.innerHTML = `<div class="panel center" style="max-width:480px;margin:30px auto">
-    <h2>Waiting for your opponent</h2>
-    <p>Send your friend this code. They pick their name, choose <b>Join a battle</b> and enter it.</p>
-    <div class="code">${g.code}</div>
-    <p class="muted">Scenario ${g.scenario}: ${esc(E.SCENARIOS[g.scenario]?.name || '')} · You play ${g.us_player === player.id ? 'US' : 'Germany'}</p>
-    <p class="muted">This page updates by itself when they join.</p>
-    <button class="btn ghost small" id="cancel">Cancel game</button>
-  </div>`;
+  const g = current.game, me = player.id;
+  const sc = E.SCENARIOS[g.scenario];
+  if (g.invited_player === me) {
+    const host = g.us_player ? g.us_name : g.de_name, side = g.us_player ? 'DE' : 'US';
+    $app.innerHTML = `<div class="warroom"><div class="invite solo"><div class="ihead">${avatar(host)}<div><b>${esc(host)}</b> challenges you<div class="isub">${g.scenario}. ${esc(sc?.name || '')} · you play ${side === 'US' ? 'America' : 'Germany'}</div></div></div>
+      <div class="imap">${miniMap(g.scenario, 320, 200)}</div>
+      <div class="ibtns"><button class="btn ghost" id="decl">Not now</button><button class="btn accept" id="acc">Accept the challenge</button></div></div></div>`;
+    document.getElementById('acc').onclick = async (e) => { e.target.disabled = true; try { await call({ op: 'join', gameId: g.id }); route(); } catch (er) { toast(er.message); location.hash = '#undaunted'; } };
+    document.getElementById('decl').onclick = async () => { try { await call({ op: 'decline', gameId: g.id }); } catch {} location.hash = '#undaunted'; };
+    return;
+  }
+  const who = g.invited_player ? 'your opponent' : 'an opponent';
+  $app.innerHTML = `<div class="warroom"><div class="invite solo">
+    <h2 style="margin:0 0 6px">Invite sent</h2>
+    <p>Waiting for ${who} to accept. They got a notification, and the invite is waiting at the top of their lobby. This page starts the battle by itself when they accept.</p>
+    <div class="imap">${miniMap(g.scenario, 320, 200)}</div>
+    <p class="muted">${g.scenario}. ${esc(sc?.name || '')} · you play ${g.us_player === me ? 'America' : 'Germany'}</p>
+    <div class="ibtns"><a class="btn ghost" href="#undaunted">Back to the war room</a><button class="btn ghost" id="cancel">Cancel invite</button></div></div></div>`;
   document.getElementById('cancel').onclick = async () => { await call({ op: 'resign', gameId: g.id }); location.hash = '#undaunted'; };
 }
 
