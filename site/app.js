@@ -51,7 +51,9 @@ function choosePlayer(p) {
   player = p;
   try { p ? localStorage.setItem('un-player', JSON.stringify(p)) : localStorage.removeItem('un-player'); } catch {}
   setWho();
-  if (location.hash) location.hash = ''; else route();
+  if (!p) { if (location.hash) location.hash = ''; else route(); return; }
+  // Picked: the card goes away and you are already looking at the shelf (or the game a link opened).
+  closePicker(true).then(() => { if (location.hash) route(); else shelfBadges(); });
 }
 
 // ------------------------------------------------------------------ routing
@@ -62,7 +64,9 @@ function route() {
   play.pendingFrom = null;
   ui = { mode: null, sel: null };
   document.body.classList.remove('onshelf', 'inlobby');
-  if (!player) return renderPicker();
+  closePicker();
+  // Nobody remembered on this device: show the shelf with the name card over it.
+  if (!player) { renderShelf(); return renderPicker(); }
   const m = location.hash.match(/^#game\/(.+)$/);
   if (m) return openGame(m[1]);
   if (location.hash === '#undaunted') return renderLobby();
@@ -319,7 +323,7 @@ function renderShelf() {
     setTimeout(openSettings, 380);
   };
   d.onclick = open;
-  shelfBadges();
+  if (player) shelfBadges();
   d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
 }
 
@@ -396,17 +400,41 @@ function openSettings() {
 }
 
 // ------------------------------------------------------------------ choose your player
+// A small walnut-framed card that opens over the bookcase when this device has no player yet.
+// Each player is a brass nameplate; a new name can be added at the bottom.
+function closePicker(animate) {
+  const el = document.getElementById('picker');
+  if (!el) return Promise.resolve();
+  if (!animate || reduceMotion()) { el.remove(); return Promise.resolve(); }
+  el.classList.add('leaving');
+  return new Promise((res) => setTimeout(() => { el.remove(); res(); }, 320));
+}
 async function renderPicker() {
-  $app.innerHTML = `<div class="panel picker"><h2>Who's playing?</h2><div class="players" id="players"><p class="muted">Loading…</p></div>
-    <div class="newplayer"><label>New player</label><div class="row"><input id="pname" maxlength="24" placeholder="Your name" autocomplete="nickname"><button class="btn de" id="padd" style="flex:0 0 auto">Add</button></div><div class="err" id="perr"></div></div></div>`;
+  closePicker();
+  const el = document.createElement('div');
+  el.id = 'picker';
+  el.className = 'pickwrap';
+  el.innerHTML = `<div class="pickcard" role="dialog" aria-modal="true" aria-labelledby="pickh">
+    <div class="pickin">
+      <h2 id="pickh">Who's playing?</h2>
+      <p class="picksub">Pick your name. This device will remember you.</p>
+      <div class="plates" id="players"><p class="pickmuted">Loading…</p></div>
+      <div class="pickadd"><label for="pname">New player</label>
+        <div class="pickrow"><input id="pname" maxlength="24" placeholder="Your name" autocomplete="nickname"><button id="padd">Add</button></div>
+        <div class="pickerr" id="perr"></div></div>
+    </div></div>`;
+  document.body.appendChild(el);
   const { data, error } = await sb.from('players').select('id, name').order('name');
-  const box = document.getElementById('players');
-  if (error) { box.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
-  box.innerHTML = data.map((p) => `<button class="pbtn" data-pid="${p.id}"><span class="pinit">${esc(p.name.slice(0, 1).toUpperCase())}</span>${esc(p.name)}</button>`).join('');
-  box.querySelectorAll('[data-pid]').forEach((b) => (b.onclick = () => choosePlayer(data.find((p) => p.id === b.dataset.pid))));
+  const box = el.querySelector('#players');
+  if (error) { box.innerHTML = `<p class="pickerr">${esc(error.message)}</p>`; return; }
+  box.innerHTML = data.map((p) => `<button class="plate" data-pid="${p.id}"><span>${esc(p.name)}</span></button>`).join('');
+  box.querySelectorAll('[data-pid]').forEach((b) => (b.onclick = () => {
+    b.classList.add('picked');
+    choosePlayer(data.find((p) => p.id === b.dataset.pid));
+  }));
   const add = async () => {
-    const name = document.getElementById('pname').value.trim();
-    const err = document.getElementById('perr');
+    const name = el.querySelector('#pname').value.trim();
+    const err = el.querySelector('#perr');
     err.textContent = '';
     if (!name) { err.textContent = 'Enter a name.'; return; }
     if (data.some((p) => p.name.toLowerCase() === name.toLowerCase())) { err.textContent = 'That name is already here. Tap it above.'; return; }
@@ -414,8 +442,8 @@ async function renderPicker() {
     if (e2) { err.textContent = /duplicate|unique/i.test(e2.message) ? 'That name is already taken.' : e2.message; return; }
     choosePlayer(row);
   };
-  document.getElementById('padd').onclick = add;
-  document.getElementById('pname').onkeydown = (e) => { if (e.key === 'Enter') add(); };
+  el.querySelector('#padd').onclick = add;
+  el.querySelector('#pname').onkeydown = (e) => { if (e.key === 'Enter') add(); };
 }
 
 // ------------------------------------------------------------------ lobby
