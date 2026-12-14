@@ -27,7 +27,7 @@ const PLACE = {
   woods: ['the woods', 'the dense trees', 'the forest edge', 'the dark stand of oaks'],
   hedge: ['the hedgerows', 'the sunken lane between the hedgerows', 'the bocage', 'the hedge-lined fields'],
   meadow: ['the hedged pasture', 'the orchard meadow', 'the cow pasture', 'the grassy paddock'],
-  field: ['the open wheat field', 'the exposed field', 'the open ground', 'the flat farmland'],
+  field: ['the open pasture', 'the exposed field', 'the open ground', 'the flat farmland'],
   hill: ['the hilltop', 'the high ground', 'the ridge'],
   village: ['the village street', 'the cluster of stone cottages', 'the hamlet', 'the narrow lane between the houses'],
   church: ['the church', 'the churchyard', 'the bell tower', 'the old stone church'],
@@ -39,7 +39,7 @@ const MOVE = {
   woods: ['{u} push into the woods, moving tree to tree.', '{u} vanish under the canopy of {p}.', '{u} pick their way through the undergrowth of {p}.'],
   hedge: ['{u} squeeze through a gap in the hedgerow.', '{u} creep down the sunken lane, hedges towering on both sides.', '{u} hack through the bocage and come out in the next field.'],
   meadow: ['{u} cross the pasture, hugging the hedges.', '{u} move through the orchard, apples crunching underfoot.', '{u} hurry across the paddock past startled cows.'],
-  field: ['{u} sprint across the open wheat field, exposed the whole way.', '{u} crawl through the tall wheat, heads down.', '{u} cross the open ground in short rushes.'],
+  field: ['{u} sprint across the open pasture, exposed the whole way.', '{u} crawl along a cattle track through the long grass, heads down.', '{u} cross the open ground in short rushes.'],
   hill: ['{u} scramble up the slope and take the high ground.', '{u} climb the ridge and look out over the fields below.'],
   village: ['{u} move house to house down the village street.', '{u} slip between the cottages, covering every window.', '{u} kick open a door and push through a back garden.'],
   church: ['{u} dash across the churchyard between the gravestones.', '{u} push into the church, boots loud on the flagstones.'],
@@ -54,7 +54,7 @@ const SCOUT = {
   woods: ['{u} slip into the woods and mark a path through the trees.', '{u} edge through the trees, listening for movement.'],
   hedge: ['{u} glass the hedgerows with binoculars, then signal all clear.', '{u} find a hidden gap in the bocage and mark it.'],
   meadow: ['{u} sweep the pasture and mark it safe.', '{u} scout the orchard, checking behind every trunk.'],
-  field: ['{u} crawl through the wheat to scout the far edge of the field.', '{u} dart across the open field and signal from a ditch.'],
+  field: ['{u} crawl through the long grass to scout the far edge of the field.', '{u} dart across the open field and signal from a ditch.'],
   hill: ['{u} crest the hill and scan the countryside.'],
   village: ['{u} creep down the lane, checking doorways and lofts.', '{u} peer around a cottage corner and wave the platoon on.'],
   church: ['{u} climb the bell tower for a look across the fields.', '{u} check the church and signal it clear.'],
@@ -161,7 +161,7 @@ export function narrate(entry, tiles) {
       woods: ['Bark and splinters fly from the trees. Nobody is hit.', 'The shots thud into tree trunks.', 'Branches snap overhead, but every shot misses.'],
       hedge: ['Leaves and splinters fly from the hedge, but nobody is hit.', 'The hedgerow soaks up every round.', 'Rounds snap overhead and thud into the earth bank.'],
       meadow: ['Clods of turf kick up short. Nobody is hit.', 'Rounds snap overhead and thud into the grass.', 'Every shot goes wide.'],
-      field: ['Dirt kicks up short. The men flatten into the furrows.', 'Rounds cut through the wheat stalks just over their heads.', 'Every shot goes wide.'],
+      field: ['Dirt kicks up short. The men flatten into the furrows.', 'Rounds snap through the long grass just over their heads.', 'Every shot goes wide.'],
       hill: ['Rounds kick up dust along the slope. All miss.', 'Firing at the hill, every shot goes high.'],
     }[tk], n);
     else if (/already suppressed/.test(result)) after = `Hit, but the ${T} were already flat in the dirt.`;
@@ -290,7 +290,7 @@ function moveStory({ verb, u, crewKey, side, ctx, tileOf, n }) {
       woods: pick([`{u} push into {p} and run straight into the ${e}. Muzzle flashes light up the gloom between the trees.`, `{u} and the ${e} collide in {p}, close enough to hear each other shouting.`], n),
       hedge: pick([`{u} crash through the hedge and land almost on top of the ${e} on the other side.`, `{u} fight their way into {p}, the ${e} just one hedge away.`], n),
       meadow: pick([`{u} charge across {p} straight at the ${e}, with nowhere to hide.`, `{u} rush the ${e} across {p}.`], n),
-      field: pick([`{u} charge across {p} straight at the ${e}, completely exposed.`, `{u} run at the ${e} through the open wheat, bullets cutting the stalks around them.`], n),
+      field: pick([`{u} charge across {p} straight at the ${e}, completely exposed.`, `{u} run at the ${e} across the open pasture, bullets kicking up turf around them.`], n),
       hill: pick([`{u} charge up the slope into the ${e} holding the high ground.`, `{u} fight their way up the hill toward the ${e}.`], n),
     }[k];
     parts.push(fill(line, u, p));

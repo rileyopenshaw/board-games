@@ -188,8 +188,7 @@ svg.tilepick .unit { pointer-events: none; }
 .logdice b.ok { background: #f2c14e; }
 @media (prefers-reduced-motion: reduce) { *, *::before, *::after { animation: none !important; transition: none !important; } }
 @media (max-width: 640px) {
-  .board-wrap { overflow-x: auto; -webkit-overflow-scrolling: touch; padding: 4px; }
-  svg.board { width: 620px; max-width: none; }
+  .board-wrap { padding: 4px; }
   .who .name { display: none; }
   .brand { font-size: 18px; }
 }
@@ -247,7 +246,7 @@ svg.tilepick .unit { pointer-events: none; }
 .bidvs, .revrow .bidvs { font-family: 'Oswald'; font-size: 20px; color: var(--muted); }
 .cardback { width: 70px; height: 96px; border-radius: 9px; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--ink), 0 3px 8px rgba(0,0,0,.25); display: flex; align-items: center; justify-content: center; background-image: repeating-linear-gradient(45deg, rgba(255,255,255,.12) 0 6px, transparent 6px 12px); }
 .cardback.US { background-color: var(--us); } .cardback.DE { background-color: var(--de); }
-.cardback svg { width: 34px; height: 34px; }
+.cardback svg { width: 38px; height: 38px; }
 .cardback.drop { animation: drop .6s cubic-bezier(.2,1.3,.4,1); }
 .cardback.small { width: 40px; height: 56px; flex: 0 0 auto; } .cardback.small svg { width: 20px; height: 20px; }
 @keyframes drop { from { transform: translateY(-60px) rotate(-14deg); opacity: 0; } }
@@ -293,7 +292,7 @@ svg.tilepick .unit { pointer-events: none; }
 .bidslot { min-width: 128px; }
 .card.traycard { cursor: default; } .card.traycard:hover { transform: none; }
 .bidslot .card.traycard { animation: arrive .45s cubic-bezier(.2,1.4,.4,1); }
-.cardback.full { width: 128px; height: 186px; } .cardback.full svg { width: 58px; height: 58px; }
+.cardback.full { width: 128px; height: 186px; } .cardback.full svg { width: 66px; height: 66px; }
 .bidtray .bidvs { align-self: center; }
 @media (max-width: 380px) { .bidtray { gap: 6px; } .bidtray .bidvs { font-size: 16px; } }
 .revbox { max-width: 96vw; }
@@ -354,9 +353,9 @@ svg.tilepick .unit { pointer-events: none; }
 .pile > span { font-family: 'Oswald'; font-size: 11px; text-transform: uppercase; color: var(--muted); }
 .pcount { position: absolute; top: 64px; right: -6px; background: #2b2a24; color: #fff; font-family: 'Oswald'; font-weight: 500; font-size: 13px; min-width: 22px; text-align: center; padding: 0 6px; border-radius: 10px; z-index: 2; }
 .card.tiny { height: 98px; overflow: hidden; }
-.cardback.pileback { width: 70px; height: 98px; border-width: 2px; } .cardback.pileback svg { width: 26px; height: 26px; }
+.cardback.pileback { width: 70px; height: 98px; border-width: 2px; } .cardback.pileback svg { width: 30px; height: 30px; }
 .pileempty { width: 70px; height: 98px; border: 2px dashed var(--line); border-radius: 9px; display: flex; align-items: center; justify-content: center; color: #b9b2a1; font-size: 20px; }
-.cardback.handback { width: 52px; height: 74px; border-width: 2px; } .cardback.handback svg { width: 20px; height: 20px; }
+.cardback.handback { width: 52px; height: 74px; border-width: 2px; } .cardback.handback svg { width: 23px; height: 23px; }
 .playrow { display: flex; gap: 8px; flex-wrap: wrap; min-height: 40px; align-items: center; }
 .small { font-size: 13px; }
 .hint { font-size: 13px; color: var(--muted); margin-top: -6px; }
@@ -622,3 +621,33 @@ body.casshake #app { animation: screenshake .45s linear; }
 .loground > summary b { font-family: 'Oswald'; text-transform: uppercase; font-size: 15px; letter-spacing: .5px; }
 .loground > summary span { font-size: 13px; color: var(--muted); }
 .loground .log { max-height: none; overflow: visible; padding: 0 12px 8px; margin: 0; }
+
+/* Map zoom: the whole map fits on screen by default; zooming in scrolls inside the frame. */
+.board-wrap.fit svg.board { width: min(100%, calc((100dvh - 170px) * var(--ar))); margin: 0 auto; }
+.board-wrap.zoomed { overflow: auto; -webkit-overflow-scrolling: touch; max-height: calc(100dvh - 130px); }
+.board-wrap.zoomed svg.board { width: calc(min(100%, calc((100dvh - 170px) * var(--ar))) * var(--z)); max-width: none; margin: 0 auto; }
+.mapbar { display: flex; justify-content: flex-end; gap: 8px; padding: 0 2px 6px; }
+.mapbar .rotbtn, .boardbox .mapbar .rotbtn { position: static; width: 34px; height: 34px; box-shadow: 0 1px 4px rgba(0,0,0,.25); }
+.mapbar .rotbtn:disabled { opacity: .3; cursor: default; }
+
+/* Hands: every card in the row fits without sideways scrolling. */
+.hand { gap: 6px; overflow-x: visible; }
+.hand > .card, .hand > .ohc, .hand > .cardback { zoom: var(--hz, 1); }
+
+/* Supply rows */
+.supgrid { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
+.suprow { display: flex; align-items: stretch; gap: 8px; background: rgba(255,255,255,.45); border-radius: 10px; padding: 6px 6px 6px 0; border: 1px solid rgba(0,0,0,.06); }
+.suplabel { writing-mode: vertical-rl; transform: rotate(180deg); font-family: 'Oswald'; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #fff; background: #8b8574; border-radius: 0 8px 8px 0; padding: 6px 3px; text-align: center; flex: 0 0 auto; }
+.suprow.sqA .suplabel { background: #6f9e4b; } .suprow.sqB .suplabel { background: #c2604a; } .suprow.sqC .suplabel { background: #4f86b8; } .suprow.plt .suplabel { background: #a8873f; }
+.supstacks { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-start; }
+.supgrid .card.tiny { zoom: .72; }
+.supgrid .stack { position: relative; width: calc(51px + (var(--n) - 1) * 5px + 6px); height: 78px; flex: 0 0 auto; }
+.supgrid .fan { position: absolute; left: calc(var(--i) * 5px); top: calc(var(--i) * 2px); transform: none; }
+.supgrid .stack .count { right: -4px; bottom: -2px; font-size: 13px; padding: 0 7px; }
+.suprow.fogrow { align-items: center; padding: 6px 10px; gap: 12px; background: rgba(139,139,128,.15); }
+.fogrow .fogstack { width: 51px; flex: 0 0 auto; }
+.fogcount { display: flex; align-items: baseline; gap: 8px; font-family: 'Oswald'; color: #55554e; }
+.fogcount b { font-size: 30px; font-weight: 500; color: #2b2a24; }
+.fogcount span { font-size: 15px; text-transform: uppercase; letter-spacing: .06em; }
+
+.supstacks { gap: 8px 8px; }

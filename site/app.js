@@ -474,16 +474,29 @@ function tinyCard(c) {
   return `<div class="card tiny ${c.side} ${c.type === 'FogOfWar' ? 'fog' : ''}"${c.id ? ` data-card="${c.id}"` : ''}><div class="init">${t.init}</div>${c.squad ? `<div class="sq sq${c.squad}">${c.squad}</div>` : ''}${A.cardArt(c)}<div class="t">${esc(t.name)}</div></div>`;
 }
 
-// Supply and play areas drawn as fanned stacks of cards, one stack per card kind.
+// The supply, laid out in rows: one row per squad, one for platoon-wide cards, and Fog of War as a
+// single counted pile. Within a row, cards run from highest initiative to lowest.
+const TYPE_ORDER = ['SquadLeader', 'Scout', 'Rifleman', 'MachineGunner', 'PlatoonSergeant', 'PlatoonGuide', 'Sniper', 'Mortar'];
 function clusters(cards) {
   if (!cards.length) return '<p class="muted">Empty</p>';
-  const groups = {};
-  for (const c of cards) (groups[E.cardLabel(c)] ||= []).push(c);
-  const order = Object.values(groups).sort((a, b) => E.CARD_TYPES[b[0].type].init - E.CARD_TYPES[a[0].type].init || (a[0].squad || '').localeCompare(b[0].squad || ''));
-  return `<div class="clusters">${order.map((g) => {
-    const shown = g.slice(0, 4);
-    return `<div class="stack ${g[0].type === 'FogOfWar' ? 'fogstack' : ''}" style="--n:${shown.length}">${shown.map((c, i) => `<div class="fan" style="--i:${i};--r:${(i - (shown.length - 1) / 2) * 5}deg">${tinyCard(c)}</div>`).join('')}<span class="count">×${g.length}</span></div>`;
-  }).join('')}</div>`;
+  const stack = (g) => {
+    const shown = g.slice(0, 3);
+    return `<div class="stack" style="--n:${shown.length}">${shown.map((c, i) => `<div class="fan" style="--i:${i}">${tinyCard(c)}</div>`).join('')}${g.length > 1 ? `<span class="count">×${g.length}</span>` : ''}</div>`;
+  };
+  const rowOf = (list, label, cls) => {
+    const groups = {};
+    for (const c of list) (groups[c.type] ||= []).push(c);
+    const order = Object.values(groups).sort((x, y) => TYPE_ORDER.indexOf(x[0].type) - TYPE_ORDER.indexOf(y[0].type));
+    return `<div class="suprow ${cls}"><div class="suplabel">${label}</div><div class="supstacks">${order.map(stack).join('')}</div></div>`;
+  };
+  const fog = cards.filter((c) => c.type === 'FogOfWar');
+  const rest = cards.filter((c) => c.type !== 'FogOfWar');
+  const squads = [...new Set(rest.filter((c) => c.squad).map((c) => c.squad))].sort();
+  const platoon = rest.filter((c) => !c.squad);
+  let out = squads.map((q) => rowOf(rest.filter((c) => c.squad === q), `Squad ${q}`, 'sq' + q)).join('');
+  if (platoon.length) out += rowOf(platoon, 'Platoon', 'plt');
+  if (fog.length) out += `<div class="suprow fogrow"><div class="fogstack"><div class="fogchip">${tinyCard(fog[fog.length - 1])}</div></div><div class="fogcount"><b>${fog.length}</b><span>Fog of War</span></div></div>`;
+  return `<div class="supgrid">${out}</div>`;
 }
 
 // ------------------------------------------------------------------ board svg
@@ -530,7 +543,7 @@ function boardSVG(v) {
   const hlTiles = new Set(mode?.hlTiles || []);
   const pathTiles = new Set(mode?.path || []);
   const pickUnits = new Map(mode?.pickUnits || []);
-  let s = `<svg class="board${mode?.onTile && !mode?.onUnit ? ' tilepick' : ''}" viewBox="-6 -6 ${L.W + 12} ${L.H + 12}" xmlns="http://www.w3.org/2000/svg">
+  let s = `<svg class="board${mode?.onTile && !mode?.onUnit ? ' tilepick' : ''}" style="--ar:${(L.W + 12) / (L.H + 12)}" viewBox="-6 -6 ${L.W + 12} ${L.H + 12}" xmlns="http://www.w3.org/2000/svg">
     <defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
   for (const t of v.tiles) {
     const { x, y } = L.pos[t.id];
@@ -700,7 +713,7 @@ function bidTray(v) {
 
 function cardBack(side, cls = '') {
   const mark = side === 'US' ? '<path d="M0 -15L3.5 -4.6 14.3 -4.6 5.6 1.8 8.8 12.1 0 5.7 -8.8 12.1 -5.6 1.8 -14.3 -4.6 -3.5 -4.6Z" fill="#fff"/>' : '<path d="M-14 -4h10v-10h8v10h10v8h-10v10h-8v-10h-10z" fill="#fff"/>';
-  return `<div class="cardback ${side} ${cls}"><svg viewBox="-20 -20 40 40">${mark}</svg></div>`;
+  return `<div class="cardback ${side} ${cls}"><svg viewBox="-16.5 -16.5 33 33">${mark}</svg></div>`;
 }
 
 // Test game seat switcher. The side that has to act next is marked, so you know when to hand over.
@@ -822,7 +835,21 @@ function showDiscard() {
   document.body.appendChild(ov);
 }
 
+// Hands shrink so four cards (or more, if you hold more) fit in one row without scrolling.
+function fitHands() {
+  document.querySelectorAll('#app .hand').forEach((h) => {
+    const cards = [...h.children].filter((c) => c.matches('.card, .ohc, .cardback'));
+    if (!cards.length) return;
+    const n = Math.max(4, cards.length), gap = 6, natural = 132;
+    const avail = h.clientWidth - 8 - gap * (n - 1);
+    h.style.setProperty('--hz', Math.min(1, avail / (n * natural)).toFixed(3));
+  });
+}
+addEventListener('resize', () => fitHands());
+
 let trails = []; // [{ side, tiles: [from, ...path] }]
+// Map zoom levels: 1 shows the whole map, the others enlarge it inside a scrolling frame.
+const ZOOMS = [1, 1.7, 2.5];
 const SIDE_SCROLLERS = ['#hand', '.hand.opp', '#board', '.iplay', '.blineup', '.zone.mine .playrow', '.zone.them .playrow'];
 
 // The battle log, one fold per round (newest round on top, entries in the order they happened).
@@ -850,6 +877,7 @@ function renderGame() {
   const g = current.game;
   const before = captureCards();
   const sideScroll = SIDE_SCROLLERS.map((q) => document.querySelector('#app ' + q)?.scrollLeft || 0);
+  const boardTop = document.querySelector('#app #board')?.scrollTop || 0;
   const st = play.active && (play.recap || play.side !== v.you) ? { cls: 'wait replay', text: play.recap ? 'Catching you up' : `${E.SIDE_NAME[E.other(v.you)]} is taking their turn` } : statusLine(v);
   const canReplay = !play.active && replayRange(v0);
   const lastLog = v.log.slice().reverse();
@@ -871,7 +899,7 @@ function renderGame() {
     <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}<span>Round ${v.round}</span></span></div>
     ${oppZone(v)}
     <div class="objectives one">${objectiveBar(v, opp)}</div>
-    <div class="boardbox"><div class="board-wrap" id="board">${boardSVG(v)}</div><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+    <div class="boardbox"><div class="mapbar"><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="rotbtn" id="zoomin" title="Zoom in" aria-label="Zoom in" ${(ui.zoom || 1) >= ZOOMS[ZOOMS.length - 1] ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><button class="rotbtn" id="zoomout" title="Show the whole map" aria-label="Zoom out" ${(ui.zoom || 1) <= 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20"><path d="M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div><div class="board-wrap ${ui.zoom > 1 ? 'zoomed' : 'fit'}" id="board" style="--z:${ui.zoom || 1}">${boardSVG(v)}</div></div>
     <div class="objectives one">${objectiveBar(v, me)}</div>
     ${ui.mode && !ui.mode.noBar ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? (ui.mode.confirmLabel === 'Fire'
       ? `<button class="firebtn" id="mconfirm"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Fire</span></button>`
@@ -895,6 +923,8 @@ function renderGame() {
   wireGame();
   // Rows that scroll sideways keep their place when the screen redraws.
   SIDE_SCROLLERS.forEach((q, i) => { const el = document.querySelector('#app ' + q); if (el && sideScroll[i]) el.scrollLeft = sideScroll[i]; });
+  if (boardTop) document.querySelector('#app #board').scrollTop = boardTop;
+  fitHands();
   animateCards(before);
   if (ui.centeredFor !== g.id + v.you) {
     ui.centeredFor = g.id + v.you;
@@ -1209,6 +1239,14 @@ function wireGame() {
   document.querySelectorAll('.loground > summary').forEach((sm) => (sm.onclick = () => { const d = sm.parentElement; setTimeout(() => ((ui.logRounds ||= {})[d.dataset.round] = d.open)); }));
   const un = document.getElementById('undo');
   if (un) un.onclick = () => { if (!play.active) send({ type: 'undo' }); };
+  const zoomTo = (z) => {
+    const b = document.getElementById('board'), fx = (b.scrollLeft + b.clientWidth / 2) / b.scrollWidth, fy = (b.scrollTop + b.clientHeight / 2) / b.scrollHeight;
+    ui.zoom = z; renderGame();
+    const nb = document.getElementById('board');
+    nb.scrollLeft = fx * nb.scrollWidth - nb.clientWidth / 2; nb.scrollTop = fy * nb.scrollHeight - nb.clientHeight / 2;
+  };
+  document.getElementById('zoomin').onclick = () => zoomTo(ZOOMS[Math.min(ZOOMS.length - 1, ZOOMS.indexOf(ui.zoom || 1) + 1)]);
+  document.getElementById('zoomout').onclick = () => zoomTo(ZOOMS[Math.max(0, ZOOMS.indexOf(ui.zoom || 1) - 1)]);
   document.getElementById('rotate').onclick = () => { ui.rot = ((ui.rot ?? 0) + 90) % 360; setRot(ui.rot); renderGame(); };
   const rs = document.getElementById('resign');
   if (rs) rs.onclick = () => confirmSheet('Withdraw from this battle? Your opponent wins.', 'Withdraw', () => call({ op: 'resign', gameId: current.game.id }));
