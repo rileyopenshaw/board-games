@@ -742,3 +742,7 @@ body.casshake #app { animation: screenshake .45s linear; }
 .handhead h3 { display: flex; align-items: center; gap: 8px; }
 
 .fogrow .fogchip { width: 51px; height: 74px; }
+/* Mortar target: the sight drops onto the tile, spins and locks on. */
+.target { transform-box: fill-box; transform-origin: center; }
+.target.tgdrop { animation: tgdrop 1.05s cubic-bezier(.3,.7,.3,1) both; }
+@keyframes tgdrop { 0% { transform: scale(3.2) rotate(-120deg); opacity: 0; } 45% { transform: scale(.85) rotate(12deg); opacity: 1; } 65% { transform: scale(1.15) rotate(-4deg); } 82% { transform: scale(.96) rotate(0); } 100% { transform: scale(1) rotate(0); opacity: 1; } }

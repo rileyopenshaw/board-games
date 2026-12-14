@@ -571,6 +571,7 @@ function boardSVG(v) {
   const pickUnits = new Map(mode?.pickUnits || []);
   let s = `<svg class="board${mode?.onTile && !mode?.onUnit ? ' tilepick' : ''}" style="--ar:${(L.W + 12) / (L.H + 12)}" viewBox="-6 -6 ${L.W + 12} ${L.H + 12}" xmlns="http://www.w3.org/2000/svg">
     <defs><filter id="glow" x="-50%" y="-50%" width="200%" height="200%"><feGaussianBlur stdDeviation="4" result="b"/><feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge></filter></defs>`;
+  let tgts = ''; // mortar target sights, drawn above the tokens so a crowded tile can't hide them
   for (const t of v.tiles) {
     const { x, y } = L.pos[t.id];
     const cls = ['tile', hlTiles.has(t.id) ? 'hl' : '', pathTiles.has(t.id) ? 'path' : '', mode?.hlTiles && !hlTiles.has(t.id) && !pathTiles.has(t.id) ? 'dim' : ''].join(' ');
@@ -611,7 +612,7 @@ function boardSVG(v) {
     E.SIDES.forEach((side, i) => {
       if (v.targets[side] === t.id) {
         const col = A.SIDE_INK[side];
-        s += `<g transform="translate(${TW / 2 + (i ? 26 : -26)},${TH / 2})" class="target"><circle r="22" fill="rgba(255,255,255,.25)" stroke="${col}" stroke-width="3"/><circle r="10" fill="none" stroke="${col}" stroke-width="3"/><path d="M-28 0h14M14 0h14M0 -28v14M0 14v14" stroke="${col}" stroke-width="3"/></g>`;
+        tgts += `<g transform="translate(${x + TW / 2 + (i ? 26 : -26)},${y + TH / 2})" pointer-events="none"><g class="target" data-tg="${side}"><circle r="22" fill="rgba(255,255,255,.25)" stroke="${col}" stroke-width="3"/><circle r="10" fill="none" stroke="${col}" stroke-width="3"/><path d="M-28 0h14M14 0h14M0 -28v14M0 14v14" stroke="${col}" stroke-width="3"/></g></g>`;
       }
     });
     s += `</g>`;
@@ -667,7 +668,7 @@ function boardSVG(v) {
     if (firing) top += `<g class="unitlabel" transform="translate(${sl.cx},${sl.cy - sl.r - 8 * k}) scale(${k})" pointer-events="none"><rect x="-30" y="-11" width="60" height="20" rx="10" fill="#c0281b" stroke="#fff" stroke-width="2"/><text y="4" font-size="12" text-anchor="middle" fill="#fff" font-family="Oswald" letter-spacing="1">FIRING</text></g>`;
     if (pick && pickUnits.get(u.key)) top += `<g class="unitlabel" transform="translate(${sl.cx},${sl.cy - sl.r + 2 * k}) scale(${k})" pointer-events="none"><rect x="-24" y="-11" width="48" height="20" rx="10" fill="#2b2a24" stroke="#f2c14e" stroke-width="2"/><text y="4" font-size="13" text-anchor="middle" fill="#fff" font-family="Oswald">${pickUnits.get(u.key)}</text></g>`;
   }
-  s += top + '<g id="fxlayer"></g></svg>';
+  s += tgts + top + '<g id="fxlayer"></g></svg>';
   return s;
 }
 
@@ -2233,9 +2234,23 @@ async function animateFx(l, perStep) {
     const sl = slots[k];
     if (sl) { ping({ x: sl.cx, y: sl.cy }, A.SIDE_INK[v.units[k].side]); focusOn({ x: sl.cx, y: sl.cy }); }
   }
+  // A new mortar target: the marker drops onto its tile, spinning in like a sight settling.
+  const newTargets = (l.fx || []).filter((x) => x.tg && x.a);
+  if (!reduceMotion() && !play.skip) newTargets.forEach((f) => svgEl()?.querySelector(`[data-tg="${f.tg}"]`)?.style.setProperty('visibility', 'hidden'));
+  for (const f of newTargets) {
+    await tileIntoView(f.a);
+    focusOn(tileCenter(L, f.a));
+    const m = svgEl()?.querySelector(`[data-tg="${f.tg}"]`);
+    if (m && !reduceMotion() && !play.skip) {
+      m.style.visibility = '';
+      m.classList.add('tgdrop');
+      setTimeout(() => ping(tileCenter(L, f.a), A.SIDE_INK[f.tg], 'ping target'), 650);
+      await wait(1100);
+      m.classList.remove('tgdrop');
+    }
+  }
   for (const f of l.fx || []) {
     if (f.c && !scored) ping(tileCenter(L, f.c), A.SIDE_INK[l.side] || '#f2c14e');
-    if (f.tg && f.a) ping(tileCenter(L, f.a), A.SIDE_INK[f.tg], 'ping target');
     if (f.u && f.s[0] && !f.s[1]) {
       const el = svgEl()?.querySelector(`[data-unit="${f.u}"] .tk`);
       if (el) el.classList.add('rally');
