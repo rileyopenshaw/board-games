@@ -301,7 +301,7 @@ async function send(cmd, opts = {}) {
     ui.skipAnim = !!opts.skipAnim;
     applyView(res.view);
   } catch (e) {
-    if (ui.mode) ui.mode.locked = false;
+    if (ui.mode) { ui.mode.locked = false; ui.mode.firing = false; }
     toast(e.message);
   } finally {
     ui.sending = false; ui.forceRender = false; ui.previewed = false; ui.skipAnim = false;
@@ -949,7 +949,7 @@ function renderGame() {
     <div class="boardbox"><div class="mapbar"><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="rotbtn" id="zoomin" title="Zoom in" aria-label="Zoom in" ${(ui.zoom || 1) >= ZOOMS[ZOOMS.length - 1] ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><button class="rotbtn" id="zoomout" title="Show the whole map" aria-label="Zoom out" ${(ui.zoom || 1) <= 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20"><path d="M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div><div class="board-wrap ${ui.zoom > 1 ? 'zoomed' : 'fit'}" id="board" style="--z:${ui.zoom || 1}">${boardSVG(v)}</div></div>
     <div class="objectives one">${objectiveBar(v, me)}</div>
     ${ui.mode && !ui.mode.noBar ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? (ui.mode.confirmLabel === 'Fire'
-      ? `<button class="firebtn" id="mconfirm"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Fire</span></button>`
+      ? `<button class="firebtn${ui.mode.fireShown ? '' : ' first'}" id="mconfirm"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Fire</span></button>`
       : `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>`) : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
     <section class="zone mine ${me} ${bidding ? 'bidpanel' : ''}">
       <div class="row handhead"><h3>Your hand</h3>
@@ -1383,7 +1383,19 @@ function wireGame() {
     }));
   }
   const mk = document.getElementById('mconfirm');
-  if (mk) mk.onclick = () => ui.mode.confirm();
+  if (mk) {
+    // The tap is kept to the button itself, and only the first one counts, so a quick double tap
+    // can't send the order twice or land on whatever sits under the bar once it closes.
+    const stop = (e) => { e.stopPropagation(); };
+    mk.addEventListener('pointerdown', stop);
+    mk.addEventListener('touchstart', stop, { passive: true });
+    mk.onclick = (e) => {
+      e.preventDefault(); e.stopPropagation();
+      if (ui.sending || !ui.mode || ui.mode.firing) return;
+      if (mk.classList.contains('firebtn')) { ui.mode.firing = true; mk.disabled = true; mk.classList.add('fired'); }
+      ui.mode.confirm();
+    };
+  }
   document.querySelectorAll('#board [data-tile]').forEach((el) => (el.onclick = (e) => { if (ui.mode?.onTile) { e.stopPropagation(); ui.mode.onTile(el.dataset.tile); } }));
   document.querySelectorAll('#board [data-unit]').forEach((el) => (el.onclick = (e) => {
     if (ui.mode?.onUnit && ui.mode.pickUnits?.some(([k]) => k === el.dataset.unit)) { e.stopPropagation(); ui.mode.onUnit(el.dataset.unit); return; }
@@ -1688,6 +1700,36 @@ function tween(el, from, to, ms) {
     };
     requestAnimationFrame(step);
   });
+}
+
+// A unit loses its last card: the token is struck through, blows apart in a burst of flame,
+// debris and smoke, and topples off the map, with WIPED OUT stamped over the spot.
+async function wipeOutFx(tk) {
+  const g = tk.closest('[data-unit]');
+  const m = (g?.getAttribute('transform') || '').match(/-?[\d.]+/g);
+  if (!m || reduceMotion()) { tk.classList.add('gone'); return wait(650); }
+  const [x, y] = m.map(Number);
+  const r = Number(g.querySelector('.ring')?.getAttribute('r')) || 28;
+  // 1. A red X slashes across the token.
+  const slash = fxAdd(`<g class="wipex" transform="translate(${x},${y})"><path d="M${-r * 0.8} ${-r * 0.8} L${r * 0.8} ${r * 0.8}" pathLength="1"/><path d="M${r * 0.8} ${-r * 0.8} L${-r * 0.8} ${r * 0.8}" pathLength="1" style="animation-delay:.16s"/></g>`);
+  await wait(420);
+  // 2. The blast: flash, shock ring, flames, flying debris and smoke.
+  const bits = Array.from({ length: 12 }, (_, k) => {
+    const a = (k / 12) * Math.PI * 2 + Math.random() * 0.4, d = r * (1.6 + Math.random() * 1.4);
+    return `<rect class="wdebris" x="-3" y="-2" width="${4 + Math.random() * 5}" height="${3 + Math.random() * 3}" style="--dx:${(Math.cos(a) * d).toFixed(1)}px;--dy:${(Math.sin(a) * d).toFixed(1)}px;--rot:${Math.round(Math.random() * 720 - 360)}deg;fill:${k % 3 ? '#3b3a33' : '#8a5a2b'}"/>`;
+  }).join('');
+  const smoke = Array.from({ length: 5 }, (_, k) => `<circle class="wsmoke" cx="${(Math.random() * 2 - 1) * r * 0.6}" cy="${(Math.random() * 2 - 1) * r * 0.4}" r="${r * 0.55}" style="animation-delay:${0.15 + k * 0.08}s"/>`).join('');
+  const flames = Array.from({ length: 7 }, (_, k) => { const a = (k / 7) * Math.PI * 2; return `<circle class="wflame" cx="${(Math.cos(a) * r * 0.5).toFixed(1)}" cy="${(Math.sin(a) * r * 0.5).toFixed(1)}" r="${r * 0.45}" style="fill:${k % 2 ? '#ffb02e' : '#ff5a1f'};animation-delay:${k * 0.03}s"/>`; }).join('');
+  const blast = fxAdd(`<g transform="translate(${x},${y})"><circle class="wflash" r="${r}"/><circle class="wring" r="${r}"/>${flames}${smoke}${bits}</g>`);
+  tk.classList.add('wiped');
+  document.getElementById('board')?.classList.add('boardshake');
+  await wait(380);
+  slash && slash.remove();
+  // 3. The stamp.
+  const stamp = fxAdd(`<g class="wstamp" transform="translate(${x},${y - r - 6})"><g><rect x="-62" y="-14" width="124" height="26" rx="4"/><text y="6" text-anchor="middle" textLength="108" lengthAdjust="spacingAndGlyphs">WIPED OUT</text></g></g>`);
+  await wait(1100);
+  document.getElementById('board')?.classList.remove('boardshake');
+  blast && blast.remove(); stamp && stamp.remove();
 }
 
 function fxAdd(markup) {
@@ -2035,7 +2077,7 @@ async function afterFx(l, combat) {
     if (el && l.hit) {
       el.classList.add('hitfx');
       const gone = fx.find((f) => f.u === l.tgt && f.t[1] === null);
-      if (gone) { await wait(350); el.classList.add('gone'); await wait(650); }
+      if (gone) { await wait(350); await wipeOutFx(el); }
       else await wait(600);
     }
   }
@@ -2198,21 +2240,27 @@ function showDice(e) {
       <div class="diceres"></div><button class="btn diceok" hidden>Continue</button></div>`;
     document.body.appendChild(ov);
     const wraps = [...ov.querySelectorAll('.dwrap')];
-    let ticks = 0, done = false;
+    let ticks = 0, done = false, settling = false;
+    // Every die tumbles; then they land one at a time, left to right, for the drama.
     const spin = setInterval(() => {
-      wraps.forEach((w) => (w.querySelector('.die-num').textContent = 1 + Math.floor(Math.random() * 10)));
-      if (++ticks > (reduceMotion() ? 1 : 14)) settle();
+      wraps.forEach((w) => { if (w.classList.contains('rolling')) w.querySelector('.die-num').textContent = 1 + Math.floor(Math.random() * 10); });
+      if (++ticks > (reduceMotion() ? 1 : 14) && !settling) settle();
     }, 70);
     let closeT;
-    function settle() {
-      clearInterval(spin);
+    async function settle() {
+      settling = true;
       if (ov.querySelector('.diceres.show')) return;
-      e.dice.forEach((d, i) => {
-        const w = wraps[i];
+      const gap = reduceMotion() || play.skip ? 0 : e.dice.length > 1 ? 520 : 0;
+      for (let i = 0; i < e.dice.length; i++) {
+        if (i && gap) await sleep(gap);
+        if (done) return;
+        const d = e.dice[i], w = wraps[i];
         w.classList.remove('rolling');
         w.querySelector('.die-num').textContent = d === 0 ? 10 : d;
-        w.classList.add(d === 0 || d >= e.need ? 'hit' : 'miss');
-      });
+        w.classList.add(d === 0 || d >= e.need ? 'hit' : 'miss', 'landed');
+      }
+      clearInterval(spin);
+      if (gap) await sleep(350);
       const res = ov.querySelector('.diceres');
       const removed = (e.fx || []).some((f) => f.u === e.tgt && f.t[1] === null);
       res.innerHTML = e.hit ? `Hit!${e.kind === 'suppress' ? '<small>Suppressed</small>' : removed ? '<small>Unit wiped out</small>' : ''}` : 'Miss';
@@ -2548,6 +2596,7 @@ function startAction(card, unit, a) {
         ui.mode.confirm = () => send({ ...base, target: k });
         ui.mode.confirmLabel = 'Fire';
         renderGame();
+        ui.mode.fireShown = true;
       },
     };
     renderGame();
