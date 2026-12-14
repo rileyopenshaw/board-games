@@ -117,14 +117,26 @@ function turnAlerts(game: any, before: any, after: any, actorId: string) {
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
-    const token = (req.headers.get('Authorization') || '').replace('Bearer ', '');
-    const { data: userData, error: authErr } = await admin.auth.getUser(token);
-    if (authErr || !userData?.user) return json({ error: 'Please sign in again.' }, 401);
-    const user = userData.user;
-    const displayName = (user.user_metadata?.display_name as string) || user.email?.split('@')[0] || 'Player';
-
+    // No logins: the page sends the id of the player picked on the home page.
     const body = await req.json();
     const op = body.op;
+    const pid = String(body.player || '');
+    const { data: pl } = /^[0-9a-f-]{36}$/i.test(pid) ? await admin.from('players').select('id, name').eq('id', pid).maybeSingle() : { data: null };
+    if (!pl) return json({ error: 'Pick your name on the home page first.' }, 401);
+    const user = { id: pl.id as string };
+    const displayName = pl.name as string;
+
+    if (op === 'pushsub') {
+      const sub = body.sub;
+      if (!sub || typeof sub.endpoint !== 'string') return json({ error: 'Missing subscription.' }, 400);
+      const { error } = await admin.from('push_subs').upsert({ endpoint: sub.endpoint, user_id: user.id, sub });
+      if (error) throw error;
+      return json({ ok: true });
+    }
+    if (op === 'pushoff') {
+      await admin.from('push_subs').delete().eq('endpoint', String(body.endpoint || ''));
+      return json({ ok: true });
+    }
 
     if (op === 'create') {
       const scenario = Number(body.scenario);

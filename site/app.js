@@ -10,7 +10,9 @@ const $app = document.getElementById('app');
 const $sheet = document.getElementById('sheet');
 const esc = (s) => String(s ?? '').replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 
-let session = null;
+// No logins: you pick your name on the home page and this device remembers it.
+let player = null;
+try { player = JSON.parse(localStorage.getItem('un-player') || 'null'); } catch {}
 let channel = null;
 let current = { game: null, view: null };
 let ui = { mode: null, sel: null };
@@ -29,7 +31,7 @@ const IS_DEV = location.hostname.startsWith('dev--') || location.hostname === 'l
 const FN = IS_DEV ? DEV_FUNCTION || 'game' : 'game';
 
 async function call(body) {
-  const { data, error } = await sb.functions.invoke(FN, { body });
+  const { data, error } = await sb.functions.invoke(FN, { body: { ...body, player: player?.id } });
   if (error) {
     let msg = error.message;
     try { const j = await error.context.json(); msg = j.error || msg; } catch {}
@@ -41,10 +43,15 @@ async function call(body) {
 
 function setWho() {
   const who = document.getElementById('who');
-  if (!session) { who.innerHTML = ''; return; }
-  const name = session.user.user_metadata?.display_name || session.user.email;
-  who.innerHTML = `<span class="name">${esc(name)}</span> <a href="#" id="signout">Sign out</a>`;
-  document.getElementById('signout').onclick = async (e) => { e.preventDefault(); await sb.auth.signOut(); };
+  if (!player) { who.innerHTML = ''; return; }
+  who.innerHTML = `<span class="name">${esc(player.name)}</span> <a href="#" id="signout">Switch player</a>`;
+  document.getElementById('signout').onclick = (e) => { e.preventDefault(); choosePlayer(null); };
+}
+function choosePlayer(p) {
+  player = p;
+  try { p ? localStorage.setItem('un-player', JSON.stringify(p)) : localStorage.removeItem('un-player'); } catch {}
+  setWho();
+  if (location.hash) location.hash = ''; else route();
 }
 
 // ------------------------------------------------------------------ routing
@@ -54,7 +61,7 @@ function route() {
   seen = { gameId: null, logN: null, points: null };
   play.pendingFrom = null;
   ui = { mode: null, sel: null };
-  if (!session) return renderAuth();
+  if (!player) return renderPicker();
   const m = location.hash.match(/^#game\/(.+)$/);
   if (m) return openGame(m[1]);
   return renderLobby();
@@ -63,46 +70,37 @@ window.addEventListener('hashchange', route);
 if (IS_DEV) document.querySelector('.brand').insertAdjacentHTML('beforeend', ' <small class="devtag">Dev</small>');
 document.getElementById('brand').onclick = () => { location.hash = ''; };
 
-let booted = false;
-sb.auth.onAuthStateChange((_e, s) => {
-  const changed = !booted || (s?.user?.id || null) !== (session?.user?.id || null);
-  booted = true;
-  session = s;
-  setWho();
-  if (changed) route();
+// Old sign-ins from before players picked their names are cleared from this device.
+sb.auth.signOut({ scope: 'local' }).catch(() => {});
+// Start once the whole page script has loaded.
+setTimeout(() => { setWho(); route(); }, 0);
+// Check the remembered player still exists (for example after a reset).
+if (player) sb.from('players').select('id, name').eq('id', player.id).maybeSingle().then(({ data }) => {
+  if (!data) choosePlayer(null);
+  else if (data.name !== player.name) { player = data; try { localStorage.setItem('un-player', JSON.stringify(data)); } catch {} setWho(); }
 });
 
-// ------------------------------------------------------------------ auth
-function renderAuth(mode = 'in') {
-  $app.innerHTML = `
-  <div class="panel" style="max-width:420px;margin:30px auto">
-    <h2>${mode === 'in' ? 'Sign in' : 'Create account'}</h2>
-    ${mode === 'up' ? '<label>Your name</label><input id="name" autocomplete="nickname" placeholder="What your opponent sees">' : ''}
-    <label>Email</label><input id="email" type="email" autocomplete="email">
-    <label>Password</label><input id="pw" type="password" autocomplete="${mode === 'in' ? 'current-password' : 'new-password'}">
-    <div class="err" id="err"></div>
-    <div class="row" style="margin-top:8px"><button class="btn us" id="go">${mode === 'in' ? 'Sign in' : 'Create account'}</button></div>
-    <p class="muted center" style="margin-top:14px"><a href="#" id="swap">${mode === 'in' ? 'New here? Create an account' : 'Have an account? Sign in'}</a></p>
-  </div>`;
-  document.getElementById('swap').onclick = (e) => { e.preventDefault(); renderAuth(mode === 'in' ? 'up' : 'in'); };
-  const err = document.getElementById('err');
-  document.getElementById('go').onclick = async () => {
+// ------------------------------------------------------------------ choose your player
+async function renderPicker() {
+  $app.innerHTML = `<div class="panel picker"><h2>Who's playing?</h2><div class="players" id="players"><p class="muted">Loading…</p></div>
+    <div class="newplayer"><label>New player</label><div class="row"><input id="pname" maxlength="24" placeholder="Your name" autocomplete="nickname"><button class="btn de" id="padd" style="flex:0 0 auto">Add</button></div><div class="err" id="perr"></div></div></div>`;
+  const { data, error } = await sb.from('players').select('id, name').order('name');
+  const box = document.getElementById('players');
+  if (error) { box.innerHTML = `<p class="err">${esc(error.message)}</p>`; return; }
+  box.innerHTML = data.map((p) => `<button class="pbtn" data-pid="${p.id}"><span class="pinit">${esc(p.name.slice(0, 1).toUpperCase())}</span>${esc(p.name)}</button>`).join('');
+  box.querySelectorAll('[data-pid]').forEach((b) => (b.onclick = () => choosePlayer(data.find((p) => p.id === b.dataset.pid))));
+  const add = async () => {
+    const name = document.getElementById('pname').value.trim();
+    const err = document.getElementById('perr');
     err.textContent = '';
-    const email = document.getElementById('email').value.trim();
-    const password = document.getElementById('pw').value;
-    if (mode === 'in') {
-      const { error } = await sb.auth.signInWithPassword({ email, password });
-      if (error) err.textContent = error.message;
-    } else {
-      const name = document.getElementById('name').value.trim() || email.split('@')[0];
-      const { data, error } = await sb.auth.signUp({ email, password, options: { data: { display_name: name }, emailRedirectTo: location.origin } });
-      if (error) err.textContent = error.message;
-      else if (!data.session) {
-        $app.innerHTML = `<div class="panel" style="max-width:420px;margin:30px auto"><h2>Check your email</h2><p>We sent a confirmation link to <b>${esc(email)}</b>. Click it, then come back here and sign in.</p><button class="btn ghost" id="back">Back to sign in</button></div>`;
-        document.getElementById('back').onclick = () => renderAuth('in');
-      }
-    }
+    if (!name) { err.textContent = 'Enter a name.'; return; }
+    if (data.some((p) => p.name.toLowerCase() === name.toLowerCase())) { err.textContent = 'That name is already here. Tap it above.'; return; }
+    const { data: row, error: e2 } = await sb.from('players').insert({ name }).select('id, name').single();
+    if (e2) { err.textContent = /duplicate|unique/i.test(e2.message) ? 'That name is already taken.' : e2.message; return; }
+    choosePlayer(row);
   };
+  document.getElementById('padd').onclick = add;
+  document.getElementById('pname').onkeydown = (e) => { if (e.key === 'Enter') add(); };
 }
 
 // ------------------------------------------------------------------ lobby
@@ -136,8 +134,8 @@ async function renderAlerts() {
   } else {
     const sub = await currentSub().catch(() => null);
     if (sub && Notification.permission === 'granted') {
-      // Keep the server's copy in step with this device (for example after a sign-in to a new account).
-      sb.from('push_subs').upsert({ endpoint: sub.endpoint, user_id: session.user.id, sub: sub.toJSON() }).then(() => {});
+      // Keep the server's copy in step with this device (for example after switching player).
+      call({ op: 'pushsub', sub: sub.toJSON() }).catch(() => {});
       html += `<p class="on">Alerts are on for this device.</p><div class="row"><button class="btn ghost small" id="testpush">Send a test</button><button class="btn ghost small" id="pushoff">Turn off</button></div>`;
     } else {
       html += `<p>Get a notification on this device when it is your turn or a new round starts.</p><button class="btn us" id="pushon">Turn on turn alerts</button>`;
@@ -152,8 +150,7 @@ async function renderAlerts() {
       if (perm !== 'granted') throw new Error('Notifications were not allowed.');
       const reg = swReg || (await navigator.serviceWorker.ready);
       const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) });
-      const { error } = await sb.from('push_subs').upsert({ endpoint: sub.endpoint, user_id: session.user.id, sub: sub.toJSON() });
-      if (error) throw error;
+      await call({ op: 'pushsub', sub: sub.toJSON() });
       toast('Turn alerts are on.');
     } catch (e) { toast(e.message); }
     renderAlerts();
@@ -161,7 +158,7 @@ async function renderAlerts() {
   const off = document.getElementById('pushoff');
   if (off) off.onclick = async () => {
     const sub = await currentSub();
-    if (sub) { await sb.from('push_subs').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+    if (sub) { await call({ op: 'pushoff', endpoint: sub.endpoint }).catch(() => {}); await sub.unsubscribe(); }
     renderAlerts();
   };
   const test = document.getElementById('testpush');
@@ -210,11 +207,11 @@ async function renderLobby() {
       location.hash = `#game/${game.id}`;
     } catch (er) { document.getElementById('jerr').textContent = er.message; }
   };
-  const { data: games, error } = await sb.from('games').select('*').order('updated_at', { ascending: false });
+  const { data: games, error } = await sb.from('games').select('*').or(`us_player.eq.${player.id},de_player.eq.${player.id}`).order('updated_at', { ascending: false });
   const ul = document.getElementById('games');
   if (error) { ul.innerHTML = `<li class="err">${esc(error.message)}</li>`; return; }
   if (!games.length) { ul.innerHTML = '<li class="muted">No games yet.</li>'; return; }
-  const me = session.user.id;
+  const me = player.id;
   ul.innerHTML = games.map((g) => {
     const solo = g.us_player === g.de_player;
     const mySide = g.us_player === me ? 'US' : 'DE';
@@ -238,10 +235,9 @@ async function openGame(id) {
   if (error || !game) { $app.innerHTML = '<div class="panel">Game not found. <a href="#">Back</a></div>'; return; }
   current = { game, view: null };
   ui.rot = undefined;
-  try { if (session?.access_token) sb.realtime.setAuth(session.access_token); } catch {}
   channel = sb.channel('game-' + id)
     .on('postgres_changes', { event: '*', schema: 'public', table: 'game_views', filter: `game_id=eq.${id}` }, (p) => {
-      if (p.new && p.new.user_id === session.user.id && !ui.sending) applyView(p.new.view); // your own move comes back with its reply
+      if (p.new && p.new.user_id === player.id && !ui.sending) applyView(p.new.view); // your own move comes back with its reply
     })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'games', filter: `id=eq.${id}` }, async (p) => {
       const wasWaiting = current.game.status === 'waiting';
@@ -260,7 +256,7 @@ async function openGame(id) {
 let liveT = null;
 function liveRefresh() { clearTimeout(liveT); liveT = setTimeout(() => { if (current.game && location.hash.startsWith('#game/')) loadView(); }, 300); }
 setInterval(() => {
-  if (document.hidden || !session || !current.game || !current.view || !location.hash.startsWith('#game/')) return;
+  if (document.hidden || !player || !current.game || !current.view || !location.hash.startsWith('#game/')) return;
   const v = current.view;
   if (current.solo || v.winner) return;
   const waiting = (v.phase === 'turn' && v.active !== v.you) || (v.phase === 'bid' && v.bids.mineDone);
@@ -268,7 +264,7 @@ setInterval(() => {
 }, 12000);
 
 async function loadView() {
-  const { data } = await sb.from('game_views').select('view').eq('game_id', current.game.id).eq('user_id', session.user.id).maybeSingle();
+  const { data } = await sb.from('game_views').select('view').eq('game_id', current.game.id).eq('user_id', player.id).maybeSingle();
   // While your own move is on its way, its reply brings the new view: leave the screen alone,
   // so animations playing on it (a bolster, a card flight) aren't wiped by the waiting page.
   if (ui.sending) return;
@@ -281,9 +277,9 @@ function renderWaiting() {
   const g = current.game;
   $app.innerHTML = `<div class="panel center" style="max-width:480px;margin:30px auto">
     <h2>Waiting for your opponent</h2>
-    <p>Send your friend this code. They sign in, choose <b>Join a battle</b> and enter it.</p>
+    <p>Send your friend this code. They pick their name, choose <b>Join a battle</b> and enter it.</p>
     <div class="code">${g.code}</div>
-    <p class="muted">Scenario ${g.scenario}: ${esc(E.SCENARIOS[g.scenario]?.name || '')} · You play ${g.us_player === session.user.id ? 'US' : 'Germany'}</p>
+    <p class="muted">Scenario ${g.scenario}: ${esc(E.SCENARIOS[g.scenario]?.name || '')} · You play ${g.us_player === player.id ? 'US' : 'Germany'}</p>
     <p class="muted">This page updates by itself when they join.</p>
     <button class="btn ghost small" id="cancel">Cancel game</button>
   </div>`;
@@ -465,7 +461,7 @@ function startReplay() {
 
 // Coming back to the tab: play anything held back, then fetch in case realtime dropped.
 document.addEventListener('visibilitychange', () => {
-  if (document.hidden || !current.game || !location.hash.startsWith('#game/') || !session) return;
+  if (document.hidden || !current.game || !location.hash.startsWith('#game/') || !player) return;
   loadView();
 });
 
