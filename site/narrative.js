@@ -310,3 +310,23 @@ function group(list, adj) {
 function obj(t) {
   return t && t.obj ? ` They are on a ${t.obj}-point objective.` : '';
 }
+
+// Lead-in for an action that a Squad Leader's Inspire made possible, used when a catch-up
+// tells the two together.
+export function inspireLead(entry) {
+  const m = entry.text.match(/^(.+?) inspired: (.+) returned to hand\.$/);
+  if (!m) return '';
+  const [, label, list] = m;
+  const side = entry.side === 'US' ? 'US' : 'Germany';
+  const lm = label.match(/^Squad Leader(?: ([ABC]))?$/);
+  const who = lm ? `The ${ADJ[side]} leader of squad ${lm[1]}` : `The ${ADJ[side]} ${label.toLowerCase()}`;
+  const units = describeCards(list, true);
+  const n = entry.n || 0;
+  const lines = [
+    `${who} barks at the ${units} to get up, the fight is not over.`,
+    `${who} grabs the ${units} by the webbing and points them back at the enemy.`,
+    `${who} runs the line under fire, shouting until the ${units} are back on their feet.`,
+    `${who} slaps a helmet and roars an order, and the ${units} go again.`,
+  ];
+  return lines[n % lines.length];
+}

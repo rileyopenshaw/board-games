@@ -2,7 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY, DEV_FUNCTION } from './config.js';
 import * as E from './engine.js';
 import * as A from './art.js';
-import { narrate } from './narrative.js';
+import { narrate, inspireLead } from './narrative.js';
 import * as R from './recap.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
@@ -329,6 +329,7 @@ function applyView(v) {
   // Your own move that you already watched while choosing the path: just settle the board.
   if (ui.previewed && !recap && fresh.length && fresh.every((l) => l.side === v.you && !l.dice)) {
     renderGame();
+    markerDrops(fresh.flatMap((l) => (l.fx || []).filter((f) => f.c && f.a[v.you] === 'scouted' && !f.b[v.you]).map((f) => [f.c, v.you])));
     seen.points = { ...v.points };
     (async () => { for (const f of fresh.map(fogMove).filter(Boolean)) await flyFog(f.side, f.n); })();
     return;
@@ -358,6 +359,7 @@ function applyView(v) {
   } else {
     renderGame();
     seen.points = { ...v.points };
+    maybeVictory();
   }
 }
 
@@ -498,13 +500,27 @@ function boardSVG(v) {
   // units
   // Paths of the latest move stay drawn until you continue.
   for (const tr of pv && pv.tiles.length > 1 ? [...trails, { side: pv.side, tiles: pv.tiles }] : trails) {
-    const pts = tr.tiles.map((t) => tileCenter(L, t)).filter(Boolean);
-    if (pts.length < 2) continue;
+    const pts = tr.tiles.map((t) => tileCenter(L, t));
+    if (pts.length < 2 || pts.some((p) => !p)) continue;
     const ink = A.SIDE_INK[tr.side] || '#2b2a24';
-    const d = pts.map((p) => `${p.x},${p.y}`).join(' ');
-    const last = pts[pts.length - 1], prev = pts[pts.length - 2];
-    const ang = Math.atan2(last.y - prev.y, last.x - prev.x) * 180 / Math.PI;
-    s += `<g class="pathtrail"><polyline points="${d}" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${d}" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 10"/><circle cx="${pts[0].x}" cy="${pts[0].y}" r="7" fill="#fff" stroke="${ink}" stroke-width="3"/><path d="M-9 -9 L9 0 L-9 9 Z" fill="${ink}" stroke="#fff" stroke-width="2" transform="translate(${last.x - Math.cos(ang * Math.PI / 180) * 30},${last.y - Math.sin(ang * Math.PI / 180) * 30}) rotate(${ang})"/></g>`;
+    // Each leg is drawn on its own. A leg that goes back over ground already covered curves off
+    // to one side, so an out-and-back path shows both legs.
+    const used = {};
+    let d = '', tail = null;
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p = pts[i], q = pts[i + 1];
+      const key = [tr.tiles[i], tr.tiles[i + 1]].sort().join('|');
+      const c = (used[key] = (used[key] || 0) + 1) - 1;
+      if (!c) { d += `M${p.x},${p.y} L${q.x},${q.y} `; tail = p; continue; }
+      const len = Math.hypot(q.x - p.x, q.y - p.y) || 1;
+      const bend = 60 * Math.ceil(c / 2) * (c % 2 ? 1 : -1);
+      const cx = (p.x + q.x) / 2 + (-(q.y - p.y) / len) * bend, cy = (p.y + q.y) / 2 + ((q.x - p.x) / len) * bend;
+      d += `M${p.x},${p.y} Q${cx},${cy} ${q.x},${q.y} `;
+      tail = { x: cx, y: cy };
+    }
+    const last = pts[pts.length - 1];
+    const ang = Math.atan2(last.y - tail.y, last.x - tail.x);
+    s += `<g class="pathtrail"><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 10"/><circle cx="${pts[0].x}" cy="${pts[0].y}" r="7" fill="#fff" stroke="${ink}" stroke-width="3"/><path d="M-9 -9 L9 0 L-9 9 Z" fill="${ink}" stroke="#fff" stroke-width="2" transform="translate(${last.x - Math.cos(ang) * 30},${last.y - Math.sin(ang) * 30}) rotate(${ang * 180 / Math.PI})"/></g>`;
   }
   const slots = unitSlots(v, L);
   for (const u of Object.values(v.units)) {
@@ -514,7 +530,8 @@ function boardSVG(v) {
     const sel = ui.sel === u.key;
     // The unit doing the shooting glows too, so both ends of the attack stand out.
     const firing = play.active ? play.attacker === u.key : ui.mode?.attacker === u.key;
-    s += `<g class="unit ${pick ? 'pick' : ''} ${sel ? 'sel' : ''} ${firing ? 'firing' : ''}" data-unit="${u.key}" transform="translate(${sl.cx},${sl.cy})">${firing ? `<circle class="firering" r="${sl.r + 7}"/>` : ''}<g class="tk">${A.token(u, sl.r)}</g>`;
+    const ready = !play.active && !ui.mode && !!readyCard(u.key);
+    s += `<g class="unit ${pick ? 'pick' : ''} ${sel ? 'sel' : ''} ${firing ? 'firing' : ''} ${ready ? 'ready' : ''}" data-unit="${u.key}" transform="translate(${sl.cx},${sl.cy})">${firing ? `<circle class="firering" r="${sl.r + 7}"/>` : ''}${ready ? `<circle class="readyring" r="${sl.r + 5}"/>` : ''}<g class="tk">${A.token(u, sl.r)}</g>`;
     if (firing) s += `<g transform="translate(0,${-sl.r - 10})"><rect x="-30" y="-11" width="60" height="20" rx="10" fill="#c0281b" stroke="#fff" stroke-width="2"/><text y="4" font-size="12" text-anchor="middle" fill="#fff" font-family="Oswald" letter-spacing="1">FIRING</text></g>`;
     if (pick && pickUnits.get(u.key)) s += `<g transform="translate(0,${-sl.r - 9})"><rect x="-24" y="-11" width="48" height="20" rx="10" fill="#2b2a24" stroke="#f2c14e" stroke-width="2"/><text y="4" font-size="13" text-anchor="middle" fill="#fff" font-family="Oswald">${pickUnits.get(u.key)}</text></g>`;
     s += `</g>`;
@@ -775,7 +792,7 @@ function renderGame() {
       ${ui.mode && ui.mode.bolster ? bolsterPicker(v) : `<div class="zrow"><div class="zlabel">Your supply</div><div data-zone="${me}-supply">${clusters(v.me.supply)}</div></div>`}
     </section>
     <details class="panel logpanel" ${ui.logOpen ? 'open' : ''}><summary>Battle log</summary><div class="log">${lastLog.map((l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d}</b>`).join('')}</span> ` : ''}${esc(narrate(l, v.tiles))}</div>`).join('')}</div></details>
-    <div class="row footrow"><span class="muted small">Scenario ${v.scenario}. ${esc(v.scenarioName)}</span><a class="btn ghost small" href="#">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
+    <div class="row footrow"><span class="muted small">Scenario ${v.scenario}. ${esc(v.scenarioName)}</span><a class="btn ghost small" href="#">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}${v.winner ? '<button class="btn ghost small" id="seewin">Victory screen</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
   </div>`;
   wireGame();
   // Rows that scroll sideways keep their place when the screen redraws.
@@ -1039,6 +1056,8 @@ function wireGame() {
   document.querySelectorAll('#hand .card').forEach((el) => (el.onclick = () => { if (!play.active) onCardTap(el.dataset.card); }));
   const trayCard = document.querySelector('#bidmine .card');
   if (trayCard) trayCard.onclick = () => { if (play.active) return; ui.bidPick = ui.bidPick === trayCard.dataset.card ? null : trayCard.dataset.card; renderGame(); };
+  const sw = document.getElementById('seewin');
+  if (sw) sw.onclick = showVictory;
   const md = document.getElementById('mydiscard');
   if (md) md.onclick = () => { if (!play.active) showDiscard(); };
   const rp = document.getElementById('replay');
@@ -1141,8 +1160,22 @@ function wireGame() {
     // Tokens sit on top of tiles, so a tap on a token while choosing a tile means its tile.
     const pv = ui.mode?.preview;
     const t = pv && pv.key === el.dataset.unit ? pv.tiles[pv.tiles.length - 1] : current.view.units[el.dataset.unit]?.tile;
-    if (ui.mode?.onTile && t) { e.stopPropagation(); ui.mode.onTile(t); }
+    if (ui.mode?.onTile && t) { e.stopPropagation(); ui.mode.onTile(t); return; }
+    // On your turn, tapping a unit you hold a card for opens that card, just like tapping it in your hand.
+    const card = readyCard(el.dataset.unit);
+    if (card && !ui.mode && !play.active) {
+      ui.focus = card.id;
+      renderGame();
+      requestAnimationFrame(() => document.querySelector('#hand .card.focus')?.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center', inline: 'center' }));
+    }
   }));
+}
+
+// The card in your hand for a unit, when it is your turn and that unit can act.
+function readyCard(key) {
+  const v = current.view;
+  if (!v || v.winner || v.phase !== 'turn' || v.active !== v.you || (current.solo && v.you !== soloSide())) return null;
+  return v.me.hand.find((c) => E.cardUnitKey(c) === key) || null;
 }
 
 // ------------------------------------------------------------------ playback
@@ -1161,12 +1194,13 @@ function wait(ms) {
 const readTime = (text) => Math.min(6500, 1700 + text.length * 30);
 // In a catch-up or replay you step through at your own pace, so captions don't time out.
 const readPause = (ms) => (play.recap ? Promise.resolve() : wait(ms));
+function dropLinger() { if (play.linger) { play.linger(); play.linger = null; } }
 function gate() {
   if (play.skip) return Promise.resolve();
   const b = document.querySelector('.recapbar');
   if (b) b.classList.add('waiting');
   return new Promise((res) => {
-    const done = () => { if (play.wake === done) play.wake = null; document.querySelector('.recapbar')?.classList.remove('waiting'); res(); };
+    const done = () => { if (play.wake === done) play.wake = null; document.querySelector('.recapbar')?.classList.remove('waiting'); dropLinger(); res(); };
     play.wake = done;
   });
 }
@@ -1210,7 +1244,22 @@ async function runPlayback(entries, recap, label, start) {
   // Your own bid choices play no step of their own, so they don't count toward the step numbers.
   entries = entries.filter((l) => !(l.side === v.you && /initiative card\.$/.test(l.text)));
   // A catch-up skips the bidding back-and-forth and any orders that were taken back.
-  if (recap) entries = entries.filter((l) => !/initiative card\.$/.test(l.text) && !/took back their last action\.$/.test(l.text));
+  if (recap) entries = entries.filter((l) => !/initiative card\.$/.test(l.text) && !/took back their last action\.$/.test(l.text) && !/ ended their turn\.$/.test(l.text));
+  // An Inspire is told together with what the inspired unit then did.
+  play.merged = start > 0 && play.merged ? play.merged : {}; // going Back keeps the pairing
+  if (recap) {
+    const drop = new Set();
+    entries.forEach((l, i) => {
+      const m = l.text.match(/inspired: (.+) returned to hand\.$/);
+      if (!m) return;
+      const labels = m[1].split(', ');
+      const j = entries.findIndex((x, k) => k > i && x.side === l.side && x.card && labels.includes(E.cardLabel(x.card)) && !x.reveal);
+      if (j < 0 || entries.slice(i + 1, j).some((x) => / ended their turn\.$/.test(x.text) || isDeal(x))) return;
+      play.merged[entries[j].n] = l;
+      drop.add(l.n);
+    });
+    entries = entries.filter((l) => !drop.has(l.n));
+  }
   if (!entries.length || start >= entries.length) { renderGame(); seen.points = { ...v.points }; return; }
   const token = ++play.token;
   const queue = entries.slice(start);
@@ -1247,7 +1296,8 @@ async function runPlayback(entries, recap, label, start) {
     play.cur = play.pos;
     if (play.skip) continue;
     try { await playEntry(l); } catch (e) { console.error(e); }
-    if (play.recap && token === play.token && !play.skip && document.querySelector('.recapbar.show')) await gate();
+    // The reveal has its own Done button, so it needs no Next.
+    if (play.recap && !l.reveal && token === play.token && !play.skip && document.querySelector('.recapbar.show')) await gate();
     // Only silent steps left (a deal or a shuffle): put the caption away so they play on a clear screen.
     if (play.recap && play.queue.length && play.queue.every(silentStep)) hideBar();
   }
@@ -1257,10 +1307,107 @@ async function runPlayback(entries, recap, label, start) {
   play.board = null;
   play.pendingCas = [];
   play.hold = null;
+  dropLinger();
   if (token !== play.token) return;
   play.skip = false; // later animations outside a replay run in full
   renderGame();
   seen.points = { ...current.view.points };
+  maybeVictory();
+}
+
+// ------------------------------------------------------------------ victory
+// Once per game on each device (and per seat in a test game), the end of the battle gets a
+// full-screen moment: fireworks and a gold wreath for the winner, falling ash for the loser.
+function maybeVictory() {
+  const v = current.view;
+  if (!v || !v.winner || play.active) return;
+  const key = 'un-won-' + current.game.id + (current.solo ? '-' + v.you : '');
+  if (lsGet(key)) return;
+  lsSet(key, 1);
+  showVictory();
+}
+
+function showVictory() {
+  const v = current.view;
+  if (!v || !v.winner) return;
+  document.querySelector('.victory')?.remove();
+  const won = v.winner === v.you || current.solo;
+  const w = v.winner, l = E.other(w);
+  const title = won ? 'Victory' : 'Defeat';
+  const ink = A.SIDE_INK[w];
+  const ov = document.createElement('div');
+  ov.className = `victory ${won ? 'won' : 'lost'} ${w}`;
+  ov.style.setProperty('--ink', ink);
+  const letters = [...title].map((ch, i) => `<span style="--i:${i}">${ch}</span>`).join('');
+  const leaves = (flip) => Array.from({ length: 9 }, (_, i) => {
+    const a = (200 + i * 17) * Math.PI / 180;
+    const x = 60 + Math.cos(a) * 46 * (flip ? -1 : 1), y = 64 + Math.sin(a) * 46;
+    const rot = (200 + i * 17 + 90) * (flip ? -1 : 1) + (flip ? 180 : 0);
+    return `<ellipse cx="${x}" cy="${y}" rx="5" ry="11" transform="rotate(${rot} ${x} ${y})"/>`;
+  }).join('');
+  ov.innerHTML = `<canvas class="vfx"></canvas>
+    <div class="vbox">
+      <svg class="wreath" viewBox="0 0 120 120" aria-hidden="true"><g class="leaves">${leaves(false)}${leaves(true)}</g>
+        <circle cx="60" cy="58" r="30" class="medal"/><circle cx="60" cy="58" r="24" class="medalin"/>
+        <path class="star" d="M60 40 L65.3 52.7 L79 53.4 L68.4 62 L72 75.3 L60 67.8 L48 75.3 L51.6 62 L41 53.4 L54.7 52.7 Z"/>
+        <path class="ribbon" d="M44 84 L36 112 L48 106 L54 116 L58 88 Z M76 84 L84 112 L72 106 L66 116 L62 88 Z"/></svg>
+      <div class="vtitle">${letters}</div>
+      <div class="vsub">${esc(E.SIDE_NAME[w])} ${won && !current.solo ? '(you) ' : ''}takes ${esc(v.scenarioName)}</div>
+      <div class="vreason">${esc(v.winReason || '')}</div>
+      <div class="vstats">
+        <div class="vstat ${w}"><b>${v.points[w]}</b><span>${esc(E.SIDE_NAME[w])} points</span></div>
+        <div class="vstat"><b>${v.round}</b><span>Round${v.round > 1 ? 's' : ''} fought</span></div>
+        <div class="vstat ${l}"><b>${v.points[l]}</b><span>${esc(E.SIDE_NAME[l])} points</span></div>
+      </div>
+      <div class="vbtns"><button class="btn vfield">See the battlefield</button><a class="btn ghost vhome" href="#">All games</a></div>
+    </div>`;
+  document.body.appendChild(ov);
+  const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 400); stop = true; };
+  ov.querySelector('.vfield').onclick = close;
+  ov.querySelector('.vhome').onclick = () => { stop = true; ov.remove(); };
+
+  // Fireworks for a win, drifting ash for a loss.
+  const cv = ov.querySelector('.vfx');
+  const ctx = cv.getContext('2d');
+  const dpr = Math.min(2, window.devicePixelRatio || 1);
+  const size = () => { cv.width = innerWidth * dpr; cv.height = innerHeight * dpr; };
+  size();
+  let stop = reduceMotion();
+  const parts = [];
+  const golds = ['#f2c14e', '#ffe08a', '#fff4cf', ink, '#ffffff'];
+  const burst = () => {
+    const x = innerWidth * (0.15 + Math.random() * 0.7), y = innerHeight * (0.12 + Math.random() * 0.35);
+    const col = golds[Math.floor(Math.random() * golds.length)];
+    for (let i = 0; i < 70; i++) {
+      const a = Math.random() * Math.PI * 2, sp = 1.5 + Math.random() * 4.5;
+      parts.push({ x, y, vx: Math.cos(a) * sp, vy: Math.sin(a) * sp, life: 60 + Math.random() * 40, age: 0, col, r: 1.5 + Math.random() * 1.8, g: 0.06 });
+    }
+  };
+  const ash = () => parts.push({ x: Math.random() * innerWidth, y: -10, vx: (Math.random() - 0.5) * 0.6, vy: 0.6 + Math.random() * 1.2, life: 600, age: 0, col: Math.random() < 0.15 ? '#e0703a' : '#8a8478', r: 1.2 + Math.random() * 2.4, g: 0, sway: Math.random() * 6 });
+  let frame = 0;
+  const tick = () => {
+    if (stop || !ov.isConnected) return;
+    frame++;
+    if (won && frame % 38 === 1 && frame < 60 * 9) burst();
+    if (won && frame > 60 * 9 && frame % 90 === 1) burst();
+    if (!won && frame % 3 === 0) ash();
+    ctx.setTransform(dpr, 0, 0, dpr, 0, 0);
+    ctx.clearRect(0, 0, innerWidth, innerHeight);
+    for (let i = parts.length - 1; i >= 0; i--) {
+      const p = parts[i];
+      p.age++;
+      p.vy += p.g; p.vx *= 0.985; p.vy *= 0.985;
+      p.x += p.vx + (p.sway ? Math.sin((frame + i) / 30) * 0.3 : 0); p.y += p.vy;
+      const k = 1 - p.age / p.life;
+      if (k <= 0 || p.y > innerHeight + 20) { parts.splice(i, 1); continue; }
+      ctx.globalAlpha = won ? k : Math.min(1, k * 3) * 0.8;
+      ctx.fillStyle = p.col;
+      ctx.beginPath(); ctx.arc(p.x, p.y, p.r, 0, Math.PI * 2); ctx.fill();
+    }
+    ctx.globalAlpha = 1;
+    requestAnimationFrame(tick);
+  };
+  requestAnimationFrame(tick);
 }
 
 // Redraw only the board and objective bars for the replayed moment.
@@ -1349,14 +1496,16 @@ async function playEntry(l) {
   const v = current.view;
   const mine = l.side === v.you;
   const captions = !mine || play.recap;
-  const text = narrate(l, v.tiles);
+  const ins = play.merged && play.merged[l.n];
+  const text = (ins ? inspireLead(ins) + ' ' : '') + narrate(l, v.tiles);
+  dropLinger();
   play.round = l.round;
   play.side = l.reveal ? null : l.side;
   trails = [];
   await syncBoard(R.boardBefore(v, l.n));
 
   if (l.reveal) {
-    if (captions) setCaption({ side: null, text: `Round ${l.round} initiative bids are revealed.` });
+    hideBar(); // the reveal screen carries its own Done button
     await showReveal(l);
     document.querySelector('.bidtray.temp')?.remove();
     return afterFx(l);
@@ -1382,6 +1531,8 @@ async function playEntry(l) {
     await showDice(l);
     play.attacker = null;
     await afterFx(l, true);
+    // Now the outcome can be told: the whole story, without the dice numbers.
+    if (captions) setCaption({ side: l.side, text: text.replace(/ \(needed [^)]*\)/, '') });
     const cas = casualtyOf(v, l);
     if (cas && !play.skip) await casualtyFx(cas);
     return captions ? readPause(700) : null;
@@ -1707,6 +1858,7 @@ async function animateFx(l, perStep) {
       for (const sd of E.SIDES) {
         if (f.a[sd] === f.b[sd] || !f.a[sd]) continue;
         const m = svgEl()?.querySelector(`[data-cm="${f.c}-${sd}"]`);
+        if (m && f.a[sd] === 'scouted' && !f.b[sd]) { markerDrops([[f.c, sd]]); continue; }
         if (m) m.classList.add(f.a[sd] === 'controlled' ? 'flipup' : f.b[sd] === 'controlled' ? 'flipdown' : 'dropin');
       }
       const flag = svgEl()?.querySelector(`[data-tile="${f.c}"] .flag`);
@@ -1822,6 +1974,20 @@ function showDice(e) {
       const removed = (e.fx || []).some((f) => f.u === e.tgt && f.t[1] === null);
       res.innerHTML = e.hit ? `Hit!${e.kind === 'suppress' ? '<small>Suppressed</small>' : removed ? '<small>Unit wiped out</small>' : ''}` : 'Miss';
       res.className = 'diceres show ' + (e.hit ? 'hit' : 'miss');
+      if (play.recap) {
+        // In a catch-up the result stays up, and Next is all it takes to move on.
+        closeT = setTimeout(() => {
+          if (done) return;
+          done = true;
+          clearInterval(spin);
+          if (play.afterShot) { play.afterShot(); play.afterShot = null; }
+          const linger = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 250); };
+          play.linger = linger;
+          if (play.closeOverlay === close) play.closeOverlay = linger;
+          resolve();
+        }, 1000);
+        return;
+      }
       // The result stays up until the player dismisses it.
       const ok = ov.querySelector('.diceok');
       ok.hidden = false;
@@ -1867,7 +2033,7 @@ function showReveal(l) {
     ov.innerHTML = `<div class="dicebox revbox"><div class="dicehead">Round ${l.round} initiative</div>
       <div class="revstep">Revealing bids</div>
       <div class="revrow">${slot(me)}<div class="bidvs">VS</div>${slot(opp)}</div>
-      <div class="diceres"></div><div class="revnote"></div></div>`;
+      <div class="diceres"></div><div class="revnote"></div><button class="btn revgo" hidden>Done</button></div>`;
     document.body.appendChild(ov);
     const $ = (q) => ov.querySelector(q);
     const step = (t) => { const s = $('.revstep'); s.textContent = t; s.classList.remove('pop'); void s.offsetWidth; s.classList.add('pop'); };
@@ -1879,6 +2045,23 @@ function showReveal(l) {
     // 1. Flip both cards, yours first.
     at(500, () => $(`.revcard.${me}`).classList.add('open'));
     at(1100, () => $(`.revcard.${opp}`).classList.add('open'));
+    // Both cards face up: wait for a tap on Done, then the result plays out.
+    let waiting = false;
+    const proceed = () => {
+      if (!waiting) return;
+      waiting = false;
+      $('.revgo').hidden = true;
+      rest();
+    };
+    at(1800, () => {
+      waiting = true;
+      step('Both bids revealed');
+      const b = $('.revgo');
+      b.hidden = false;
+      b.onclick = (e) => { e.stopPropagation(); proceed(); };
+    });
+    const rest = () => {
+    const at = (ms, fn) => timers.push(setTimeout(fn, fast ? 0 : ms - 1800));
     // 2. Show the initiative numbers.
     at(1800, () => {
       step('Comparing initiative');
@@ -1934,6 +2117,7 @@ function showReveal(l) {
     });
     // 6. The marker moves (or stays) with a flourish.
     at(6650, () => finish(true));
+    };
 
     function finish(animate) {
       if (done) return;
@@ -1952,7 +2136,7 @@ function showReveal(l) {
     function close() { finish(false); }
     play.closeOverlay = close;
     if (play.skip) return close();
-    ov.onclick = () => close();
+    ov.onclick = () => (waiting ? proceed() : null);
   });
 }
 
@@ -2206,6 +2390,19 @@ function pathMode(label, unit, start, max, needMarker, done) {
   };
   update();
   scrollToUnit(unit.key, start);
+}
+
+// Scouting markers slam onto their tiles: they drop from above and kick up a ring of dust.
+function markerDrops(pairs) {
+  if (reduceMotion()) return;
+  pairs.forEach(([tile, side], i) => setTimeout(() => {
+    const m = svgEl()?.querySelector(`[data-cm="${tile}-${side}"]`);
+    if (!m) return;
+    m.classList.remove('dropin'); void m.getBBox(); m.classList.add('dropin');
+    const dust = Array.from({ length: 8 }, (_, k) => { const a = (k / 8) * Math.PI * 2; return `<circle class="mdust" r="3" style="--dx:${Math.cos(a) * 26}px;--dy:${Math.sin(a) * 26}px"/>`; }).join('');
+    m.parentNode.insertAdjacentHTML('beforeend', `<g class="mburst"><circle class="mring" r="12"/>${dust}</g>`);
+    setTimeout(() => m.parentNode?.querySelector('.mburst')?.remove(), 1100);
+  }, i * 260));
 }
 
 // Slide a token from where it was drawn before to where it is drawn now.
