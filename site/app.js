@@ -143,6 +143,29 @@ function canoeSVG(cx, y, k = 1) {
   </g>`;
 }
 
+// A baseball on a little display ring: off-white leather and red stitched seams.
+function baseballSVG(x, y) {
+  const r = 19, seam = (sx) => {
+    const P = (t) => { const u = 1 - t; return [u * u * u * (-9 * sx) + 3 * u * u * t * (-2 * sx) + 3 * u * t * t * (-2 * sx) + t * t * t * (-9 * sx), u * u * u * -13 + 3 * u * u * t * -5 + 3 * u * t * t * 5 + t * t * t * 13]; };
+    let st = '';
+    for (let i = 1; i < 10; i++) {
+      const [ax, ay] = P(i / 10), [bx, by] = P(i / 10 + 0.01), len = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / len, ny = (bx - ax) / len;
+      st += `<path d="M${(ax + nx * 2.6 - (bx - ax) / len * 1.2).toFixed(1)} ${(ay + ny * 2.6 - (by - ay) / len * 1.2).toFixed(1)} L${ax.toFixed(1)} ${ay.toFixed(1)} L${(ax - nx * 2.6 - (bx - ax) / len * 1.2).toFixed(1)} ${(ay - ny * 2.6 - (by - ay) / len * 1.2).toFixed(1)}" fill="none" stroke="#c4312a" stroke-width="1" stroke-linecap="round"/>`;
+    }
+    return `<path d="M${-9 * sx} -13 C${-2 * sx} -5 ${-2 * sx} 5 ${-9 * sx} 13" fill="none" stroke="#d24a3c" stroke-width=".9"/>${st}`;
+  };
+  return `<g class="baseball" transform="translate(${x} ${y})">
+    <defs><radialGradient id="ballg" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#f1ece1"/><stop offset="1" stop-color="#c9c1b1"/></radialGradient></defs>
+    <ellipse cx="3" cy="0" rx="22" ry="3.5" fill="rgba(40,20,5,.3)"/>
+    <path d="M-14 0 L-11 -6 H11 L14 0 Z" fill="#5c3418"/><path d="M-11 -6 H11" stroke="#8a5a30" stroke-width="1.5"/>
+    <g transform="translate(0 ${-6 - r + 3}) rotate(-18)">
+      <circle r="${r}" fill="url(#ballg)"/>
+      ${seam(1)}${seam(-1)}
+      <circle r="${r}" fill="none" stroke="rgba(120,100,70,.25)"/>
+    </g>
+  </g>`;
+}
+
 function bookcaseSVG(games) {
   const W = 360, H = 820;
   // Leaning side rails, wider apart at the floor, like the real one.
@@ -195,6 +218,8 @@ function bookcaseSVG(games) {
       </g></a>`;
       x += w + 8;
     }
+    // A baseball at the left end of the bottom shelf, just above the drawer.
+    if (shelf === 4) out += baseballSVG(items[4].length ? inR(y) - 40 : inL(y) + 40, y);
     if (shelf === bonsaiShelf) out += bonsaiSVG(Math.min(inR(y) - 74, Math.max(x + 70, (inL(y) + inR(y)) / 2 + 40)), y);
     return out;
   };
@@ -224,6 +249,11 @@ function bookcaseSVG(games) {
 function renderShelf() {
   document.body.classList.add('onshelf');
   $app.innerHTML = `<div class="room">${bookcaseSVG(SHELF_GAMES)}</div>`;
+  document.querySelectorAll('svg.bookcase .gbox').forEach((a) => (a.onclick = (e) => {
+    e.preventDefault();
+    const g = SHELF_GAMES.find((x) => x.href === a.getAttribute('href'));
+    pullFromShelf(a, g);
+  }));
   const d = document.getElementById('drawer');
   const open = () => {
     d.classList.remove('opening'); void d.getBoundingClientRect(); d.classList.add('opening');
@@ -231,6 +261,51 @@ function renderShelf() {
   };
   d.onclick = open;
   d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+}
+
+// Tapping a game: the box tips forward off the shelf, comes up to you and turns, then opens
+// out to fill the screen in its own colour, and the game's lobby rises into view.
+async function pullFromShelf(a, g) {
+  if (document.body.classList.contains('pulling')) return;
+  const go = () => { location.hash = g.href; };
+  const box = a.querySelector('g');
+  if (!box || reduceMotion()) return go();
+  document.body.classList.add('pulling');
+  const r = box.getBoundingClientRect();
+  // An HTML copy of the box spine to fly; the one on the shelf leaves an empty space.
+  const fly = document.createElement('div');
+  fly.className = 'flybox';
+  fly.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;--c:${g.color};--d:${g.dark};--ink:${g.ink};--acc:${g.accent}`;
+  fly.innerHTML = `<div class="fbspine"><img src="${g.icon}" alt=""><b>${esc(g.title)}</b><i>${esc(g.sub || '')}</i></div>`;
+  document.body.appendChild(fly);
+  box.style.visibility = 'hidden';
+  const cx = innerWidth / 2 - (r.left + r.width / 2), cy = innerHeight / 2 - (r.top + r.height / 2);
+  // 1. Tip it forward and slide it up off the shelf.
+  await fly.animate([
+    { transform: 'translate(0,0) rotate(0)' },
+    { transform: 'translate(-2px,6px) rotate(3deg)', offset: 0.3 },
+    { transform: `translate(${r.width * 0.3}px,-${r.height * 0.22}px) rotate(-10deg) scale(1.08)` },
+  ], { duration: 420, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }).finished;
+  // 2. Bring it to you and turn it to face you.
+  await fly.animate([
+    { transform: `translate(${r.width * 0.3}px,-${r.height * 0.22}px) rotate(-10deg) scale(1.08)` },
+    { transform: `translate(${cx}px,${cy}px) rotate(90deg) scale(${Math.min(2.4, (innerWidth * 0.82) / r.height).toFixed(2)})` },
+  ], { duration: 560, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }).finished;
+  // 3. The lid comes off: its colour opens out to fill the screen.
+  const cover = document.createElement('div');
+  cover.className = 'flycover';
+  cover.style.cssText = `--c:${g.color};--x:${innerWidth / 2}px;--y:${innerHeight / 2}px`;
+  document.body.appendChild(cover);
+  const at = `at ${innerWidth / 2}px ${innerHeight / 2}px`;
+  await cover.animate([{ clipPath: `circle(0px ${at})` }, { clipPath: `circle(${Math.hypot(innerWidth, innerHeight)}px ${at})` }], { duration: 420, easing: 'ease-in', fill: 'forwards' }).finished;
+  fly.remove();
+  go();
+  await new Promise((res) => setTimeout(res, 60));
+  // 4. The lobby rises in as the colour fades away.
+  $app.animate([{ transform: 'translateY(40px)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'cubic-bezier(.2,.8,.3,1)' });
+  await cover.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 380, easing: 'ease-out', fill: 'forwards' }).finished;
+  cover.remove();
+  document.body.classList.remove('pulling');
 }
 
 // Everything that used to be in the top bar or the lobby lives in the drawer.

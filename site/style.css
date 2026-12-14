@@ -780,3 +780,11 @@ svg.bookcase .drawerbtn.opening { transform: translateY(10px) scale(1.05); filte
 .settings .setrow b { display: block; font-size: 20px; font-family: 'Oswald'; }
 .settings .alerts { padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.04); margin-bottom: 12px; }
 .settings .alerts h2 { font-size: 18px; margin: 0 0 6px; }
+
+/* Pulling a game off the shelf */
+.flybox { position: fixed; z-index: 95; pointer-events: none; transform-origin: 50% 50%; }
+.flybox .fbspine { position: absolute; inset: 0; border-radius: 3px; background: linear-gradient(90deg, rgba(255,255,255,.08), transparent 12%, transparent 85%, rgba(0,0,0,.25)), var(--c); box-shadow: 6px 10px 18px rgba(20,10,0,.45), 3px -3px 0 var(--d); display: flex; flex-direction: column; align-items: center; padding: 6px 0 0; overflow: hidden; border-bottom: 10px solid var(--acc); }
+.flybox img { width: 70%; aspect-ratio: 1; border-radius: 4px; }
+.flybox b { writing-mode: vertical-rl; transform: rotate(180deg); font-family: 'Oswald'; font-weight: 600; text-transform: uppercase; letter-spacing: .08em; color: var(--ink); font-size: 16px; margin-top: 6px; white-space: nowrap; }
+.flybox i { position: absolute; right: 4px; bottom: 6px; writing-mode: vertical-rl; transform: rotate(180deg); font-style: normal; font-family: 'Oswald'; font-size: 8px; letter-spacing: .2em; text-transform: uppercase; color: var(--acc); }
+.flycover { position: fixed; inset: 0; z-index: 94; background: radial-gradient(circle at var(--x) var(--y), color-mix(in srgb, var(--c) 80%, #fff), var(--c) 60%); pointer-events: none; }
