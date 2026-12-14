@@ -26,53 +26,179 @@ export const ACTION_NAME = {
   attack: 'Attack', suppress: 'Suppress', blast: 'Blast', hunker: 'Hunker down',
 };
 
-const S1_CARDS = {
-  PlatoonSergeant: { D: 1 }, 'SquadLeader:A': { D: 1 }, 'SquadLeader:B': { D: 1 },
-  'Rifleman:A': { D: 1, S: 4 }, 'Rifleman:B': { D: 1, S: 4 },
-  'Scout:A': { D: 1, S: 2 }, 'Scout:B': { D: 1, S: 2 },
-  FogOfWar: { D: 2, S: 8 },
+// ------------------------------------------------------------------ tiles
+// Every map tile, by its printed id (number + side). cover is the tile's cover bonus ('hill' is 3/1).
+// feat drives the artwork and the battle story: bld (farmhouse), village, church, river, bridge, footbridge.
+export const TILES = {
+  '1A': { cover: 0, feat: 'haystacks' }, '1B': { cover: 1, feat: 'church' },
+  '2A': { cover: 'hill' }, '2B': { cover: 2 },
+  '3A': { cover: 3 }, '3B': { cover: 0 },
+  '4A': { cover: 3 }, '4B': { cover: 0 },
+  '5A': { cover: 1, feat: 'bld' }, '5B': { cover: 1, feat: 'village' },
+  '6A': { cover: 1, feat: 'bld' }, '6B': { cover: 1, feat: 'village' },
+  '7A': { cover: 2 }, '7B': { cover: 1, feat: 'village' },
+  '8A': { cover: 2 }, '8B': { cover: 1, feat: 'village' },
+  '9A': { cover: 'hill' }, '9B': { cover: 0 },
+  '10A': { cover: 1, feat: 'village' }, '10B': { cover: 0 },
+  '11A': { cover: 1, feat: 'village' }, '11B': { cover: 0 },
+  '12A': { cover: 1, feat: 'village' }, '12B': { cover: 0 },
+  '13A': { cover: 0, feat: 'river' }, '13B': { cover: 1, feat: 'bld' },
+  '14A': { cover: 0, feat: 'river' }, '14B': { cover: 1, feat: 'bld' },
+  '15A': { cover: 0, feat: 'river' }, '15B': { cover: 2 },
+  '16A': { cover: 'hill' }, '16B': { cover: 2 },
+  '17A': { cover: 0, feat: 'footbridge' }, '17B': { cover: 3 },
+  '18A': { cover: 0, feat: 'bridge' }, '18B': { cover: 3 },
 };
+
+// Starting cards, written the way the scenario book's tables read: PS:D = Platoon Sergeant in the
+// deck, RA:D1S4 = one Rifleman A in the deck and four in the supply.
+const CARD_CODES = { PS: 'PlatoonSergeant', PG: 'PlatoonGuide', SL: 'SquadLeader', R: 'Rifleman', Sc: 'Scout', MG: 'MachineGunner', Mo: 'Mortar', Sn: 'Sniper', F: 'FogOfWar' };
+function cards(str) {
+  const out = {};
+  for (const part of str.trim().split(/\s+/)) {
+    const [code, counts] = part.split(':');
+    const m = code.match(/^(PS|PG|SL|R|Sc|MG|Mo|Sn|F)([ABC]?)$/);
+    const key = CARD_CODES[m[1]] + (m[2] ? ':' + m[2] : '');
+    const c = {};
+    for (const [, z, n] of counts.matchAll(/([DS])(\d*)/g)) c[z] = n ? Number(n) : 1;
+    out[key] = c;
+  }
+  return out;
+}
+// Map tiles as 'id col row [objective points]'. On a vertical map, col is the column and row counts
+// half tiles downwards; on a horizontal map (orient 'h'), col is the row of tiles from the top and
+// row counts half tiles to the right.
+function tiles(str) {
+  return str.trim().split(/\s*;\s*/).map((t) => {
+    const [id, col, row, obj] = t.split(/\s+/);
+    const d = TILES[id];
+    return { id, col: Number(col), row: Number(row), cover: d.cover, obj: Number(obj || 0), feat: d.feat || null, bld: ['bld', 'village', 'church'].includes(d.feat) ? 1 : 0 };
+  });
+}
+// Control markers: 'US scouted 2B 17B' style lists.
+function markers(list) {
+  const out = [];
+  for (const [side, state, ids] of list) for (const tile of ids.split(/\s+/)) out.push({ tile, side, state });
+  return out;
+}
+// Starting units: 'US RA SA @13B; DE MGA RA @14A'
+const UNIT_CODES = { R: 'Rifleman', Sc: 'Scout', MG: 'MachineGunner', Mo: 'Mortar', Sn: 'Sniper' };
+function units(str) {
+  const out = [];
+  for (const grp of str.trim().split(/\s*;\s*/)) {
+    const [, side, list, tile] = grp.match(/^(US|DE)\s+(.+?)\s*@(\w+)$/);
+    for (const u of list.split(/\s+/)) {
+      const m = u.match(/^(R|Sc|MG|Mo|Sn)([ABC]?)$/);
+      out.push({ side, type: UNIT_CODES[m[1]], squad: m[2] || undefined, tile });
+    }
+  }
+  return out;
+}
+// Spawn markers: all units, certain squads, or certain unit types.
+const all = (side, tile) => ({ side, tile, filter: 'all' });
+const squads = (side, tile, sq) => ({ side, tile, squads: sq.split('') });
+const types = (side, tile, ...ts) => ({ side, tile, types: ts });
+const control = (n) => ({ type: 'control', points: n });
+const pin = { type: 'pin' };
+
+const FULL = 'PS:D PG:S SLA:D SLB:D SLC:S RA:D1S4 RB:D1S4 RC:S5 ScA:D1S2 ScB:D1S2 ScC:S3 MGA:S3 MGB:S3 MGC:S3 Mo:S3 Sn:S3 F:D2S8';
 
 export const SCENARIOS = {
   1: {
-    name: 'La Raye',
-    initiative: 'US',
-    objectives: { US: { type: 'control', points: 5 }, DE: { type: 'control', points: 5 } },
-    tiles: [
-      { id: '2B', col: 0, row: 2, cover: 2, obj: 1 },
-      { id: '16B', col: 0, row: 4, cover: 2, obj: 1 },
-      { id: '6A', col: 0, row: 6, cover: 1, obj: 2, bld: 1 },
-      { id: '17B', col: 1, row: 1, cover: 3, obj: 0 },
-      { id: '13B', col: 1, row: 3, cover: 1, obj: 2, bld: 1 },
-      { id: '3B', col: 1, row: 5, cover: 0, obj: 0 },
-      { id: '7A', col: 2, row: 0, cover: 2, obj: 1 },
-      { id: '12B', col: 2, row: 2, cover: 0, obj: 0 },
-      { id: '8A', col: 2, row: 4, cover: 2, obj: 0 },
-      { id: '4B', col: 3, row: 1, cover: 0, obj: 0 },
-      { id: '5B', col: 3, row: 3, cover: 1, obj: 3, bld: 1 },
-      { id: '11B', col: 3, row: 5, cover: 0, obj: 0 },
-    ],
-    control: [
-      { tile: '2B', side: 'US', state: 'scouted' },
-      { tile: '17B', side: 'US', state: 'scouted' },
-      { tile: '8A', side: 'DE', state: 'scouted' },
-      { tile: '5B', side: 'DE', state: 'controlled' },
-    ],
-    spawns: [
-      { tile: '17B', side: 'US', filter: 'all' },
-      { tile: '5B', side: 'DE', filter: 'all' },
-    ],
-    units: [
-      { side: 'US', type: 'Rifleman', squad: 'A', tile: '17B' },
-      { side: 'US', type: 'Rifleman', squad: 'B', tile: '17B' },
-      { side: 'US', type: 'Scout', squad: 'A', tile: '17B' },
-      { side: 'US', type: 'Scout', squad: 'B', tile: '17B' },
-      { side: 'DE', type: 'Rifleman', squad: 'A', tile: '5B' },
-      { side: 'DE', type: 'Rifleman', squad: 'B', tile: '5B' },
-      { side: 'DE', type: 'Scout', squad: 'A', tile: '5B' },
-      { side: 'DE', type: 'Scout', squad: 'B', tile: '5B' },
-    ],
-    cards: { US: S1_CARDS, DE: S1_CARDS },
+    name: 'La Raye', initiative: 'US', objectives: { US: control(5), DE: control(5) },
+    tiles: tiles('2B 0 2 1; 16B 0 4 1; 6A 0 6 2; 17B 1 1; 13B 1 3 2; 3B 1 5; 7A 2 0 1; 12B 2 2; 8A 2 4; 4B 3 1; 5B 3 3 3; 11B 3 5'),
+    control: markers([['US', 'scouted', '2B 17B'], ['DE', 'scouted', '8A'], ['DE', 'controlled', '5B']]),
+    spawns: [all('US', '17B'), all('DE', '5B')],
+    units: units('US RA RB ScA ScB @17B; DE RA RB ScA ScB @5B'),
+    cards: { US: cards('PS:D SLA:D SLB:D RA:D1S4 RB:D1S4 ScA:D1S2 ScB:D1S2 F:D2S8'), DE: cards('PS:D SLA:D SLB:D RA:D1S4 RB:D1S4 ScA:D1S2 ScB:D1S2 F:D2S8') },
+  },
+  2: {
+    name: 'Montmartin-en-Graignes', initiative: 'US', objectives: { US: control(1), DE: pin },
+    tiles: tiles('7A 0 3; 3B 0 5; 6B 0 7 1; 15B 1 0; 10B 1 2; 2B 1 4; 12B 1 6; 5B 1 8 1; 4A 2 1; 16B 2 3; 11B 2 5; 18B 2 7; 9B 3 2; 8A 3 4; 1B 3 6 1'),
+    control: markers([['US', 'scouted', '15B 10B 4A 9B'], ['DE', 'scouted', '18B']]),
+    spawns: [squads('US', '15B', 'A'), squads('US', '4A', 'B'), all('DE', '18B')],
+    units: units('US RA ScA @15B; US RB ScB @4A; DE MGA RA ScA @18B'),
+    cards: { US: cards('PS:D SLA:D SLB:D RA:D2S3 RB:D2S3 ScA:D1S2 ScB:D1S2 F:D2S8'), DE: cards('PS:D SLA:D RA:D2S3 ScA:D1S2 MGA:D1S2 F:D3S7') },
+  },
+  3: {
+    name: 'Raid Across the Canal', initiative: 'DE', orient: 'h', objectives: { US: control(6), DE: control(6) },
+    tiles: tiles('1A 0 1 2; 7A 0 3; 10B 0 5; 5A 0 7 2; 6A 1 0 2; 3B 1 2; 12B 1 4; 9B 1 6; 17B 1 8; 13A 2 1 1; 15A 2 3 1; 14A 2 5 1; 18A 2 7 3; 4A 3 2; 11B 3 4; 2B 3 6'),
+    control: markers([['US', 'controlled', '1A'], ['US', 'scouted', '7A 3B'], ['DE', 'scouted', '14A 11B 2B']]),
+    spawns: [all('US', '1A'), all('DE', '11B')],
+    units: units('US RA RB ScA ScB @1A; DE RA RB ScA ScB @11B'),
+    cards: { US: cards('PS:D SLA:D SLB:D RA:D1S4 RB:D1S4 ScA:D1S2 ScB:D1S2 MGA:S3 MGB:S3 F:D2S8'), DE: cards('PS:D SLA:D SLB:D RA:D1S4 RB:D1S4 ScA:D1S2 ScB:D1S2 MGA:S3 MGB:S3 F:D2S8') },
+  },
+  4: {
+    name: 'Behind Enemy Lines', initiative: 'US', orient: 'h', objectives: { US: control(5), DE: control(5) },
+    tiles: tiles('13B 0 1 1; 4A 0 3; 10A 0 5 2; 2B 1 0; 7A 1 2; 8A 1 4; 5A 1 6; 14A 2 1 1; 17A 2 3 2; 15A 2 5 1; 3B 3 0; 12B 3 2; 11B 3 4; 9B 3 6; 6A 4 1; 1B 4 3 1; 18B 4 5'),
+    control: markers([['US', 'controlled', '13B 10A'], ['US', 'scouted', '2B 5A'], ['DE', 'controlled', '14A 17A 15A']]),
+    spawns: [squads('US', '13B', 'A'), squads('US', '10A', 'B'), types('US', '6A', 'Sniper'), squads('DE', '14A', 'A'), squads('DE', '15A', 'B')],
+    units: units('US RA ScA @13B; US RB ScB @10A; US Sn @6A; DE MGA RA ScA @14A; DE MGB RB ScB @15A'),
+    cards: { US: cards('PS:D SLA:D SLB:D RA:D1S4 RB:D1S4 ScA:D1S2 ScB:D1S2 MGA:S3 MGB:S3 Sn:D3 F:D2S8'), DE: cards('PS:D SLA:D SLB:D RA:D1S4 RB:D1S4 ScA:D1S2 ScB:D1S2 MGA:D1S2 MGB:D1S2 F:D2S8') },
+  },
+  5: {
+    name: 'Crossing the Vire', initiative: 'US', orient: 'h', objectives: { US: control(2), DE: pin },
+    tiles: tiles('1A 0 3; 5A 1 2; 3A 1 4; 10B 2 1; 9B 2 3; 12B 2 5; 14A 3 0; 18A 3 2 1; 15A 3 4; 17A 3 6 1; 7A 4 1; 8B 4 3; 16B 4 5; 4A 5 2; 6A 5 4; 2B 6 3'),
+    control: markers([['US', 'scouted', '1A 5A 3A'], ['DE', 'scouted', '18A 17A 7A 8B 16B 4A 6A 2B']]),
+    spawns: [squads('US', '1A', 'B'), types('US', '1A', 'Sniper'), squads('US', '5A', 'A'), all('DE', '2B')],
+    units: units('US ScB RB @1A; US RA ScA @5A; DE RA RB Mo @2B'),
+    cards: { US: cards('PS:D PG:D SLA:D SLB:D RA:D1S4 RB:D1S4 ScA:D1S2 ScB:D1S2 MGA:S3 MGB:S3 Sn:S3 F:D2S8'), DE: cards('PS:D SLA:D SLB:D RA:D1S4 RB:D1S4 ScA:S3 ScB:S3 MGA:S3 MGB:S3 Mo:D2S1 Sn:S3 F:D3S7') },
+  },
+  6: {
+    name: 'Desperate Withdrawal', initiative: 'DE', orient: 'h', objectives: { US: control(1), DE: pin },
+    tiles: tiles('1A 0 0 1; 6A 0 2; 7A 0 4; 5A 1 1; 4B 1 3; 14B 1 5; 9B 2 2; 12B 2 4; 13B 2 6; 16B 3 1; 11B 3 3; 10B 3 5; 18B 4 2; 2B 4 4; 15B 4 6; 17B 5 1; 3A 5 3; 8A 5 5'),
+    control: markers([['US', 'scouted', '10B 2B 15B'], ['DE', 'scouted', '18B 2B 17B 3A']]),
+    spawns: [all('US', '15B'), types('DE', '17B', 'Sniper', 'Mortar'), squads('DE', '3A', 'AB')],
+    units: units('US RA RB ScA ScB @15B; DE RA RB @3A'),
+    cards: { US: cards('PS:D PG:D SLA:D SLB:D RA:D2S3 RB:D2S3 ScA:D1S2 ScB:D1S2 F:D2S8'), DE: cards('PS:D SLA:D SLB:D RA:D2S3 RB:D2S3 ScA:S3 ScB:S3 MGA:S3 MGB:S3 Mo:S3 Sn:S3 F:D2S8') },
+  },
+  7: {
+    name: 'La Huberderie', initiative: 'US', orient: 'h', objectives: { US: control(10), DE: control(10) },
+    tiles: tiles('13B 0 0 1; 2B 0 2 2; 16B 0 4 2; 18B 0 6 1; 17B 1 1 1; 8A 1 3 2; 15B 1 5 1; 7A 2 0 2; 3B 2 2; 9B 2 4; 5B 2 6 2; 1B 3 1 2; 6B 3 3 3; 12B 3 5; 11B 4 0; 10B 4 2; 4B 4 4; 14B 4 6 1'),
+    control: markers([['US', 'controlled', '13B 18B'], ['US', 'scouted', '2B 16B'], ['DE', 'controlled', '6B'], ['DE', 'scouted', '7A 3B 14B']]),
+    spawns: [squads('US', '13B', 'A'), squads('US', '16B', 'C'), types('US', '16B', 'Sniper', 'Mortar'), squads('US', '18B', 'B'), types('DE', '7A', 'Sniper'), squads('DE', '6B', 'ABC'), types('DE', '14B', 'Mortar')],
+    units: units('US RA ScA @13B; US RB ScB @18B; DE RA RB ScA ScB @6B'),
+    cards: { US: cards(FULL), DE: cards(FULL) },
+  },
+  8: {
+    name: 'Streets of Tessy-sur-Vire', initiative: 'US', objectives: { US: control(7), DE: control(7) },
+    tiles: tiles('12A 0 4 1; 17A 0 6; 7B 1 3 1; 8B 1 5 1; 14A 1 7; 6B 2 2 2; 1B 2 4 2; 10A 2 6 1; 15A 2 8; 4B 3 1; 11B 3 3; 5B 3 5 2; 18A 3 7; 16A 4 0; 2A 4 2; 3B 4 4; 13A 4 6; 9A 4 8'),
+    control: markers([['DE', 'scouted', '12A 7B 10A 9A'], ['US', 'scouted', '4B 11B 16A 2A 3B']]),
+    spawns: [squads('DE', '12A', 'C'), types('DE', '12A', 'Sniper'), squads('DE', '7B', 'B'), squads('DE', '10A', 'A'), types('DE', '9A', 'Mortar'), squads('US', '16A', 'BC'), types('US', '16A', 'Sniper', 'Mortar'), squads('US', '2A', 'A')],
+    units: units('DE RC @12A; DE RB @7B; DE RA MGA @10A; DE Mo @9A; US RB ScB @16A; US RA ScA @2A'),
+    cards: { US: cards(FULL), DE: cards('PS:D PG:S SLA:D SLB:D SLC:S RA:D1S4 RB:D1S4 RC:D1S4 ScA:S3 ScB:S3 ScC:S3 MGA:D2S1 MGB:S3 MGC:S3 Mo:D2S1 Sn:S3 F:D2S8') },
+  },
+  9: {
+    name: 'Reinforcements', initiative: 'DE', orient: 'h', objectives: { US: control(1), DE: pin },
+    tiles: tiles('1B 0 2; 8B 0 4; 14B 1 1; 6B 1 3; 5B 1 5; 7B 2 0; 12B 2 2; 4B 2 4; 11B 3 1; 3B 3 3; 10B 3 5; 18B 4 0; 17B 4 2; 15B 4 4; 9A 5 1 1; 2A 5 3 1; 16A 5 5 1'),
+    control: markers([['US', 'scouted', '1B 8B 6B 5B'], ['DE', 'scouted', '14B 7B 18B']]),
+    spawns: [all('US', '8B'), squads('DE', '14B', 'A'), types('DE', '7B', 'Sniper', 'Mortar'), squads('DE', '18B', 'B')],
+    units: units('US RA RB ScA ScB @8B; DE RA ScA MGA @14B; DE RB ScB MGB @18B'),
+    cards: { US: cards('PS:D PG:D SLA:D SLB:D RA:D2S3 RB:D2S3 ScA:D1S2 ScB:D1S2 MGA:S3 MGB:S3 Mo:S3 Sn:S3 F:D1S9'), DE: cards('PS:D SLA:D SLB:D RA:D1S4 RB:D1S4 ScA:D1S2 ScB:D1S2 MGA:D1S2 MGB:D1S2 Mo:S3 Sn:S3 F:D3S7') },
+  },
+  10: {
+    name: 'Critical Intelligence', initiative: 'DE', objectives: { US: control(5), DE: control(5) }, radio: '6B',
+    tiles: tiles('18B 0 1; 4B 0 3; 9B 0 5; 10B 0 7; 15B 1 0; 3B 1 2; 6B 1 4 1; 12B 1 6; 2B 1 8; 16B 2 1; 5B 2 3 1; 1B 2 5 2; 11A 2 7 1; 17B 3 0; 14B 3 2; 7B 3 4 1; 8B 3 6 1; 13B 3 8'),
+    control: markers([['US', 'scouted', '4B 6B'], ['DE', 'scouted', '14B 7B 8B 13B']]),
+    spawns: [all('US', '4B'), squads('DE', '14B', 'A'), squads('DE', '13B', 'B'), types('DE', '13B', 'Sniper', 'Mortar')],
+    units: units('US RA RB ScA ScB @4B; DE RA ScA @14B; DE RB ScB Mo @13B'),
+    cards: { US: cards('PS:D SLA:D SLB:D RA:D1S4 RB:D1S4 ScA:D1S2 ScB:D1S2 MGA:S3 MGB:S3 F:D4S6'), DE: cards('PS:D SLA:S SLB:S RA:D1S4 RB:D1S4 ScA:D1S2 ScB:D1S2 MGA:S3 MGB:S3 Mo:D1S2 F:D2S8') },
+  },
+  11: {
+    name: 'Hill 314', initiative: 'DE', orient: 'h', objectives: { US: pin, DE: control(1) },
+    tiles: tiles('1B 0 0; 6A 0 2; 15B 0 4; 12A 1 1; 18B 1 3; 2A 1 5 1; 8A 2 0; 3A 2 2; 4A 2 4; 9A 2 6 1; 11A 3 1; 17B 3 3; 16A 3 5 1; 14B 4 0; 5A 4 2; 7A 4 4'),
+    control: markers([['DE', 'scouted', '1B 6A 12A 8A 11A 14B 5A'], ['US', 'controlled', '2A 9A 16A'], ['US', 'scouted', '15B 4A 7A']]),
+    spawns: [squads('DE', '1B', 'A'), squads('DE', '8A', 'B'), types('DE', '8A', 'Sniper', 'Mortar'), squads('DE', '14B', 'C'), squads('US', '2A', 'A'), squads('US', '9A', 'B'), types('US', '9A', 'Sniper', 'Mortar'), squads('US', '16A', 'C')],
+    units: units('DE RA @1B; DE RB @8A; DE RC @14B; US RA @2A; US RB @9A; US RC @16A'),
+    cards: { US: cards('PS:D PG:S SLA:D SLB:D SLC:D RA:D1S4 RB:D1S4 RC:D1S4 ScA:S3 ScB:S3 ScC:S3 MGA:S3 MGB:S3 MGC:S3 Mo:S3 Sn:S3 F:D2S8'), DE: cards('PS:D PG:S SLA:D SLB:D SLC:D RA:D1S4 RB:D1S4 RC:D1S4 ScA:S3 ScB:S3 ScC:S3 MGA:S3 MGB:S3 MGC:S3 Mo:S3 Sn:S3 F:D2S8') },
+  },
+  12: {
+    name: 'Mortain', initiative: 'DE', objectives: { US: control(10), DE: control(10) },
+    tiles: tiles('4A 0 0 2; 16A 0 2 2; 17B 0 4 2; 12A 1 1; 10A 1 3; 13B 1 5; 7B 2 0 1; 5B 2 2 1; 1B 2 4 2; 6A 2 6 1; 8B 3 1; 11A 3 3; 14B 3 5; 3A 4 0 2; 2A 4 2 2; 18B 4 4 2'),
+    control: markers([['US', 'controlled', '4A 16A 17B'], ['US', 'scouted', '10A'], ['DE', 'controlled', '3A 2A 18B'], ['DE', 'scouted', '11A']]),
+    spawns: [all('US', '16A'), all('DE', '2A')],
+    units: units('US RA RB ScA ScB @4A; DE RA RB ScA ScB @3A'),
+    cards: { US: cards(FULL), DE: cards(FULL) },
   },
 };
 
@@ -173,6 +299,8 @@ export function newGame(scenarioId, rng = Math.random) {
     scenario: Number(scenarioId),
     scenarioName: sc.name,
     objectives: sc.objectives,
+    orient: sc.orient || 'v',
+    radio: sc.radio || null,
     tiles: sc.tiles.map((t) => ({ ...t })),
     spawns: sc.spawns.map((s) => ({ ...s })),
     control: {},
@@ -656,6 +784,14 @@ function doAction(state, side, card, unit, cmd, actDef, X, rng) {
       const t = unit.tile;
       req(tileMap(state)[t].obj, 'Only tiles worth objective points can be controlled.');
       req(!Object.values(state.units).some((u) => u.side === opp && u.tile === t), 'You cannot take control of a tile with an enemy unit on it.');
+      // Radio intel (Critical Intelligence): the US may keep calling in from a radio tile they hold,
+      // adding 1 objective point each time. Whoever controls the tile gets the points.
+      if (state.radio === t && side === 'US' && state.control[t].US === 'controlled') {
+        const tile = tileMap(state)[t];
+        tile.obj += 1;
+        log(state, side, `${unitLabel(unit)} radioed intelligence from ${t}: it is now worth ${tile.obj} objective points.`, { ctx: { tile: t, radio: true } });
+        break;
+      }
       const flipped = state.control[t][opp] === 'controlled';
       state.control[t][side] = 'controlled';
       if (flipped) state.control[t][opp] = 'scouted';
@@ -700,6 +836,8 @@ export function viewFor(state, side) {
     scenario: state.scenario,
     scenarioName: state.scenarioName,
     objectives: state.objectives,
+    orient: state.orient || 'v',
+    radio: state.radio || null,
     tiles: state.tiles,
     spawns: state.spawns,
     control: state.control,

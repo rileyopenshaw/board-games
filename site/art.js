@@ -37,6 +37,19 @@ function rows(id, poly, angle, color, gap = 6) {
   return `<clipPath id="${id}"><polygon points="${pts}"/></clipPath><g clip-path="url(#${id})"><g transform="rotate(${angle} 75 75)">${lines}</g></g>`;
 }
 
+// A stream running across the tile, with an optional bridge or plank footbridge over it.
+function river(W, H, R, feat) {
+  const y0 = H * (0.42 + R() * 0.16), a = 14 + R() * 10, ph = R() * 6;
+  const pts = [];
+  for (let x = -10; x <= W + 10; x += 10) pts.push([x, y0 + Math.sin(x / 26 + ph) * a * 0.6 + Math.sin(x / 11 + ph) * 3]);
+  const d = 'M' + pts.map((p) => p.join(',')).join(' L');
+  let s = `<path d="${d}" stroke="#6f7f45" stroke-width="30" fill="none" stroke-linecap="round"/><path d="${d}" stroke="#4f9fb0" stroke-width="22" fill="none" stroke-linecap="round"/><path d="${d}" stroke="#86c6d2" stroke-width="7" fill="none" stroke-dasharray="14 18" stroke-linecap="round" opacity=".8"/>`;
+  const bx = W * 0.52, by = y0 + Math.sin(bx / 26 + ph) * a * 0.6;
+  if (feat === 'bridge') s += `<g transform="rotate(-20 ${bx} ${by})"><rect x="${bx - 9 + 3}" y="${by - 26 + 3}" width="18" height="52" fill="rgba(0,0,0,.3)"/><rect x="${bx - 9}" y="${by - 26}" width="18" height="52" fill="#a6a39b" stroke="#6b6861" stroke-width="2"/><line x1="${bx - 9}" y1="${by - 26}" x2="${bx - 9}" y2="${by + 26}" stroke="#7d7a72" stroke-width="3"/><line x1="${bx + 9}" y1="${by - 26}" x2="${bx + 9}" y2="${by + 26}" stroke="#7d7a72" stroke-width="3"/></g>`;
+  if (feat === 'footbridge') { s += `<g transform="rotate(8 ${bx} ${by})">`; for (let i = -3; i <= 3; i++) s += `<rect x="${bx - 7}" y="${by + i * 7 - 3}" width="14" height="5" fill="#8a6a3d" stroke="#5e4524"/>`; s += '</g>'; }
+  return s;
+}
+
 function building(x, y, w, h, rot) {
   return `<g transform="rotate(${rot} ${x + w / 2} ${y + h / 2})"><rect x="${x + 3}" y="${y + 4}" width="${w}" height="${h}" fill="rgba(0,0,0,.3)"/><rect x="${x}" y="${y}" width="${w}" height="${h}" fill="#80858c" stroke="#4d5157"/><line x1="${x}" y1="${y + h / 2}" x2="${x + w}" y2="${y + h / 2}" stroke="#5c6066" stroke-width="2"/><rect x="${x}" y="${y}" width="${w}" height="${h / 2}" fill="#9aa0a7" opacity=".6"/></g>`;
 }
@@ -69,7 +82,30 @@ export function tileArt(t, W, H) {
   if (cover >= 2 && cover !== 3) for (let i = 0; i < 3; i++) s += tree(15 + R() * (W - 30), 15 + R() * (H - 30), 7 + R() * 5);
   if (cover === 3) for (let i = 0; i < 26; i++) s += tree(R() * W, R() * H, 9 + R() * 8, R() < 0.5 ? '#3a5426' : '#47652f', '#6b8f45');
   if (cover === 1) for (let i = 0; i < 2; i++) s += tree(15 + R() * (W - 30), 15 + R() * (H - 30), 5 + R() * 4);
-  if (t.bld) s += building(W * 0.2 + R() * 20, H * 0.18 + R() * 20, 44, 26, R() * 30 - 15) + (R() < 0.6 ? building(W * 0.55, H * 0.5, 26, 20, R() * 30 - 15) : '');
+  const feat = t.feat || (t.bld ? 'bld' : null);
+  if (feat === 'river' || feat === 'bridge' || feat === 'footbridge') s += river(W, H, R, feat);
+  if (feat === 'village') {
+    // a lane with small houses on both sides
+    s += `<path d="M${W * 0.48} 0 Q${W * 0.56} ${H * 0.5} ${W * 0.46} ${H}" stroke="#c9b48a" stroke-width="12" fill="none" opacity=".85"/>`;
+    for (let i = 0; i < 6; i++) {
+      const left = i % 2 === 0, row = Math.floor(i / 2);
+      s += building(left ? W * 0.14 + R() * 10 : W * 0.6 + R() * 10, H * 0.12 + row * H * 0.29 + R() * 6, 22 + R() * 8, 15 + R() * 5, R() * 20 - 10);
+    }
+  } else if (feat === 'church') {
+    const cx = W * 0.48, cy = H * 0.46;
+    s += `<g transform="rotate(${-30 + R() * 10} ${cx} ${cy})"><rect x="${cx - 46 + 3}" y="${cy - 11 + 4}" width="92" height="22" fill="rgba(0,0,0,.3)"/><rect x="${cx - 12 + 3}" y="${cy - 36 + 4}" width="24" height="70" fill="rgba(0,0,0,.3)"/>
+      <rect x="${cx - 46}" y="${cy - 11}" width="92" height="22" fill="#7d838b" stroke="#4d5157"/><rect x="${cx - 12}" y="${cy - 36}" width="24" height="70" fill="#8a9098" stroke="#4d5157"/>
+      <line x1="${cx - 46}" y1="${cy}" x2="${cx + 46}" y2="${cy}" stroke="#5c6066" stroke-width="2"/><line x1="${cx}" y1="${cy - 36}" x2="${cx}" y2="${cy + 34}" stroke="#5c6066" stroke-width="2"/>
+      <rect x="${cx + 40}" y="${cy - 9}" width="14" height="18" fill="#6c7279" stroke="#4d5157"/></g>`;
+    for (let i = 0; i < 4; i++) s += `<rect x="${W * 0.66 + (i % 2) * 14}" y="${H * 0.62 + Math.floor(i / 2) * 12}" width="9" height="6" fill="#9aa0a7" opacity=".7"/>`;
+  } else if (feat === 'haystacks') {
+    for (let i = 0; i < 8; i++) {
+      const a = (i / 8) * Math.PI * 2, x = W * 0.5 + Math.cos(a) * 38, y = H * 0.5 + Math.sin(a) * 34;
+      s += `<circle cx="${x + 2}" cy="${y + 3}" r="9" fill="rgba(60,40,10,.3)"/><circle cx="${x}" cy="${y}" r="9" fill="#d8b24c" stroke="#a7832e" stroke-width="1.5"/>`;
+    }
+  } else if (feat === 'bld') {
+    s += building(W * 0.2 + R() * 20, H * 0.18 + R() * 20, 44, 26, R() * 30 - 15) + (R() < 0.6 ? building(W * 0.55, H * 0.5, 26, 20, R() * 30 - 15) : '');
+  }
   s += `</g>`;
   return s;
 }

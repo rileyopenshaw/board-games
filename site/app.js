@@ -508,7 +508,9 @@ function setRot(r) { try { localStorage.setItem(rotKey(), String(r)); } catch {}
 function layout(v, rot) {
   const rotP = (x, y) => (rot === 90 ? [-y, x] : rot === 180 ? [-x, -y] : rot === 270 ? [y, -x] : [x, y]);
   const c = {};
-  for (const t of v.tiles) c[t.id] = rotP(t.col * TW + TW / 2, t.row * (TH / 2) + TH / 2);
+  // Vertical maps are columns of tiles offset by half a tile; horizontal maps are rows offset sideways.
+  const horiz = v.orient === 'h';
+  for (const t of v.tiles) c[t.id] = horiz ? rotP(t.row * (TW / 2) + TW / 2, t.col * TH + TH / 2) : rotP(t.col * TW + TW / 2, t.row * (TH / 2) + TH / 2);
   const xs = Object.values(c).map((p) => p[0]), ys = Object.values(c).map((p) => p[1]);
   const minX = Math.min(...xs) - TW / 2, minY = Math.min(...ys) - TH / 2;
   const pos = {};
@@ -532,7 +534,8 @@ function boardSVG(v) {
     const { x, y } = L.pos[t.id];
     const cls = ['tile', hlTiles.has(t.id) ? 'hl' : '', pathTiles.has(t.id) ? 'path' : '', mode?.hlTiles && !hlTiles.has(t.id) && !pathTiles.has(t.id) ? 'dim' : ''].join(' ');
     s += `<g class="${cls}" data-tile="${t.id}" transform="translate(${x},${y})">`;
-    s += A.tileArt(t, TW, TH);
+    // The terrain turns with the map, so rivers and roads still line up from tile to tile.
+    s += rot ? `<g transform="rotate(${rot} ${TW / 2} ${TH / 2})">${A.tileArt(t, TW, TH)}</g>` : A.tileArt(t, TW, TH);
     s += `<rect class="base" x="2" y="2" width="${TW - 4}" height="${TH - 4}" rx="6" fill="none"/>`;
     // cover shield
     s += `<path d="M10 ${TH - 32} h24 v11 q0 11 -12 15 q-12 -4 -12 -15z" fill="#2b2a24" stroke="#fff" stroke-width="1.5"/><text x="22" y="${TH - 14}" font-size="13" fill="#fff" text-anchor="middle" font-family="Oswald">${t.cover === 'hill' ? '3/1' : t.cover}</text>`;
@@ -541,6 +544,8 @@ function boardSVG(v) {
       const owner = E.SIDES.find((sd) => v.control[t.id][sd] === 'controlled');
       s += `<g class="flag ${owner ? 'held ' + owner : ''}" transform="translate(${TW - 48} 8)"><path d="M0 0 h40 l-9 13 l9 13 h-40z" fill="${owner ? '#e9b842' : '#c9895b'}" stroke="${owner ? A.SIDE_INK[owner] : '#7d4b27'}" stroke-width="${owner ? 3 : 1.5}" ${owner ? 'filter="url(#glow)"' : ''}/><text x="15" y="19" font-size="17" fill="${owner ? '#2b2a24' : '#fff'}" text-anchor="middle" font-family="Oswald">${t.obj}</text></g>`;
     }
+    // radio marker (Critical Intelligence)
+    if (v.radio === t.id) s += `<g transform="translate(${TW - 30} ${t.obj ? 40 : 10})"><rect x="0" y="0" width="22" height="24" rx="4" fill="#fff" stroke="#2b2a24" stroke-width="1.5"/><path d="M11 21 V8 M6 21 L11 8 L16 21 M7 6 Q11 2 15 6 M5 4 Q11 -2 17 4" stroke="#2b2a24" stroke-width="1.6" fill="none"/></g>`;
     // control markers
     let mx = 8;
     for (const side of E.SIDES) {
@@ -551,11 +556,16 @@ function boardSVG(v) {
       else s += `<g transform="translate(${mx + 12} 20)"><g class="cmark" data-cm="${t.id}-${side}"><circle r="11" fill="#fff" stroke="${col}" stroke-width="3"/><g transform="scale(.42)">${A.icon('Scout', col)}</g></g></g>`;
       mx += 27;
     }
-    const sp = v.spawns.filter((p) => p.tile === t.id);
-    sp.forEach((p, i) => {
-      const col = A.SIDE_INK[p.side];
-      const label = p.filter === 'all' ? 'ALL' : (p.squads || p.types || []).join('/');
-      s += `<rect x="${TW / 2 - 30 + i * 62}" y="${TH - 17}" width="60" height="14" rx="7" fill="${col}" stroke="#fff" stroke-width="1.5"/><text x="${TW / 2 + i * 62}" y="${TH - 6.5}" font-size="9.5" text-anchor="middle" fill="#fff" font-family="Oswald" letter-spacing=".4">ENTRY ${esc(label)}</text>`;
+    // Entry markers: one pill per side on this tile, listing every squad and specialist that enters here.
+    const SHORT = { Sniper: 'SNIPER', Mortar: 'MORTAR' };
+    E.SIDES.forEach((side) => {
+      const sp = v.spawns.filter((p) => p.tile === t.id && p.side === side);
+      if (!sp.length) return;
+      const label = sp.some((p) => p.filter === 'all') ? 'ALL' : sp.flatMap((p) => p.squads || (p.types || []).map((x) => SHORT[x] || x)).join(' ');
+      // Long lists shrink their lettering so the pill stays inside the tile, clear of the cover shield.
+      const room = TW - 46, want = 40 + label.length * 5.6;
+      const w = Math.min(room, want), fs = want > room ? 9.5 * room / want : 9.5;
+      s += `<g transform="translate(${TW - 6 - w / 2} ${TH - 11})"><rect x="${-w / 2}" y="-8" width="${w}" height="15" rx="7.5" fill="${A.SIDE_INK[side]}" stroke="#fff" stroke-width="1.5"/><text y="${3 + fs * 0.05}" font-size="${fs.toFixed(1)}" text-anchor="middle" fill="#fff" font-family="Oswald" letter-spacing=".3" ${want > room ? `textLength="${w - 12}" lengthAdjust="spacingAndGlyphs"` : ''}>ENTRY ${esc(label)}</text></g>`;
     });
     E.SIDES.forEach((side, i) => {
       if (v.targets[side] === t.id) {
@@ -2341,7 +2351,7 @@ function actionBlocked(card, unit, a) {
   if (unit && !t) return 'This unit has no way onto the board.';
   switch (a.k) {
     case 'recon': return v.me.hand.some((c) => c.type === 'FogOfWar') ? null : 'No Fog of War card in your hand.';
-    case 'control': return !v.tiles.find((x) => x.id === t)?.obj ? 'This tile is worth no objective points.' : Object.values(v.units).some((u) => u.side === opp && u.tile === t) ? 'An enemy unit is on this tile.' : v.control[t][v.you] === 'controlled' ? 'You already control this tile.' : null;
+    case 'control': return !v.tiles.find((x) => x.id === t)?.obj ? 'This tile is worth no objective points.' : Object.values(v.units).some((u) => u.side === opp && u.tile === t) ? 'An enemy unit is on this tile.' : v.control[t][v.you] === 'controlled' && !(v.radio === t && v.you === 'US') ? 'You already control this tile.' : null;
     case 'attack': case 'suppress': return Object.values(v.units).some((u) => u.side === opp && u.tile) ? null : 'No enemy units on the board.';
     case 'blast': return v.targets[v.you] ? null : 'Your mortar has no target yet.';
     case 'inspire': return v.me.play.some((c) => c.squad === card.squad) ? null : `No squad ${card.squad} cards in your play area.`;

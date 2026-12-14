@@ -14,6 +14,9 @@ export function unitName(side, name, squad) {
 
 function kind(t) {
   if (!t) return 'field';
+  if (t.feat === 'village') return 'village';
+  if (t.feat === 'church') return 'church';
+  if (t.feat === 'river' || t.feat === 'bridge' || t.feat === 'footbridge') return 'river';
   if (t.bld) return 'farm';
   if (t.cover === 'hill') return 'hill';
   return ['field', 'meadow', 'hedge', 'woods'][t.cover] || 'field';
@@ -26,6 +29,9 @@ const PLACE = {
   meadow: ['the hedged pasture', 'the orchard meadow', 'the cow pasture', 'the grassy paddock'],
   field: ['the open wheat field', 'the exposed field', 'the open ground', 'the flat farmland'],
   hill: ['the hilltop', 'the high ground', 'the ridge'],
+  village: ['the village street', 'the cluster of stone cottages', 'the hamlet', 'the narrow lane between the houses'],
+  church: ['the church', 'the churchyard', 'the bell tower', 'the old stone church'],
+  river: ['the riverbank', 'the stream', 'the reeds along the water', 'the canal bank'],
 };
 
 const MOVE = {
@@ -35,6 +41,9 @@ const MOVE = {
   meadow: ['{u} cross the pasture, hugging the hedges.', '{u} move through the orchard, apples crunching underfoot.', '{u} hurry across the paddock past startled cows.'],
   field: ['{u} sprint across the open wheat field, exposed the whole way.', '{u} crawl through the tall wheat, heads down.', '{u} cross the open ground in short rushes.'],
   hill: ['{u} scramble up the slope and take the high ground.', '{u} climb the ridge and look out over the fields below.'],
+  village: ['{u} move house to house down the village street.', '{u} slip between the cottages, covering every window.', '{u} kick open a door and push through a back garden.'],
+  church: ['{u} dash across the churchyard between the gravestones.', '{u} push into the church, boots loud on the flagstones.'],
+  river: ['{u} wade the stream, rifles held over their heads.', '{u} slide down the muddy bank and splash across.', '{u} cross at the bridge, running hard.'],
 };
 const UNIT_MOVE = {
   'machine gunners': ['{u} haul their gun into {p} and set up the bipod.', '{u} lug the heavy gun and ammo boxes into {p}.'],
@@ -47,6 +56,9 @@ const SCOUT = {
   meadow: ['{u} sweep the pasture and mark it safe.', '{u} scout the orchard, checking behind every trunk.'],
   field: ['{u} crawl through the wheat to scout the far edge of the field.', '{u} dart across the open field and signal from a ditch.'],
   hill: ['{u} crest the hill and scan the countryside.'],
+  village: ['{u} creep down the lane, checking doorways and lofts.', '{u} peer around a cottage corner and wave the platoon on.'],
+  church: ['{u} climb the bell tower for a look across the fields.', '{u} check the church and signal it clear.'],
+  river: ['{u} scout the riverbank for a crossing point.', '{u} test the ford and mark a way across.'],
 };
 const STALK = ['{u} slip unseen into {p} and settle into a hide.', '{u} ghost into {p}, scopes catching no light.', '{u} find a firing position in {p} and go still.'];
 const ENTER = ['{u} arrive at {p}, ready for orders.', '{u} move up to the line at {p}.', 'Fresh {u} reinforce the position at {p}.'];
@@ -57,6 +69,9 @@ const CONTROL = {
   meadow: ['{u} secure the pasture and dig in along the hedges.', '{u} hold the orchard.'],
   field: ['{u} hold the open field, scraping shallow foxholes in the dirt.', '{u} claim the field and dig in where they can.'],
   hill: ['{u} dig in on the hilltop with a clear field of fire.'],
+  village: ['{u} fortify the houses and knock firing holes through the walls.', '{u} hold the village, a man in every upstairs window.'],
+  church: ['{u} take the church and post a spotter in the bell tower.', '{u} hold the churchyard behind the stone wall.'],
+  river: ['{u} dig in along the bank and cover the crossing.', '{u} hold the bridge.'],
 };
 const TARGET = ['{u} zero in on {p}. Rounds are ready.', '{u} range their tube on {p}.', '{u} take bearings on {p} and wait for the order.'];
 
@@ -90,6 +105,10 @@ export function narrate(entry, tiles) {
     const t = tileOf(id), u = unitName(side, name, squad), p = pick(PLACE[kind(t)], n);
     if (ctx && ctx.enemies && ctx.enemies.length) return `${cap(u)} arrive at ${p} and walk straight into a firefight with ${group(ctx.enemies, enemyAdjOf(side))}.`;
     return fill(pick(ENTER, n), u, p);
+  }
+  if ((m = text.match(new RegExp(`^${UNIT_RE} radioed intelligence from (\\w+): it is now worth (\\d+) objective points\\.$`)))) {
+    const [, side, name, squad, , pts] = m;
+    return pick([`${cap(unitName(side, name, squad))} crouch over the radio set and pass the prisoners' answers back to division. The position is now worth ${pts} objective points.`, `${cap(unitName(side, name, squad))} get through to headquarters with fresh intelligence. The position is now worth ${pts} objective points.`], n);
   }
   if ((m = text.match(new RegExp(`^${UNIT_RE} took control of (\\w+)\\.$`)))) {
     const [, side, name, squad, id] = m;
