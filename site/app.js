@@ -136,6 +136,8 @@ async function renderAlerts() {
   } else {
     const sub = await currentSub().catch(() => null);
     if (sub && Notification.permission === 'granted') {
+      // Keep the server's copy in step with this device (for example after a sign-in to a new account).
+      sb.from('push_subs').upsert({ endpoint: sub.endpoint, user_id: session.user.id, sub: sub.toJSON() }).then(() => {});
       html += `<p class="on">Alerts are on for this device.</p><div class="row"><button class="btn ghost small" id="testpush">Send a test</button><button class="btn ghost small" id="pushoff">Turn off</button></div>`;
     } else {
       html += `<p>Get a notification on this device when it is your turn or a new round starts.</p><button class="btn us" id="pushon">Turn on turn alerts</button>`;
