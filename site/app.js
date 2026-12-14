@@ -115,6 +115,33 @@ function bonsaiSVG(x, y) {
   </g>`;
 }
 
+// A model aluminium canoe on two little wooden cradles: silver hull, the inside and thwarts
+// showing, yellow, red and blue stripes along the side and rivets on the gunwale.
+function canoeSVG(cx, y) {
+  const far = 'M-120 -40 Q0 -50 120 -36', near = 'M-120 -40 Q0 -22 120 -36';
+  const hull = `${near} C116 -16 70 -6 0 -5 C-70 -6 -116 -18 -120 -40 Z`;
+  const inside = `${near} Q0 -50 -120 -40 Z`.replace('Z', '');
+  const stripe = (dy, col) => `<path d="M-88 ${-30 + dy} Q-60 ${-27 + dy} -40 ${-25.5 + dy} L-36 ${-22 + dy} Q0 ${-20 + dy} 52 ${-23 + dy}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/>`;
+  let rivets = '';
+  for (let i = -108; i <= 108; i += 9) { const t = (i + 120) / 240, yy = (1 - t) * (1 - t) * -40 + 2 * (1 - t) * t * -22 + t * t * -36; rivets += `<circle cx="${i}" cy="${(yy + 2.2).toFixed(1)}" r=".7" fill="#7f868d"/>`; }
+  return `<g class="canoe" transform="translate(${cx} ${y})">
+    <ellipse cx="4" cy="1" rx="118" ry="5" fill="rgba(40,20,5,.25)"/>
+    <path d="M-72 0 L-66 -14 H-46 L-40 0 Z M40 0 L46 -14 H66 L72 0 Z" fill="#7a4a24"/>
+    <path d="M-70 -14 Q-56 -8 -42 -14 M44 -14 Q58 -8 68 -14" fill="none" stroke="#5a3417" stroke-width="2"/>
+    <defs><linearGradient id="hullg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f3f4"/><stop offset=".35" stop-color="#cdd2d6"/><stop offset=".75" stop-color="#a9b0b6"/><stop offset="1" stop-color="#8d949a"/></linearGradient>
+    <linearGradient id="inner" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8c939a"/><stop offset=".5" stop-color="#a7aeb4"/><stop offset="1" stop-color="#7d848b"/></linearGradient></defs>
+    <path d="${far} ${near.replace('M', 'L').replace('-120 -40 Q0 -22 120 -36', '120 -36 Q0 -22 -120 -40')}" fill="url(#inner)"/>
+    <path d="M-40 -45 L-36 -27 M36 -44 L40 -26" stroke="#c4c9cd" stroke-width="3" stroke-linecap="round"/>
+    <path d="${far}" fill="none" stroke="#e6e9eb" stroke-width="2.2"/>
+    <path d="${hull}" fill="url(#hullg)"/>
+    <path d="M-100 -32 Q0 -14 100 -28" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="2.5"/>
+    <path d="${near}" fill="none" stroke="#9aa1a7" stroke-width="2.6"/>
+    ${stripe(0, '#e3a83a')}${stripe(2.8, '#c9393a')}${stripe(5.6, '#2f5fb3')}
+    ${rivets}
+    <path d="M-120 -40 C-121 -32 -118 -26 -112 -21 M120 -36 C121 -28 118 -22 112 -18" fill="none" stroke="#7f868d" stroke-width="1.4"/>
+  </g>`;
+}
+
 function bookcaseSVG(games) {
   const W = 360, H = 820;
   // Leaning side rails, wider apart at the floor, like the real one.
@@ -168,6 +195,8 @@ function bookcaseSVG(games) {
       x += w + 8;
     }
     if (shelf === bonsaiShelf) out += bonsaiSVG(Math.min(inR(y) - 74, Math.max(x + 70, (inL(y) + inR(y)) / 2 + 40)), y);
+    // The model canoe rests on the third shelf (or the fourth once the bonsai needs that space).
+    if (shelf === (bonsaiShelf === 3 ? 4 : 3)) out += canoeSVG((inL(y) + inR(y)) / 2, y);
     return out;
   };
   for (let i = 1; i < 4; i++) s += board(shelves[i]) + itemSVG(i + 1).replace(/^/, '');
