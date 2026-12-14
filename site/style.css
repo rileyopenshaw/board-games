@@ -767,3 +767,16 @@ svg.bookcase { display: block; width: min(92vw, calc((100dvh - 150px) * 360 / 82
 svg.bookcase .gbox > g { transform-box: fill-box; transform-origin: 50% 100%; transition: transform .18s ease; cursor: pointer; }
 svg.bookcase .gbox:hover > g, svg.bookcase .gbox:focus-visible > g { transform: translateY(-6px) rotate(-2deg); }
 svg.bookcase .gbox:active > g { transform: translateY(-10px) rotate(-4deg); }
+
+/* Shelf page: no top bar, just the bookcase. The drawer opens Settings. */
+body.onshelf header.top { display: none; }
+body.onshelf .room { padding-top: calc(14px + env(safe-area-inset-top)); }
+body.onshelf svg.bookcase { width: min(92vw, calc((100dvh - 50px) * 360 / 820), 420px); }
+svg.bookcase .drawerbtn { cursor: pointer; transition: transform .35s cubic-bezier(.3,.7,.3,1); transform-box: fill-box; transform-origin: center; }
+svg.bookcase .drawerbtn:hover { filter: brightness(1.06); }
+svg.bookcase .drawerbtn.opening { transform: translateY(10px) scale(1.05); filter: drop-shadow(0 8px 6px rgba(40,20,5,.45)); }
+.settings h2 { margin: 0 0 12px; font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .06em; }
+.settings .setrow { display: flex; align-items: center; justify-content: space-between; gap: 10px; padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.04); margin-bottom: 12px; }
+.settings .setrow b { display: block; font-size: 20px; font-family: 'Oswald'; }
+.settings .alerts { padding: 10px 12px; border-radius: 10px; background: rgba(0,0,0,.04); margin-bottom: 12px; }
+.settings .alerts h2 { font-size: 18px; margin: 0 0 6px; }

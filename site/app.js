@@ -61,6 +61,7 @@ function route() {
   seen = { gameId: null, logN: null, points: null };
   play.pendingFrom = null;
   ui = { mode: null, sel: null };
+  document.body.classList.remove('onshelf');
   if (!player) return renderPicker();
   const m = location.hash.match(/^#game\/(.+)$/);
   if (m) return openGame(m[1]);
@@ -204,9 +205,13 @@ function bookcaseSVG(games) {
   const cy = shelves[4], cl = inL(cy) - 4, cr = inR(H - 40) + 4;
   s += board(cy, true);
   s += `<path d="M${cl} ${cy} H${inR(cy) + 4} L${cr} ${H - 40} H${inL(H - 40) - 4} Z" fill="url(#wcab)"/>
+    <rect x="${cl + 12}" y="${cy + 12}" width="${cr - cl - 24}" height="${H - 40 - cy - 26}" rx="3" fill="#3a2010" opacity=".75"/>
+    <g class="drawerbtn" id="drawer" role="button" tabindex="0" aria-label="Settings">
     <rect x="${cl + 12}" y="${cy + 12}" width="${cr - cl - 24}" height="${H - 40 - cy - 26}" rx="3" fill="url(#wdraw)" stroke="rgba(60,30,10,.45)" stroke-width="2"/>
     <rect x="${cl + 12}" y="${cy + 12}" width="${cr - cl - 24}" height="${H - 40 - cy - 26}" rx="3" fill="url(#grain)"/>
-    <rect x="${(cl + cr) / 2 - 52}" y="${(cy + H - 40) / 2 - 4}" width="104" height="8" rx="4" fill="#2f2119"/><rect x="${(cl + cr) / 2 - 52}" y="${(cy + H - 40) / 2 - 4}" width="104" height="3" rx="2" fill="#5a4436"/>
+    <rect x="${(cl + cr) / 2 - 52}" y="${(cy + H - 40) / 2 + 6}" width="104" height="8" rx="4" fill="#2f2119"/><rect x="${(cl + cr) / 2 - 52}" y="${(cy + H - 40) / 2 + 6}" width="104" height="3" rx="2" fill="#5a4436"/>
+    <g transform="translate(${(cl + cr) / 2} ${(cy + H - 40) / 2 - 14})"><rect x="-30" y="-9" width="60" height="16" rx="2" fill="#c9a24a" stroke="#8a6a24" stroke-width="1.2"/><rect x="-27" y="-6.5" width="54" height="11" rx="1" fill="#efe3c2"/><text y="2.6" text-anchor="middle" font-family="Oswald, sans-serif" font-size="8" letter-spacing="1.6" fill="#4a3a20">SETTINGS</text><circle cx="-33" cy="-1" r="1.6" fill="#8a6a24"/><circle cx="33" cy="-1" r="1.6" fill="#8a6a24"/></g>
+    </g>
     <rect x="${inL(H - 40) - 4}" y="${H - 42}" width="${cr - inL(H - 40) + 4}" height="8" fill="#6f3b17"/>
     <path d="M${inL(H - 34) + 8} ${H - 34} h14 l2 26 h-12 Z" fill="#7a421b"/><path d="M${inR(H - 34) - 22} ${H - 34} h14 l-4 26 h-12 Z" fill="#7a421b"/>`;
   // The side rails go in front of everything, with rounded tops.
@@ -217,10 +222,27 @@ function bookcaseSVG(games) {
 }
 
 function renderShelf() {
-  $app.innerHTML = `<div class="room">
-    <h2 class="shelfhi">Pick a game, ${esc(player.name)}</h2>
-    ${bookcaseSVG(SHELF_GAMES)}
-  </div>`;
+  document.body.classList.add('onshelf');
+  $app.innerHTML = `<div class="room">${bookcaseSVG(SHELF_GAMES)}</div>`;
+  const d = document.getElementById('drawer');
+  const open = () => {
+    d.classList.remove('opening'); void d.getBoundingClientRect(); d.classList.add('opening');
+    setTimeout(openSettings, 380);
+  };
+  d.onclick = open;
+  d.onkeydown = (e) => { if (e.key === 'Enter' || e.key === ' ') { e.preventDefault(); open(); } };
+}
+
+// Everything that used to be in the top bar or the lobby lives in the drawer.
+function openSettings() {
+  openSheet(`<div class="settings"><h2>Settings</h2>
+    <div class="setrow"><div><span class="muted small">Playing as</span><b>${esc(player.name)}</b></div><button class="btn ghost small" id="swp">Switch player</button></div>
+    <div class="alerts" id="alerts"></div>
+    <button class="btn block" id="sclose">Close the drawer</button></div>`, (sh) => {
+    sh.querySelector('#swp').onclick = () => { closeSheet(); choosePlayer(null); };
+    sh.querySelector('#sclose').onclick = () => { closeSheet(); document.getElementById('drawer')?.classList.remove('opening'); };
+    renderAlerts();
+  });
 }
 
 // ------------------------------------------------------------------ choose your player
@@ -269,7 +291,7 @@ async function renderAlerts() {
   let html = '<h2>Turn alerts</h2>';
   if (isIOS() && !isStandalone()) {
     html += `<p>Get a notification when it is your turn. On iPhone, alerts work once the game is on your Home Screen:</p>
-      <ol><li>Tap the Share button in Safari.</li><li>Choose Add to Home Screen, then Add.</li><li>Open Undaunted from the new icon and turn alerts on here.</li></ol>`;
+      <ol><li>Tap the Share button in Safari.</li><li>Choose Add to Home Screen, then Add.</li><li>Open the game from the new icon and turn alerts on in the drawer.</li></ol>`;
   } else if (!pushOK) {
     html += '<p class="muted">This browser cannot show notifications.</p>';
   } else if (Notification.permission === 'denied') {
@@ -328,9 +350,7 @@ async function renderLobby() {
     <div class="row"><input id="code" placeholder="Game code" style="text-transform:uppercase" maxlength="6"><button class="btn de" id="join" style="flex:0 0 auto">Join</button></div>
     <div class="err" id="jerr"></div>
   </div>
-  <div class="panel"><h2>Your games</h2><ul class="games" id="games"><li class="muted">Loading…</li></ul></div>
-  <div class="panel alerts" id="alerts"></div>`;
-  renderAlerts();
+  <div class="panel"><h2>Your games</h2><ul class="games" id="games"><li class="muted">Loading…</li></ul></div>`;
   document.getElementById('create').onclick = async (e) => {
     e.target.disabled = true;
     try {
