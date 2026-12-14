@@ -1420,7 +1420,7 @@ function wireGame() {
       b.picked = b.picked.filter((id) => id !== el.dataset.bunpick); ui.mode.sync(); renderGame();
     }));
     const lk = document.querySelector('[data-block]');
-    if (lk) lk.onclick = () => { if (b.picked.length && !ui.sending) ui.mode.confirm({ beforeApply: flyBolster, skipAnim: true }); };
+    if (lk) lk.onclick = () => { if (b.picked.length && !ui.sending) ui.mode.confirm({ beforeApply: flyBolster, afterApply: backToHand, skipAnim: true }); };
     const bc = document.querySelector('[data-bcancel]');
     if (bc) bc.onclick = () => { ui.mode = null; ui.sel = null; ui.cardSel = null; renderGame(); };
     document.querySelectorAll('[data-bminus]').forEach((el) => (el.onclick = (e) => {
@@ -2024,6 +2024,13 @@ function glideScroll(to, dur) {
     const step = (t) => { const k = Math.min(1, (t - t0) / dur); window.scrollTo(0, from + (to - from) * easeIO(k)); k < 1 ? requestAnimationFrame(step) : res(); };
     requestAnimationFrame(step);
   });
+}
+// After a bolster the lineup is gone: glide back up to your hand to carry on.
+async function backToHand() {
+  const h = document.getElementById('hand');
+  if (!h) return;
+  const r = h.getBoundingClientRect();
+  await bringIntoView(r.top - 60, r.bottom, 120);
 }
 // Bolstered cards lift out of the lineup and land one after another on your discard pile.
 async function flyBolster() {
