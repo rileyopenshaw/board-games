@@ -226,7 +226,7 @@ function describeCards(list, plural = false, side = null) {
     const w = CARD_WORD[lm[1]] || [lm[1].toLowerCase(), lm[1].toLowerCase()];
     const word = c > 1 || plural ? w[1] : w[0];
     const qty = plural ? '' : (NUMW[c] || c) + ' ';
-    return `${side ? ADJ[side] + ' ' : ''}${qty}${word}${lm[2] ? ` of squad ${lm[2]}` : ''}`.replace(/^(American|German) a /, 'an $1 ').replace(/^(American|German) /, (x) => (side ? 'the ' + x : x));
+    return `${side ? ADJ[side] + ' ' : ''}${qty}${word}${lm[2] ? ` of squad ${lm[2]}` : ''}`.replace(/^(American|German) a /, (x, a) => (a === 'American' ? 'an American ' : 'a German ')).replace(/^(American|German) /, (x) => (side ? 'the ' + x : x));
   });
   return parts.length > 1 ? parts.slice(0, -1).join(', ') + ' and ' + parts.at(-1) : parts[0];
 }

@@ -515,3 +515,19 @@ body.casshake #app { animation: screenshake .45s linear; }
 .rbbtns { display: flex; flex-direction: column; gap: 6px; align-self: center; }
 .rbback { border: 2px solid var(--ink); border-radius: 8px; background: #fff; color: var(--ink); font-family: 'Oswald'; text-transform: uppercase; font-size: 13px; padding: 5px 12px; cursor: pointer; }
 .pathtrail { pointer-events: none; animation: fadein .3s ease; }
+/* Dice: a compact strip near the top, the map stays visible underneath. */
+.diceov.rollov { inset: auto 0 auto 0; top: 118px; background: none; pointer-events: none; }
+.diceov.rollov .dicebox { pointer-events: auto; background: rgba(250,246,236,.9); padding: 10px 16px 12px; border-radius: 14px; box-shadow: 0 6px 22px rgba(0,0,0,.3); position: relative; }
+.diceov.rollov .dicerow { margin: 0 0 4px; }
+.diceov.rollov .dwrap { width: 66px; height: 70px; }
+.diceov.rollov .diceneed { font-family: 'Oswald'; font-size: 17px; color: var(--ink); text-transform: uppercase; letter-spacing: .5px; }
+.diceov.rollov .diceres { position: static; min-height: 0; height: 0; overflow: visible; pointer-events: none; font-size: 58px; margin: 0; line-height: 1; letter-spacing: 2px; white-space: nowrap; -webkit-text-stroke: 2px #fff; paint-order: stroke fill; text-shadow: 0 4px 14px rgba(0,0,0,.45); }
+.diceov.rollov .diceres small { display: block; font-size: 18px; letter-spacing: 1px; -webkit-text-stroke: 0; margin-top: 2px; }
+.diceov.rollov .diceres.show { height: auto; margin: 4px 0 0; animation: slam2 .45s cubic-bezier(.2,1.6,.4,1) forwards; }
+.diceov.rollov .diceres.hit { color: #c0281b; }
+.diceov.rollov .diceres.miss { color: #3d3a33; }
+.diceov.rollov .diceok { margin: 8px auto 0; min-width: 120px; padding: 8px 14px; }
+@keyframes slam { 0% { opacity: 0; transform: translate(-50%,-50%) scale(3) rotate(-8deg); } 60% { opacity: 1; transform: translate(-50%,-50%) scale(.92) rotate(-4deg); } 100% { opacity: 1; transform: translate(-50%,-50%) scale(1) rotate(-6deg); } }
+.diceov.rollov:has(.diceres.hit) .dicebox { animation: hitflash .6s ease; }
+@keyframes hitflash { 0% { box-shadow: 0 0 0 0 rgba(192,40,27,.0); } 30% { box-shadow: 0 0 0 6px rgba(192,40,27,.7), 0 0 40px rgba(192,40,27,.6); } 100% { box-shadow: 0 6px 22px rgba(0,0,0,.3); } }
+@keyframes slam2 { 0% { opacity: 0; transform: scale(3) rotate(-8deg); } 60% { opacity: 1; transform: scale(.92) rotate(-3deg); } 100% { opacity: 1; transform: scale(1) rotate(-4deg); } }
