@@ -89,7 +89,6 @@ export function narrate(entry, tiles) {
     const [, side, name, squad, id] = m;
     const t = tileOf(id), u = unitName(side, name, squad), p = pick(PLACE[kind(t)], n);
     if (ctx && ctx.enemies && ctx.enemies.length) return `${cap(u)} arrive at ${p} and walk straight into a firefight with ${group(ctx.enemies, enemyAdjOf(side))}.`;
-    if (ctx && ctx.near && ctx.near.length) return fill(pick(ENTER, n), u, p) + ` ${cap(group(ctx.near, enemyAdjOf(side)))} are watching from close by.`;
     return fill(pick(ENTER, n), u, p);
   }
   if ((m = text.match(new RegExp(`^${UNIT_RE} took control of (\\w+)\\.$`)))) {
@@ -128,7 +127,7 @@ export function narrate(entry, tiles) {
   if ((m = text.match(new RegExp(`^${UNIT_RE} (attacked|fired suppressing fire at|shelled) ${UNIT_RE}: needs (\\d+)\\+, rolled ([\\d, ]+)\\. (.*)$`)))) {
     const [, aSide, aName, aSq, verb, tSide, tName, tSq, need, rolled, result] = m;
     const A = unitName(aSide, aName, aSq), T = unitName(tSide, tName, tSq);
-    const nums = ` (needed ${need}+, rolled ${rolled})`;
+    const nums = ` (needed ${need}+, rolled ${rolled.split(', ').map((r) => (r === '0' ? '10' : r)).join(', ')})`;
     let open;
     if (verb === 'shelled') open = pick(['{a} walk mortar rounds onto {t}', '{a} drop a salvo on {t}', 'Mortar rounds whistle down on {t}'], n);
     else if (verb.startsWith('fired')) open = pick(['{a} rake {t} with long bursts', '{a} pin down {t} with a wall of fire', '{a} hose down {t}'], n);
@@ -255,7 +254,8 @@ function moveStory({ verb, u, crewKey, side, ctx, tileOf, n }) {
   if (!to) return null;
   const k = kind(to), p = pick(PLACE[k], n + 3);
   const fromK = from ? kind(from) : null;
-  const E = ctx.enemies || [], F = ctx.friends || [], LE = ctx.leftEnemies || [], NEAR = ctx.near || [];
+  // Only the tiles the unit left, crossed and reached matter to the story.
+  const E = ctx.enemies || [], F = ctx.friends || [], LE = ctx.leftEnemies || [];
   const parts = [];
 
   const extra = [];
@@ -292,11 +292,6 @@ function moveStory({ verb, u, crewKey, side, ctx, tileOf, n }) {
     const cf = from ? (from.cover === 'hill' ? 2 : from.cover) : null, ct = to.cover === 'hill' ? 2 : to.cover;
     if (cf !== null && cf - ct >= 2) extra.push([4, pick(['They leave good cover behind and feel exposed.', 'Out of cover now, every man feels naked.'], n)]);
     else if (cf !== null && ct - cf >= 2) extra.push([4, pick(['They finally have solid cover.', 'Good cover at last. They catch their breath.'], n)]);
-    if (NEAR.length) {
-      const g = NEAR[0];
-      const there = tileOf(g.tile);
-      extra.push([1, pick([`They can see the ${group(NEAR, foe)} in ${pick(PLACE[kind(there)], n + 2)}, close enough to hit.`, `The ${group(NEAR, foe)} are just across in ${pick(PLACE[kind(there)], n + 2)}. Everyone keeps low.`], n)]);
-    }
   }
   if (F.length) extra.push([2, pick([`They join the ${group(F, '')} already there.`, `The ${group(F, '')} wave them in.`], n)]);
   if (to.obj && !E.length) extra.push([3, `This ground is worth ${to.obj} objective point${to.obj > 1 ? 's' : ''}.`]);

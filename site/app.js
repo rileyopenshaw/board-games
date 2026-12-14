@@ -223,6 +223,7 @@ async function send(cmd) {
   try {
     const res = await call({ op: 'act', gameId: current.game.id, cmd, side: current.solo ? current.view.you : undefined });
     ui.mode = null; ui.sel = null; ui.cardSel = null; ui.focus = null; ui.endArm = null;
+    trails = [];
     applyView(res.view);
   } catch (e) {
     toast(e.message);
@@ -256,7 +257,8 @@ function casualtyOf(v, l) {
   if (!u) return null;
   return { n: l.n, side: u.side, zone: m[1] === 'discard pile' ? 'discard' : m[1], card: { id: 'cas' + l.n, side: u.side, type: u.type, squad: u.squad || null } };
 }
-const worthAnimating = (v, l) => isTheirs(v, l) || !!l.dice || R.hasBoardFx(l) || !!fogMove(l);
+const roundTrip = (l) => !!(l.card && l.ctx && Array.isArray(l.ctx.path) && l.ctx.path.length && l.ctx.from === l.ctx.to);
+const worthAnimating = (v, l) => roundTrip(l) || isTheirs(v, l) || !!l.dice || R.hasBoardFx(l) || !!fogMove(l);
 
 // In a test game the server sends both sides. You pick which side to look at, like handing the
 // device to the other player; that side then catches up on whatever it has not seen yet.
@@ -467,6 +469,16 @@ function boardSVG(v) {
     s += `</g>`;
   }
   // units
+  // Paths of the latest move stay drawn until you continue.
+  for (const tr of trails) {
+    const pts = tr.tiles.map((t) => tileCenter(L, t)).filter(Boolean);
+    if (pts.length < 2) continue;
+    const ink = A.SIDE_INK[tr.side] || '#2b2a24';
+    const d = pts.map((p) => `${p.x},${p.y}`).join(' ');
+    const last = pts[pts.length - 1], prev = pts[pts.length - 2];
+    const ang = Math.atan2(last.y - prev.y, last.x - prev.x) * 180 / Math.PI;
+    s += `<g class="pathtrail"><polyline points="${d}" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><polyline points="${d}" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 10"/><circle cx="${pts[0].x}" cy="${pts[0].y}" r="7" fill="#fff" stroke="${ink}" stroke-width="3"/><path d="M-9 -9 L9 0 L-9 9 Z" fill="${ink}" stroke="#fff" stroke-width="2" transform="translate(${last.x - Math.cos(ang * Math.PI / 180) * 30},${last.y - Math.sin(ang * Math.PI / 180) * 30}) rotate(${ang})"/></g>`;
+  }
   const slots = unitSlots(v, L);
   for (const u of Object.values(v.units)) {
     const sl = slots[u.key];
@@ -630,7 +642,7 @@ function bolsterPicker(v) {
   const chosen = b.picked.map((id) => v.me.supply.find((c) => c.id === id)).filter(Boolean);
   // The lineup: one slot per card you may take. Chosen cards line up here; tap one to put it back.
   const slots = Array.from({ length: b.x }, (_, i) => chosen[i]
-    ? `<div class="bslot filled" data-bunpick="${chosen[i].id}">${A.cardFace({ ...chosen[i], id: '' })}<span class="bx">✕</span></div>`
+    ? `<div class="bslot filled" data-bunpick="${chosen[i].id}">${A.cardFace(chosen[i])}<span class="bx">✕</span></div>`
     : `<div class="bslot"><span>${i + 1}</span></div>`).join('');
   return `<div class="zrow bolsterpick" id="bolsterpick"><div class="zlabel">Bolster from your supply <span class="bcount">${b.picked.length} of ${b.x}</span></div>
     <p class="bhint">Tap a glowing stack to line a card up. Tap a lined-up card to put it back. Lock in when you are ready.</p>
@@ -683,6 +695,7 @@ function showDiscard() {
   document.body.appendChild(ov);
 }
 
+let trails = []; // [{ side, tiles: [from, ...path] }]
 const SIDE_SCROLLERS = ['#hand', '.hand.opp', '#board', '.iplay', '.blineup', '.zone.mine .playrow', '.zone.them .playrow'];
 
 function renderGame() {
@@ -773,9 +786,17 @@ function captureCards() {
   document.querySelectorAll('#app [data-card]').forEach((el) => {
     if (el.closest('.revealov') || el.classList.contains('flying')) return;
     const r = el.getBoundingClientRect();
-    if (r.width) out.cards[el.dataset.card] = { r, html: el.outerHTML, fogSupply: !!el.closest('.clusters') && el.classList.contains('fog') };
+    if (r.width && el.dataset.card) out.cards[el.dataset.card] = { r, html: el.outerHTML, fogSupply: !!el.closest('.clusters') && el.classList.contains('fog') };
   });
   document.querySelectorAll('#app [data-zone]').forEach((el) => (out.zones[el.dataset.zone] = el.getBoundingClientRect()));
+  // Where every known card was, so a card that appears can come from its real pile.
+  const cv = current.view;
+  out.where = {};
+  const opp = E.other(cv.you);
+  for (const z of ['hand', 'play', 'discard', 'supply']) {
+    for (const c of cv.me[z] || []) out.where[c.id] = `${cv.you}-${z}`;
+    for (const c of cv.them[z] || []) out.where[c.id] = `${opp}-${z}`;
+  }
   out.oppHand = document.querySelectorAll('#app .hand.opp > .cardback, #app .hand.opp .ohc').length;
   out.you = current.view.you;
   out.oppRemoved = current.view.them ? current.view.them.removedCount || 0 : 0;
@@ -895,9 +916,10 @@ function animateCards(before) {
     let a = before.cards[id] ? before.cards[id].r : null;
     if (!a && el.closest('#hand')) { draws.push([el, v.you]); continue; }
     if (!a && el.closest('.hand.opp')) { draws.push([el, E.other(v.you)]); continue; }
+    if (!a && el.closest('.bolsterpick')) continue; // lined up for a bolster: it drops in on its own
     if (!a) {
-      // New on screen: it came from a pile or a hidden hand.
-      const z = id.startsWith(v.you) ? `${v.you}-deck` : `${E.other(v.you)}-hand`;
+      // New on screen: it came from the pile it was in, or a deck or hidden hand.
+      const z = (before.where && before.where[id]) || (id.startsWith(v.you) ? `${v.you}-deck` : `${E.other(v.you)}-hand`);
       a = before.zones[z] || null;
       if (!a) continue;
     }
@@ -1041,7 +1063,10 @@ function wireGame() {
   if (mk) mk.onclick = () => ui.mode.confirm();
   document.querySelectorAll('#board [data-tile]').forEach((el) => (el.onclick = (e) => { if (ui.mode?.onTile) { e.stopPropagation(); ui.mode.onTile(el.dataset.tile); } }));
   document.querySelectorAll('#board [data-unit]').forEach((el) => (el.onclick = (e) => {
-    if (ui.mode?.onUnit && ui.mode.pickUnits?.some(([k]) => k === el.dataset.unit)) { e.stopPropagation(); ui.mode.onUnit(el.dataset.unit); }
+    if (ui.mode?.onUnit && ui.mode.pickUnits?.some(([k]) => k === el.dataset.unit)) { e.stopPropagation(); ui.mode.onUnit(el.dataset.unit); return; }
+    // Tokens sit on top of tiles, so a tap on a token while choosing a tile means its tile.
+    const t = current.view.units[el.dataset.unit]?.tile;
+    if (ui.mode?.onTile && t) { e.stopPropagation(); ui.mode.onTile(t); }
   }));
 }
 
@@ -1090,21 +1115,39 @@ function cancelPlayback() {
   play.hold = null;
 }
 
-async function startPlayback(entries, recap, label) {
+function startPlayback(entries, recap, label, start = 0) {
+  return (play.running = runPlayback(entries, recap, label, start));
+}
+
+// Step back one action in a catch-up or replay: stop where we are and play again from the step before.
+async function playBack() {
+  if (!play.active || !play.recap || !play.all || play.idx < 2) return;
+  const { all, label } = play;
+  const k = Math.max(0, play.idx - 2);
+  skipPlayback();
+  await play.running;
+  startPlayback(all, true, label, k);
+}
+
+async function runPlayback(entries, recap, label, start) {
   const v = current.view;
   // Your own bid choices play no step of their own, so they don't count toward the step numbers.
   entries = entries.filter((l) => !(l.side === v.you && /initiative card\.$/.test(l.text)));
-  if (!entries.length) { renderGame(); seen.points = { ...v.points }; return; }
+  // A catch-up skips the bidding back-and-forth and any orders that were taken back.
+  if (recap) entries = entries.filter((l) => !/initiative card\.$/.test(l.text) && !/took back their last action\.$/.test(l.text));
+  if (!entries.length || start >= entries.length) { renderGame(); seen.points = { ...v.points }; return; }
   const token = ++play.token;
-  Object.assign(play, { active: true, recap, label, skip: false, queue: entries.slice(), idx: 0, total: entries.length, lastN: entries[entries.length - 1].n });
-  play.pendingTheirBid = entries.some((l) => l.side === E.other(v.you) && /initiative card\.$/.test(l.text));
-  play.board = R.boardBefore(v, entries[0].n);
-  play.round = entries[0].round;
-  play.side = entries[0].reveal ? null : entries[0].side;
+  const queue = entries.slice(start);
+  Object.assign(play, { active: true, recap, label, skip: false, all: entries, queue: queue.slice(), idx: start, total: entries.length, lastN: entries[entries.length - 1].n });
+  play.pendingTheirBid = !recap && queue.some((l) => l.side === E.other(v.you) && /initiative card\.$/.test(l.text));
+  play.board = R.boardBefore(v, queue[0].n);
+  play.round = queue[0].round;
+  play.side = queue[0].reveal ? null : queue[0].side;
+  trails = [];
   // Cards lost from a hand stay in view until their hit is shown, so the dice aren't spoiled.
-  play.pendingCas = entries.map((l) => casualtyOf(v, l)).filter((c) => c && c.zone === 'hand');
+  play.pendingCas = queue.map((l) => casualtyOf(v, l)).filter((c) => c && c.zone === 'hand');
   // A new round inside the replay: hold the freshly drawn hands back until that point, then deal them.
-  play.hold = entries.some((l) => /^Round \d+ begins/.test(l.text)) ? { mine: v.me.hand.map((c) => c.id), opp: v.them.handCount } : null;
+  play.hold = queue.some((l) => /^Round \d+ begins/.test(l.text)) ? { mine: v.me.hand.map((c) => c.id), opp: v.them.handCount } : null;
   seen.points = { ...boardView().points };
   ui.mode = null; ui.sel = null; ui.cardSel = null;
   renderGame();
@@ -1121,11 +1164,6 @@ async function startPlayback(entries, recap, label) {
     if (play.recap && token === play.token && !play.skip && document.querySelector('.recapbar.show')) await gate();
   }
   if (token !== play.token) return;
-  if (recap && !play.skip) {
-    const st = statusLine(current.view);
-    setCaption({ text: play.label === 'Replay' ? 'End of replay.' : `All caught up. ${st.text}.`, done: true });
-    await gate();
-  }
   hideBar();
   play.active = false;
   play.board = null;
@@ -1225,6 +1263,7 @@ async function playEntry(l) {
   const text = narrate(l, v.tiles);
   play.round = l.round;
   play.side = l.reveal ? null : l.side;
+  trails = [];
   await syncBoard(R.boardBefore(v, l.n));
 
   if (l.reveal) {
@@ -1256,11 +1295,11 @@ async function playEntry(l) {
     return captions ? readPause(700) : null;
   }
   const fog = fogMove(l);
-  if (R.hasBoardFx(l)) {
+  if (R.hasBoardFx(l) || roundTrip(l)) {
     if (captions) setCaption({ side: l.side, text });
     showBoard();
     const t0 = performance.now();
-    await animateFx(l, mine && !play.recap ? 260 : 520);
+    await animateFx(l, mine && !play.recap ? 750 : 1100);
     if (fog) await flyFog(fog.side, fog.n);
     if (captions) await readPause(Math.max(600, readTime(text) - (performance.now() - t0)));
     return;
@@ -1493,8 +1532,14 @@ async function animateFx(l, perStep) {
   const slots = unitSlots({ ...v, units: after.units }, L);
   const svg = svgEl();
   const entering = [];
-  for (const f of l.fx || []) {
-    if (!f.u || f.t[0] === f.t[1]) continue;
+  const moves = (l.fx || []).slice();
+  // A unit that went out and came back to the same tile leaves no board change, but its path still plays.
+  if (l.card && l.ctx && Array.isArray(l.ctx.path) && l.ctx.path.length && l.ctx.from === l.ctx.to) {
+    const key = E.unitKey(l.card.side, l.card.type, l.card.squad);
+    if (!moves.some((f) => f.u === key)) moves.push({ u: key, t: [l.ctx.from, l.ctx.to], s: [false, false], round: true });
+  }
+  for (const f of moves) {
+    if (!f.u || (f.t[0] === f.t[1] && !f.round)) continue;
     if (f.t[0] === null) { entering.push(f.u); continue; }
     const el = svg && svg.querySelector(`[data-unit="${f.u}"]`);
     if (!el) continue;
@@ -1506,12 +1551,13 @@ async function animateFx(l, perStep) {
     let from = unitPos(el);
     const ink = A.SIDE_INK[v.units[f.u]?.side] || '#2b2a24';
     const trail = fxAdd(`<polyline class="trail" points="${[from, ...pts].map((p) => `${p.x},${p.y}`).join(' ')}" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="2 11"/>`);
+    trails.push({ side: v.units[f.u]?.side, tiles: [f.t[0], ...ctx] });
     svg.insertBefore(el, document.getElementById('fxlayer')?.nextSibling || null);
     el.classList.add('moving');
     focusOn(end);
     for (const p of pts) { await tween(el, from, p, perStep); from = p; }
     el.classList.remove('moving');
-    setTimeout(() => trail && trail.remove(), 900);
+    if (trail) trail.remove(); // the lasting path is now part of the board
   }
   play.board = after;
   // Control changes: the marker flips over on the tile first, then the score bars move.
@@ -1519,6 +1565,11 @@ async function animateFx(l, perStep) {
   const scored = ctrl.some((f) => E.SIDES.some((sd) => (f.a[sd] === 'controlled') !== (f.b[sd] === 'controlled')));
   refreshBoard(scored ? { bars: false } : {});
   if (ctrl.length) {
+    const tileEl = svgEl()?.querySelector(`[data-tile="${ctrl[0].c}"]`);
+    if (tileEl) {
+      const r = tileEl.getBoundingClientRect();
+      if (r.top < 110 || r.bottom > innerHeight - 30) { tileEl.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center', inline: 'center' }); await wait(550); }
+    }
     for (const f of ctrl) {
       focusOn(tileCenter(L, f.c));
       for (const sd of E.SIDES) {
@@ -1593,10 +1644,14 @@ function setCaption({ side, text, extra = '', done = false }) {
   const opp = current.view ? E.other(current.view.you) : null;
   const head = play.label || `${E.SIDE_NAME[opp]} is playing`;
   b.className = 'recapbar show ' + (side || 'neutral');
-  b.innerHTML = `<div class="rbhead"><span>${esc(head)}${play.total > 1 && !done ? ` <small>${Math.min(play.idx, play.total)} of ${play.total}</small>` : ''}</span>${done ? '' : '<button class="rbskip">Skip</button>'}</div>
+  const last = done || (play.recap && play.idx >= play.total);
+  const back = play.recap && play.idx > 1;
+  b.innerHTML = `<div class="rbhead"><span>${esc(head)}${play.total > 1 && !done ? ` <small>${Math.min(play.idx, play.total)} of ${play.total}</small>` : ''}</span>${done || last ? '' : '<button class="rbskip">Skip</button>'}</div>
     <div class="rbtext">${extra}<span>${esc(text)}</span></div>
-    <button class="rbnext">${done ? 'Done' : 'Next'}</button>`;
+    <div class="rbbtns">${back ? '<button class="rbback">Back</button>' : ''}<button class="rbnext">${last ? 'Done' : 'Next'}</button></div>`;
   b.querySelector('.rbnext').onclick = () => play.wake && play.wake();
+  const bk = b.querySelector('.rbback');
+  if (bk) bk.onclick = playBack;
   const sk = b.querySelector('.rbskip');
   if (sk) sk.onclick = skipPlayback;
 }
@@ -1611,14 +1666,14 @@ function showDice(e) {
     const ov = document.createElement('div');
     ov.className = 'diceov';
     const headline = narrate(e, current.view?.tiles || []).split(' (needed')[0];
-    ov.innerHTML = `<div class="dicebox"><div class="dicehead ${e.side}">${esc(headline)}</div><div class="diceneed">Needs ${e.need}+ (a 0 always hits)</div>
+    ov.innerHTML = `<div class="dicebox"><div class="dicehead ${e.side}">${esc(headline)}</div><div class="diceneed">Needs ${e.need}+ (a 10 always hits)</div>
       <div class="dicerow">${e.dice.map(() => `<div class="dwrap rolling">${A.die(Math.floor(Math.random() * 10))}</div>`).join('')}</div>
       <div class="diceres"></div><button class="btn diceok" hidden>Continue</button></div>`;
     document.body.appendChild(ov);
     const wraps = [...ov.querySelectorAll('.dwrap')];
     let ticks = 0, done = false;
     const spin = setInterval(() => {
-      wraps.forEach((w) => (w.querySelector('.die-num').textContent = Math.floor(Math.random() * 10)));
+      wraps.forEach((w) => (w.querySelector('.die-num').textContent = 1 + Math.floor(Math.random() * 10)));
       if (++ticks > (reduceMotion() ? 1 : 14)) settle();
     }, 70);
     let closeT;
@@ -1628,7 +1683,7 @@ function showDice(e) {
       e.dice.forEach((d, i) => {
         const w = wraps[i];
         w.classList.remove('rolling');
-        w.querySelector('.die-num').textContent = d;
+        w.querySelector('.die-num').textContent = d === 0 ? 10 : d;
         w.classList.add(d === 0 || d >= e.need ? 'hit' : 'miss');
       });
       const res = ov.querySelector('.diceres');
@@ -1669,7 +1724,7 @@ function showReveal(l) {
     const name = (sd) => (sd === me ? 'You' : E.SIDE_NAME[sd]);
     const cardName = (sd) => (r[sd] ? E.cardLabel(r[sd]) : 'No card');
     const face = (c) => (c ? A.cardFace(c, 'revface') : '<div class="nocard">No card</div>');
-    const slot = (sd) => `<div class="revcard ${sd}" data-side="${sd}"><div class="revval">${val(sd)}</div><div class="flip"><div class="back">${cardBack(sd, 'full')}</div><div class="front">${face(r[sd])}</div></div><div class="who">${name(sd)}</div></div>`;
+    const slot = (sd) => `<div class="revcard ${sd}" data-side="${sd}"><div class="flip"><div class="back">${cardBack(sd, 'full')}</div><div class="front">${face(r[sd])}</div></div><div class="who">${name(sd)}</div></div>`;
 
     // Keep the initiative marker on its old holder until the winning card lands on it.
     ui.initOverride = r.prev;

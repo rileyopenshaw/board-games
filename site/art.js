@@ -155,6 +155,7 @@ export function token(u, r) {
 }
 
 // ------------------------------------------------------------------ dice
+// A 0 on the ten-sided die is read as 10.
 export function die(value, cls = '') {
-  return `<svg viewBox="-30 -32 60 64" class="die ${cls}"><path d="M0 -28 L26 -6 L16 26 L-16 26 L-26 -6Z" class="die-body"/><path d="M0 -28 L0 -18 M-26 -6 L-17 -2 M26 -6 L17 -2 M-16 26 L-11 17 M16 26 L11 17" class="die-edge"/><path d="M0 -18 L17 -2 L11 17 L-11 17 L-17 -2Z" class="die-face"/><text y="9" text-anchor="middle" class="die-num">${value}</text></svg>`;
+  return `<svg viewBox="-30 -32 60 64" class="die ${cls}"><path d="M0 -28 L26 -6 L16 26 L-16 26 L-26 -6Z" class="die-body"/><path d="M0 -28 L0 -18 M-26 -6 L-17 -2 M26 -6 L17 -2 M-16 26 L-11 17 M16 26 L11 17" class="die-edge"/><path d="M0 -18 L17 -2 L11 17 L-11 17 L-17 -2Z" class="die-face"/><text y="9" text-anchor="middle" class="die-num${value === 0 || value === 10 ? ' ten' : ''}">${value === 0 ? 10 : value}</text></svg>`;
 }
