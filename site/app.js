@@ -86,7 +86,7 @@ if (player) sb.from('players').select('id, name').eq('id', player.id).maybeSingl
 // Home page: a walnut ladder bookcase drawn as one picture. Each game built for the site stands on
 // it as a box; tap one to open that game's lobby. Add new games to SHELF_GAMES.
 const SHELF_GAMES = [
-  { id: 'undaunted', href: '#undaunted', title: 'Undaunted', sub: 'Normandy', color: '#4b5a3a', dark: '#2f3a24', ink: '#f3e9cf', accent: '#e0b04a', icon: 'icons/icon-192.png', h: 196, w: 54 },
+  { id: 'undaunted', href: '#undaunted', title: 'Undaunted', sub: 'Normandy', color: '#4b5a3a', dark: '#2f3a24', ink: '#f3e9cf', accent: '#e0b04a', icon: 'icons/undaunted-192.png', h: 196, w: 54 },
 ];
 
 // A bonsai in a glazed pot: gnarled trunk, cloud-shaped foliage pads, moss on the soil.
@@ -590,7 +590,7 @@ async function renderLobby() {
 
   $app.innerHTML = `<div class="warroom">
   <div class="hero"><div class="herobg">${miniMap(heroScen, 520, 300)}</div><a class="back" href="#" aria-label="Back to the shelf" title="Back to the shelf"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 2.5 L4 21.5 M19 2.5 L20 21.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4.6 8 H19.4 M4.3 14 H19.7 M4 20 H20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="7" y="3.6" width="2.2" height="4" rx=".4" fill="currentColor"/><rect x="10" y="4.4" width="2" height="3.2" rx=".4" fill="currentColor" opacity=".7"/><rect x="13" y="10" width="2.2" height="3.6" rx=".4" fill="currentColor"/><path d="M15.8 13.6 L17.6 10.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="18.2" r="1.5" fill="currentColor"/></svg></a>
-    <h1>Undaunted<small>Normandy 1944</small></h1><img class="helm" src="icons/icon-192.png" alt=""></div>
+    <h1>Undaunted<small>Normandy 1944</small></h1><img class="helm" src="icons/undaunted-192.png" alt=""></div>
   ${invites.length ? `<h2><span class="dot"></span>Challenges for you</h2>${invites.map(invite).join('')}` : ''}
   ${mine.length ? `<h2><span class="dot"></span>Your move</h2>${mine.map((g) => dispatch(g, true)).join('')}` : ''}
   ${theirs.length || sent.length ? `<h2>Waiting on them</h2>${sent.map(sentCard).join('')}${theirs.map((g) => dispatch(g, false)).join('')}` : ''}

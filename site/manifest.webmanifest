@@ -1,10 +1,10 @@
 {
-  "name": "Undaunted Normandy",
-  "short_name": "Undaunted",
+  "name": "Board Games",
+  "short_name": "Board Games",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
-  "background_color": "#bfae78",
+  "background_color": "#f1ebdd",
   "theme_color": "#2f3b2a",
   "icons": [
     { "src": "icons/icon-192.png", "sizes": "192x192", "type": "image/png" },
