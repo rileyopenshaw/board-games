@@ -1,6 +1,6 @@
 {
-  "name": "Board Games",
-  "short_name": "Board Games",
+  "name": "B&G Games",
+  "short_name": "B&G Games",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
