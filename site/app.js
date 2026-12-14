@@ -44,7 +44,7 @@ async function call(body) {
 function setWho() {
   const who = document.getElementById('who');
   if (!player) { who.innerHTML = ''; return; }
-  who.innerHTML = `<span class="name">${esc(player.name)}</span> <a href="#" id="signout">Switch player</a>`;
+  who.innerHTML = `<span class="name">${esc(player.name)}</span> <a href="#" id="signout">Switch</a>`;
   document.getElementById('signout').onclick = (e) => { e.preventDefault(); choosePlayer(null); };
 }
 function choosePlayer(p) {
@@ -64,7 +64,8 @@ function route() {
   if (!player) return renderPicker();
   const m = location.hash.match(/^#game\/(.+)$/);
   if (m) return openGame(m[1]);
-  return renderLobby();
+  if (location.hash === '#undaunted') return renderLobby();
+  return renderShelf();
 }
 window.addEventListener('hashchange', route);
 if (IS_DEV) document.querySelector('.brand').insertAdjacentHTML('beforeend', ' <small class="devtag">Dev</small>');
@@ -79,6 +80,33 @@ if (player) sb.from('players').select('id, name').eq('id', player.id).maybeSingl
   if (!data) choosePlayer(null);
   else if (data.name !== player.name) { player = data; try { localStorage.setItem('un-player', JSON.stringify(data)); } catch {} setWho(); }
 });
+
+// ------------------------------------------------------------------ the game shelf
+// Home page: a walnut ladder bookcase. Each game built for the site stands on it as a box;
+// tap one to open that game's lobby. Add new games to SHELF_GAMES.
+const SHELF_GAMES = [
+  { id: 'undaunted', href: '#undaunted', title: 'Undaunted', sub: 'Normandy', color: '#4b5a3a', ink: '#f3e9cf', accent: '#e0b04a', icon: 'icons/icon-192.png', h: 186, w: 58 },
+];
+function shelfBox(g) {
+  return `<a class="gbox" href="${g.href}" style="--c:${g.color};--ink:${g.ink};--acc:${g.accent};--h:${g.h}px;--w:${g.w}px" aria-label="Open ${esc(g.title)} ${esc(g.sub || '')}">
+    <span class="gtop"></span><span class="gspine"><img src="${g.icon}" alt=""><span class="gtitle"><b>${esc(g.title)}</b><i>${esc(g.sub || '')}</i></span><span class="gband"></span></span></a>`;
+}
+function renderShelf() {
+  // Games fill the second shelf, then the fourth, like the real one.
+  const rows = [[], [], [], []];
+  SHELF_GAMES.forEach((g, i) => rows[i < 7 ? 1 : 3].push(g));
+  const shelf = (items, n) => `<div class="shelf s${n}"><div class="items">${items.map(shelfBox).join('')}</div><div class="board"></div></div>`;
+  $app.innerHTML = `<div class="room">
+    <h2 class="shelfhi">Pick a game, ${esc(player.name)}</h2>
+    <div class="bookcase">
+      <div class="rail l"></div><div class="rail r"></div>
+      ${rows.map((r, i) => shelf(r, i + 1)).join('')}
+      <div class="cabinet"><div class="drawer"><span class="pull"></span></div></div>
+      <div class="legs"><span></span><span></span></div>
+    </div>
+    <div class="floor"></div>
+  </div>`;
+}
 
 // ------------------------------------------------------------------ choose your player
 async function renderPicker() {
@@ -171,6 +199,7 @@ async function renderAlerts() {
 
 async function renderLobby() {
   $app.innerHTML = `
+  <a class="backshelf" href="#">← Back to the shelf</a>
   <div class="panel">
     <h2>New battle</h2>
     <div class="row">
@@ -232,7 +261,7 @@ async function renderLobby() {
 async function openGame(id) {
   $app.innerHTML = '<p class="muted center">Loading battle…</p>';
   const { data: game, error } = await sb.from('games').select('*').eq('id', id).maybeSingle();
-  if (error || !game) { $app.innerHTML = '<div class="panel">Game not found. <a href="#">Back</a></div>'; return; }
+  if (error || !game) { $app.innerHTML = '<div class="panel">Game not found. <a href="#undaunted">Back</a></div>'; return; }
   current = { game, view: null };
   ui.rot = undefined;
   channel = sb.channel('game-' + id)
@@ -283,7 +312,7 @@ function renderWaiting() {
     <p class="muted">This page updates by itself when they join.</p>
     <button class="btn ghost small" id="cancel">Cancel game</button>
   </div>`;
-  document.getElementById('cancel').onclick = async () => { await call({ op: 'resign', gameId: g.id }); location.hash = ''; };
+  document.getElementById('cancel').onclick = async () => { await call({ op: 'resign', gameId: g.id }); location.hash = '#undaunted'; };
 }
 
 async function send(cmd, opts = {}) {
@@ -996,7 +1025,7 @@ function renderGame() {
       ${casualtyRow(v.me.removed, 'Your casualties')}
     </section>
     <details class="panel logpanel" ${ui.logOpen ? 'open' : ''}><summary>Battle log</summary>${logRounds(v)}</details>
-    <div class="row footrow"><span class="muted small">Scenario ${v.scenario}. ${esc(v.scenarioName)}</span><a class="btn ghost small" href="#">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}<button class="btn ghost small" id="forces">Starting forces</button>${v.winner ? '<button class="btn ghost small" id="seewin">Victory screen</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
+    <div class="row footrow"><span class="muted small">Scenario ${v.scenario}. ${esc(v.scenarioName)}</span><a class="btn ghost small" href="#undaunted">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}<button class="btn ghost small" id="forces">Starting forces</button>${v.winner ? '<button class="btn ghost small" id="seewin">Victory screen</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
   </div>`;
   wireGame();
   // Rows that scroll sideways keep their place when the screen redraws.
@@ -1346,7 +1375,7 @@ function wireGame() {
   if (fb) fb.onclick = () => forcesOverlay(current.view);
   const dg = document.getElementById('delgame');
   if (dg) dg.onclick = () => confirmSheet('Delete this game for good? This cannot be undone.', 'Delete game', async () => {
-    try { await call({ op: 'delete', gameId: current.game.id }); location.hash = ''; } catch (er) { toast(er.message); }
+    try { await call({ op: 'delete', gameId: current.game.id }); location.hash = '#undaunted'; } catch (er) { toast(er.message); }
   });
   document.querySelectorAll('[data-bidact]').forEach((b) => (b.onclick = (e) => {
     e.stopPropagation();
@@ -1650,7 +1679,7 @@ function showVictory() {
         <div class="vstat"><b>${v.round}</b><span>Round${v.round > 1 ? 's' : ''} fought</span></div>
         <div class="vstat ${l}"><b>${v.points[l]}</b><span>${esc(E.SIDE_NAME[l])} points</span></div>
       </div>
-      <div class="vbtns"><button class="btn vfield">See the battlefield</button><a class="btn ghost vhome" href="#">All games</a></div>
+      <div class="vbtns"><button class="btn vfield">See the battlefield</button><a class="btn ghost vhome" href="#undaunted">All games</a></div>
     </div>`;
   document.body.appendChild(ov);
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 400); stop = true; };
