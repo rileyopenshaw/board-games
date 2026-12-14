@@ -1,4 +1,5 @@
 import { createClient } from 'npm:@supabase/supabase-js@2';
+import webpush from 'npm:web-push@3.6.7';
 import { newGame, applyCommand, viewFor, RuleError, SCENARIOS } from './engine.js';
 
 const cors = {
@@ -58,6 +59,61 @@ async function writeViews(game: any, state: any) {
   if (e2) throw e2;
 }
 
+// ---------------------------------------------------------------- turn alerts
+// The signing key lives in app_secrets, a table only this server can read.
+let vapidReady: Promise<boolean> | null = null;
+function setupPush() {
+  if (!vapidReady) vapidReady = (async () => {
+    const { data } = await admin.from('app_secrets').select('name, value');
+    const v = Object.fromEntries((data || []).map((r: any) => [r.name, r.value]));
+    if (!v.vapid_public || !v.vapid_private) return false;
+    webpush.setVapidDetails(v.vapid_subject || 'https://riley-board-games.netlify.app', v.vapid_public, v.vapid_private);
+    return true;
+  })().catch(() => false);
+  return vapidReady;
+}
+
+async function pushTo(userId: string, payload: Record<string, unknown>) {
+  if (!(await setupPush())) return;
+  const { data: subs } = await admin.from('push_subs').select('endpoint, sub').eq('user_id', userId);
+  await Promise.all((subs || []).map(async (s: any) => {
+    try {
+      await webpush.sendNotification(s.sub, JSON.stringify(payload), { TTL: 60 * 60 * 24 });
+    } catch (e: any) {
+      // The device unsubscribed or the subscription expired: forget it.
+      if (e && (e.statusCode === 404 || e.statusCode === 410)) await admin.from('push_subs').delete().eq('endpoint', s.endpoint);
+      else console.error('push failed', e?.statusCode, e?.body || e?.message);
+    }
+  }));
+}
+
+const SIDE_LABEL: Record<string, string> = { US: 'US', DE: 'Germany' };
+const needsMove = (st: any, side: string) => !st.winner && ((st.phase === 'bid' && !st.bids[side]) || (st.phase === 'turn' && st.active === side));
+
+// After a move, tell the other player when it has just become their move, or the battle has ended.
+function turnAlerts(game: any, before: any, after: any, actorId: string) {
+  const jobs: Promise<void>[] = [];
+  for (const side of ['US', 'DE']) {
+    const uid = side === 'US' ? game.us_player : game.de_player;
+    if (!uid || uid === actorId) continue;
+    const oppName = (side === 'US' ? game.de_name : game.us_name) || SIDE_LABEL[side === 'US' ? 'DE' : 'US'];
+    const url = `./#game/${game.id}`;
+    if (after.winner && !before.winner) {
+      jobs.push(pushTo(uid, { title: after.winner === side ? 'Victory!' : 'Defeat', body: `${after.winReason || ''} Game ${game.code}.`.trim(), url, tag: 'game-' + game.id }));
+    } else if (needsMove(after, side) && !needsMove(before, side)) {
+      const body = after.phase === 'bid'
+        ? `Round ${after.round}: choose your initiative card against ${oppName}.`
+        : `Your turn against ${oppName}. Round ${after.round}.`;
+      jobs.push(pushTo(uid, { title: 'Undaunted: your move', body, url, tag: 'game-' + game.id }));
+    }
+  }
+  if (!jobs.length) return;
+  const all = Promise.all(jobs).then(() => {}).catch((e) => console.error(e));
+  // Send in the background so the move itself is not slowed down.
+  const rt = (globalThis as any).EdgeRuntime;
+  if (rt && rt.waitUntil) rt.waitUntil(all);
+}
+
 Deno.serve(async (req) => {
   if (req.method === 'OPTIONS') return new Response('ok', { headers: cors });
   try {
@@ -111,6 +167,7 @@ Deno.serve(async (req) => {
       const { error: e3 } = await admin.from('game_state').insert({ game_id: updated.id, state, version: 0 });
       if (e3) throw e3;
       await writeViews(updated, state);
+      turnAlerts(updated, { winner: null, phase: 'none', active: null, round: 0, bids: {} }, state, user.id);
       return json({ game: updated });
     }
 
@@ -123,6 +180,7 @@ Deno.serve(async (req) => {
         const { data: gs } = await admin.from('game_state').select('*').eq('game_id', game.id).single();
         if (!gs) return json({ error: 'This game has not started yet.' }, 400);
         const state = structuredClone(gs.state);
+        const before = { winner: gs.state.winner, phase: gs.state.phase, active: gs.state.active, round: gs.state.round, bids: { ...gs.state.bids } };
         try {
           applyCommand(state, side, body.cmd, rng);
         } catch (e) {
@@ -138,6 +196,7 @@ Deno.serve(async (req) => {
         if (error) throw error;
         if (saved && saved.length) {
           await writeViews(game, state);
+          turnAlerts(game, before, state, user.id);
           return json({ ok: true, view: isSolo(game) ? soloView(state) : viewFor(state, side) });
         }
       }
@@ -174,6 +233,13 @@ Deno.serve(async (req) => {
       if (!isSolo(game) && game.status === 'active') return json({ error: 'Withdraw from the game first, then you can delete it.' }, 400);
       const { error } = await admin.from('games').delete().eq('id', game.id);
       if (error) throw error;
+      return json({ ok: true });
+    }
+
+    if (op === 'testpush') {
+      const { count } = await admin.from('push_subs').select('endpoint', { count: 'exact', head: true }).eq('user_id', user.id);
+      if (!count) return json({ error: 'This account has no devices with alerts on.' }, 400);
+      await pushTo(user.id, { title: 'Undaunted: test alert', body: 'Turn alerts work on this device.', url: './', tag: 'test' });
       return json({ ok: true });
     }
 

@@ -602,3 +602,12 @@ body.casshake #app { animation: screenshake .45s linear; }
 @keyframes vfade { from { opacity: 0; transform: translateY(8px); } to { opacity: 1; transform: none; } }
 @keyframes vstat { 0% { opacity: 0; transform: scale(.6); } 100% { opacity: 1; transform: none; } }
 [hidden] { display: none !important; }
+/* Installed app: the header reaches up under the phone's status bar. */
+.top { padding-top: calc(10px + env(safe-area-inset-top)); }
+.table .status { top: calc(46px + env(safe-area-inset-top)); }
+/* Turn alerts panel */
+.alerts .row { align-items: center; }
+.alerts p { margin: 4px 0 10px; }
+.alerts ol { margin: 6px 0 4px 20px; padding: 0; }
+.alerts li { margin: 3px 0; }
+.alerts .on { color: #2e7d32; font-weight: 600; }

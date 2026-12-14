@@ -1,5 +1,5 @@
 import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2/+esm';
-import { SUPABASE_URL, SUPABASE_KEY, DEV_FUNCTION } from './config.js';
+import { SUPABASE_URL, SUPABASE_KEY, DEV_FUNCTION, VAPID_PUBLIC } from './config.js';
 import * as E from './engine.js';
 import * as A from './art.js';
 import { narrate, inspireLead } from './narrative.js';
@@ -106,6 +106,70 @@ function renderAuth(mode = 'in') {
 }
 
 // ------------------------------------------------------------------ lobby
+// ------------------------------------------------------------------ app install and turn alerts
+const isStandalone = () => window.matchMedia('(display-mode: standalone)').matches || navigator.standalone === true;
+const isIOS = () => /iPad|iPhone|iPod/.test(navigator.userAgent) || (navigator.platform === 'MacIntel' && navigator.maxTouchPoints > 1);
+let swReg = null;
+if ('serviceWorker' in navigator) navigator.serviceWorker.register('sw.js').then((r) => (swReg = r)).catch(() => {});
+
+function b64ToBytes(b64) {
+  const pad = '='.repeat((4 - (b64.length % 4)) % 4);
+  const raw = atob((b64 + pad).replace(/-/g, '+').replace(/_/g, '/'));
+  return Uint8Array.from(raw, (c) => c.charCodeAt(0));
+}
+async function currentSub() {
+  const reg = swReg || (await navigator.serviceWorker?.ready);
+  return reg ? reg.pushManager.getSubscription() : null;
+}
+async function renderAlerts() {
+  const el = document.getElementById('alerts');
+  if (!el) return;
+  const pushOK = 'serviceWorker' in navigator && 'PushManager' in window && 'Notification' in window;
+  let html = '<h2>Turn alerts</h2>';
+  if (isIOS() && !isStandalone()) {
+    html += `<p>Get a notification when it is your turn. On iPhone, alerts work once the game is on your Home Screen:</p>
+      <ol><li>Tap the Share button in Safari.</li><li>Choose Add to Home Screen, then Add.</li><li>Open Undaunted from the new icon and turn alerts on here.</li></ol>`;
+  } else if (!pushOK) {
+    html += '<p class="muted">This browser cannot show notifications.</p>';
+  } else if (Notification.permission === 'denied') {
+    html += '<p>Notifications are blocked for this site. Turn them back on in your phone or browser settings, then reload.</p>';
+  } else {
+    const sub = await currentSub().catch(() => null);
+    if (sub && Notification.permission === 'granted') {
+      html += `<p class="on">Alerts are on for this device.</p><div class="row"><button class="btn ghost small" id="testpush">Send a test</button><button class="btn ghost small" id="pushoff">Turn off</button></div>`;
+    } else {
+      html += `<p>Get a notification on this device when it is your turn or a new round starts.</p><button class="btn us" id="pushon">Turn on turn alerts</button>`;
+    }
+  }
+  el.innerHTML = html;
+  const on = document.getElementById('pushon');
+  if (on) on.onclick = async () => {
+    on.disabled = true;
+    try {
+      const perm = await Notification.requestPermission();
+      if (perm !== 'granted') throw new Error('Notifications were not allowed.');
+      const reg = swReg || (await navigator.serviceWorker.ready);
+      const sub = await reg.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: b64ToBytes(VAPID_PUBLIC) });
+      const { error } = await sb.from('push_subs').upsert({ endpoint: sub.endpoint, user_id: session.user.id, sub: sub.toJSON() });
+      if (error) throw error;
+      toast('Turn alerts are on.');
+    } catch (e) { toast(e.message); }
+    renderAlerts();
+  };
+  const off = document.getElementById('pushoff');
+  if (off) off.onclick = async () => {
+    const sub = await currentSub();
+    if (sub) { await sb.from('push_subs').delete().eq('endpoint', sub.endpoint); await sub.unsubscribe(); }
+    renderAlerts();
+  };
+  const test = document.getElementById('testpush');
+  if (test) test.onclick = async () => {
+    test.disabled = true;
+    try { await call({ op: 'testpush' }); toast('Test sent. It should arrive in a few seconds.'); } catch (e) { toast(e.message); }
+    test.disabled = false;
+  };
+}
+
 async function renderLobby() {
   $app.innerHTML = `
   <div class="panel">
@@ -121,7 +185,9 @@ async function renderLobby() {
     <div class="row"><input id="code" placeholder="Game code" style="text-transform:uppercase" maxlength="6"><button class="btn de" id="join" style="flex:0 0 auto">Join</button></div>
     <div class="err" id="jerr"></div>
   </div>
-  <div class="panel"><h2>Your games</h2><ul class="games" id="games"><li class="muted">Loading…</li></ul></div>`;
+  <div class="panel"><h2>Your games</h2><ul class="games" id="games"><li class="muted">Loading…</li></ul></div>
+  <div class="panel alerts" id="alerts"></div>`;
+  renderAlerts();
   document.getElementById('create').onclick = async (e) => {
     e.target.disabled = true;
     try {
