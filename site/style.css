@@ -792,10 +792,11 @@ svg.bookcase .drawerbtn.opening { transform: translateY(10px) scale(1.05); filte
 /* ---------- Undaunted lobby: the War Room ---------- */
 .warroom { margin: -14px -14px 0; padding-bottom: 30px; background: #ece5d5; min-height: 100dvh; }
 @media (min-width: 620px) { .warroom { max-width: 560px; margin: -14px auto 0; border-radius: 0 0 16px 16px; } }
-.warroom .hero { position: relative; height: 170px; overflow: hidden; background: #2b3424; color: #f3e9cf; }
+.warroom .hero { position: relative; height: calc(150px + env(safe-area-inset-top)); overflow: hidden; background: #2b3424; color: #f3e9cf; }
 .warroom .herobg { position: absolute; right: -70px; top: -40px; opacity: .38; transform: rotate(-8deg); }
-.warroom .hero .back { position: absolute; left: 14px; top: 14px; font-size: 13px; color: #f3e9cf; opacity: .85; text-decoration: none; }
-.warroom .hero h1 { position: absolute; left: 16px; bottom: 38px; margin: 0; font-family: Oswald; font-size: 42px; letter-spacing: .08em; line-height: .9; text-transform: uppercase; color: #f3e9cf; }
+.warroom .hero .back { position: absolute; left: 12px; top: calc(10px + env(safe-area-inset-top)); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #f3e9cf; background: rgba(0,0,0,.35); box-shadow: 0 0 0 1px rgba(243,233,207,.25); z-index: 2; }
+.warroom .hero .back:active { transform: scale(.94); }
+.warroom .hero h1 { position: absolute; left: 16px; bottom: 18px; margin: 0; font-family: Oswald; font-size: 42px; letter-spacing: .08em; line-height: .9; text-transform: uppercase; color: #f3e9cf; }
 .warroom .hero h1 small { display: block; font-size: 16px; letter-spacing: .42em; color: #f2c14e; margin-top: 6px; }
 .warroom .hero .rec { position: absolute; left: 16px; bottom: 12px; font-size: 13px; opacity: .85; }
 .warroom .hero .helm { position: absolute; right: 18px; bottom: 16px; width: 62px; border-radius: 12px; box-shadow: 0 4px 10px rgba(0,0,0,.4); }
@@ -859,4 +860,3 @@ svg.bookcase .drawerbtn.opening { transform: translateY(10px) scale(1.05); filte
 .past .games { background: #faf6ec; border-radius: 14px; padding: 4px 12px; margin: 6px 0 0; }
 
 body.inlobby header.top { display: none; }
-body.inlobby .warroom .hero { padding-top: env(safe-area-inset-top); }

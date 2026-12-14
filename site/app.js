@@ -532,8 +532,6 @@ async function renderLobby() {
   const active = all.filter((g) => g.status === 'active');
   const mine = active.filter(myMove), theirs = active.filter((g) => !myMove(g));
   const done = all.filter((g) => g.status === 'over');
-  const wins = done.filter((g) => g.us_player !== g.de_player && g.winner === mySide(g)).length;
-  const fought = done.filter((g) => g.us_player !== g.de_player).length;
 
   const bar = (n, of, col) => `<div class="segbar">${Array.from({ length: Math.max(1, of) }, (_, i) => `<span style="background:${i < n ? col : 'rgba(255,255,255,.16)'}"></span>`).join('')}</div>`;
   const scoreRows = (g, v) => {
@@ -574,8 +572,8 @@ async function renderLobby() {
   const heroScen = (mine[0] || theirs[0] || {}).scenario || prefs.scen || 3;
 
   $app.innerHTML = `<div class="warroom">
-  <div class="hero"><div class="herobg">${miniMap(heroScen, 520, 300)}</div><a class="back os" href="#">← Shelf</a>
-    <h1>Undaunted<small>Normandy 1944</small></h1><div class="rec">${esc(player.name)} · ${fought} battle${fought === 1 ? '' : 's'} fought · ${wins} victor${wins === 1 ? 'y' : 'ies'}</div><img class="helm" src="icons/icon-192.png" alt=""></div>
+  <div class="hero"><div class="herobg">${miniMap(heroScen, 520, 300)}</div><a class="back" href="#" aria-label="Back to the shelf" title="Back to the shelf"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 2.5 L4 21.5 M19 2.5 L20 21.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4.6 8 H19.4 M4.3 14 H19.7 M4 20 H20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="7" y="3.6" width="2.2" height="4" rx=".4" fill="currentColor"/><rect x="10" y="4.4" width="2" height="3.2" rx=".4" fill="currentColor" opacity=".7"/><rect x="13" y="10" width="2.2" height="3.6" rx=".4" fill="currentColor"/><path d="M15.8 13.6 L17.6 10.4" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><circle cx="8" cy="18.2" r="1.5" fill="currentColor"/></svg></a>
+    <h1>Undaunted<small>Normandy 1944</small></h1><img class="helm" src="icons/icon-192.png" alt=""></div>
   ${invites.length ? `<h2><span class="dot"></span>Challenges for you</h2>${invites.map(invite).join('')}` : ''}
   ${mine.length ? `<h2><span class="dot"></span>Your move</h2>${mine.map((g) => dispatch(g, true)).join('')}` : ''}
   ${theirs.length || sent.length ? `<h2>Waiting on them</h2>${sent.map(sentCard).join('')}${theirs.map((g) => dispatch(g, false)).join('')}` : ''}
@@ -585,7 +583,7 @@ async function renderLobby() {
     <div class="lbl">Fight as</div>
     <div class="sides"><button class="sb us ${prefs.side === 'US' ? 'on' : ''}" data-side="US">${sideIcon('US', '#f3e9cf', 20)} America</button><button class="sb de ${prefs.side === 'DE' ? 'on' : ''}" data-side="DE">${sideIcon('DE', '#f3e9cf', 20)} Germany</button></div>
     <div class="lbl">Against</div>
-    <div class="chips">${others.map((p) => `<button class="chip ${prefs.opp === p.id ? 'on' : ''}" data-opp="${p.id}">${avatar(p.name)}${esc(p.name)}</button>`).join('')}<button class="chip ${prefs.opp === 'self' ? 'on' : ''}" data-opp="self"><span class="av" style="background:#8a826c">🎲</span>Myself (test)</button></div>
+    <div class="chips">${others.map((p) => `<button class="chip ${prefs.opp === p.id ? 'on' : ''}" data-opp="${p.id}">${avatar(p.name)}${esc(p.name)}</button>`).join('')}<button class="chip ${prefs.opp === 'self' ? 'on' : ''}" data-opp="self"><span class="av" style="background:#8a826c">🎲</span>Myself</button></div>
   </div>
   <button class="deploy" id="deploy">Deploy ${sideIcon('US', '#fff', 20)}</button>
   <div class="deployhint" id="dhint"></div>
