@@ -524,6 +524,8 @@ function boardSVG(v) {
   if (pv && v.units[pv.key] && pv.tiles.length > 1) v = { ...v, units: { ...v.units, [pv.key]: { ...v.units[pv.key], tile: pv.tiles[pv.tiles.length - 1] } } };
   const rot = ui.rot ?? (ui.rot = getRot(v));
   const L = layout(v, rot);
+  const L0 = rot ? layout(v, 0) : L;
+  const rivers = A.riverEnds(v.tiles.map((t) => ({ ...t, feat: t.feat || E.TILES?.[t.id]?.feat })), L0.pos, TW, TH);
   const mode = ui.mode;
   const hlTiles = new Set(mode?.hlTiles || []);
   const pathTiles = new Set(mode?.path || []);
@@ -535,7 +537,7 @@ function boardSVG(v) {
     const cls = ['tile', hlTiles.has(t.id) ? 'hl' : '', pathTiles.has(t.id) ? 'path' : '', mode?.hlTiles && !hlTiles.has(t.id) && !pathTiles.has(t.id) ? 'dim' : ''].join(' ');
     s += `<g class="${cls}" data-tile="${t.id}" transform="translate(${x},${y})">`;
     // The terrain turns with the map, so rivers and roads still line up from tile to tile.
-    s += rot ? `<g transform="rotate(${rot} ${TW / 2} ${TH / 2})">${A.tileArt(t, TW, TH)}</g>` : A.tileArt(t, TW, TH);
+    s += rot ? `<g transform="rotate(${rot} ${TW / 2} ${TH / 2})">${A.tileArt(t, TW, TH, rivers[t.id])}</g>` : A.tileArt(t, TW, TH, rivers[t.id]);
     s += `<rect class="base" x="2" y="2" width="${TW - 4}" height="${TH - 4}" rx="6" fill="none"/>`;
     // cover shield
     s += `<path d="M10 ${TH - 32} h24 v11 q0 11 -12 15 q-12 -4 -12 -15z" fill="#2b2a24" stroke="#fff" stroke-width="1.5"/><text x="22" y="${TH - 14}" font-size="13" fill="#fff" text-anchor="middle" font-family="Oswald">${t.cover === 'hill' ? '3/1' : t.cover}</text>`;
