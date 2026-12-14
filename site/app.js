@@ -143,25 +143,46 @@ function canoeSVG(cx, y, k = 1) {
   </g>`;
 }
 
-// A baseball on a little display ring: off-white leather and red stitched seams.
+// A baseball on a little display stand. The seams curve across the face the way they do on a real
+// ball: one swoops through the middle, the other wraps away round the edge. The red stitches are
+// V shapes along each seam, shrinking and fading as the seam turns away from you.
 function baseballSVG(x, y) {
-  const r = 19, seam = (sx) => {
-    const P = (t) => { const u = 1 - t; return [u * u * u * (-9 * sx) + 3 * u * u * t * (-2 * sx) + 3 * u * t * t * (-2 * sx) + t * t * t * (-9 * sx), u * u * u * -13 + 3 * u * u * t * -5 + 3 * u * t * t * 5 + t * t * t * 13]; };
-    let st = '';
-    for (let i = 1; i < 10; i++) {
-      const [ax, ay] = P(i / 10), [bx, by] = P(i / 10 + 0.01), len = Math.hypot(bx - ax, by - ay) || 1, nx = -(by - ay) / len, ny = (bx - ax) / len;
-      st += `<path d="M${(ax + nx * 2.6 - (bx - ax) / len * 1.2).toFixed(1)} ${(ay + ny * 2.6 - (by - ay) / len * 1.2).toFixed(1)} L${ax.toFixed(1)} ${ay.toFixed(1)} L${(ax - nx * 2.6 - (bx - ax) / len * 1.2).toFixed(1)} ${(ay - ny * 2.6 - (by - ay) / len * 1.2).toFixed(1)}" fill="none" stroke="#c4312a" stroke-width="1" stroke-linecap="round"/>`;
+  const r = 20;
+  const bez = (p, t) => { const u = 1 - t; return [0, 1].map((i) => u * u * u * p[0][i] + 3 * u * u * t * p[1][i] + 3 * u * t * t * p[2][i] + t * t * t * p[3][i]); };
+  const seam = (segs) => {
+    let d = '', st = '';
+    for (const p of segs) {
+      d += `M${p[0][0]} ${p[0][1]} C${p[1][0]} ${p[1][1]} ${p[2][0]} ${p[2][1]} ${p[3][0]} ${p[3][1]} `;
+      for (let i = 0; i <= 15; i++) {
+        const t = i / 15, [px, py] = bez(p, t), [qx, qy] = bez(p, Math.min(1, t + 0.02)), [ox, oy] = bez(p, Math.max(0, t - 0.02));
+        const tx = qx - ox, ty = qy - oy, len = Math.hypot(tx, ty) || 1, ux = tx / len, uy = ty / len, nx = -uy, ny = ux;
+        const depth = Math.sqrt(Math.max(0, 1 - (px * px + py * py) / (r * r))); // 1 facing you, 0 at the rim
+        if (depth < 0.12) continue;
+        const w = 2.5 * depth, back = 1.4 * depth;
+        st += `<path d="M${(px + nx * w - ux * back).toFixed(2)} ${(py + ny * w - uy * back).toFixed(2)} L${px.toFixed(2)} ${py.toFixed(2)} L${(px - nx * w - ux * back).toFixed(2)} ${(py - ny * w - uy * back).toFixed(2)}" fill="none" stroke="#c8282b" stroke-width="${(1 * (0.55 + depth / 2)).toFixed(2)}" stroke-linecap="round" stroke-linejoin="round" opacity="${(0.45 + depth * 0.55).toFixed(2)}"/>`;
+      }
     }
-    return `<path d="M${-9 * sx} -13 C${-2 * sx} -5 ${-2 * sx} 5 ${-9 * sx} 13" fill="none" stroke="#d24a3c" stroke-width=".9"/>${st}`;
+    return `<path d="${d}" fill="none" stroke="rgba(150,120,90,.55)" stroke-width="1.3"/><path d="${d}" fill="none" stroke="rgba(255,255,255,.6)" stroke-width=".5" transform="translate(-.4 -.5)"/>${st}`;
   };
+  // Front seam: enters at the upper left, swoops right across the face and curls back out lower left.
+  const front = [[[-18, -9], [-8, -17], [3, -12], [0, -1]], [[0, -1], [-3, 9], [-9, 15], [-17, 11]]];
+  // Back seam: just its turn, wrapping round the right-hand edge.
+  const back = [[[18, -11], [11, -6], [10, 5], [18, 10]]];
   return `<g class="baseball" transform="translate(${x} ${y})">
-    <defs><radialGradient id="ballg" cx=".38" cy=".32" r=".75"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#f1ece1"/><stop offset="1" stop-color="#c9c1b1"/></radialGradient></defs>
-    <ellipse cx="3" cy="0" rx="22" ry="3.5" fill="rgba(40,20,5,.3)"/>
-    <path d="M-14 0 L-11 -6 H11 L14 0 Z" fill="#5c3418"/><path d="M-11 -6 H11" stroke="#8a5a30" stroke-width="1.5"/>
-    <g transform="translate(0 ${-6 - r + 3}) rotate(-18)">
+    <defs>
+      <radialGradient id="ballg" cx=".36" cy=".3" r=".78"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#f4efe4"/><stop offset=".85" stop-color="#d9d0bf"/><stop offset="1" stop-color="#b9ae99"/></radialGradient>
+      <clipPath id="ballclip"><circle r="${r}"/></clipPath>
+    </defs>
+    <ellipse cx="4" cy="0" rx="26" ry="4" fill="rgba(40,20,5,.3)"/>
+    <path d="M-15 0 L-12 -6 H12 L15 0 Z" fill="#5c3418"/><path d="M-12 -6 H12" stroke="#8a5a30" stroke-width="1.5"/>
+    <g transform="translate(0 ${-6 - r + 4}) rotate(-12)">
       <circle r="${r}" fill="url(#ballg)"/>
-      ${seam(1)}${seam(-1)}
-      <circle r="${r}" fill="none" stroke="rgba(120,100,70,.25)"/>
+      <g clip-path="url(#ballclip)">
+        <circle cx="-6" cy="-7" r="${r * 0.9}" fill="none" stroke="rgba(170,150,120,.12)" stroke-width="5"/>
+        ${seam(front)}${seam(back)}
+        <ellipse cx="-7" cy="-9" rx="6" ry="3.5" fill="#fff" opacity=".55" transform="rotate(-30 -7 -9)"/>
+      </g>
+      <circle r="${r}" fill="none" stroke="rgba(110,90,60,.35)" stroke-width=".8"/>
     </g>
   </g>`;
 }
