@@ -872,6 +872,7 @@ export function viewFor(state, side) {
       discard: pub(them.discard),
       discardCount: them.discard.length,
       supply: pub(them.supply),
+      removed: pub(them.removed), // casualties are public: the lost card is shown when it is removed
       removedCount: them.removed.length,
       deckCount: them.deck.length,
     },

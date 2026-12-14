@@ -201,22 +201,37 @@ function river(g, feat, ends) {
   const k = W * 0.42, [a, b] = P, na = inward(a), nb = inward(b);
   const c1 = [a[0] + na[0] * k, a[1] + na[1] * k], c2 = [b[0] + nb[0] * k, b[1] + nb[1] * k];
   const bez = (t) => { const u = 1 - t; return [0, 1].map((i) => u * u * u * a[i] + 3 * u * u * t * c1[i] + 3 * u * t * t * c2[i] + t * t * t * b[i]); };
-  const ph = R() * 6, amp = 3 + R() * 4;
-  const P2 = [[a[0] - na[0] * 6, a[1] - na[1] * 6]];
-  for (let i = 0; i <= 24; i++) {
-    const t = i / 24, [x, y] = bez(t), [x2, y2] = bez(Math.min(1, t + 0.01)), [x1, y1] = bez(Math.max(0, t - 0.01));
-    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, w = Math.sin(Math.PI * t) * Math.sin(t * 9 + ph) * amp;
+  // Meander: big S-bends that fade out at the tile edges so the river meets its neighbours cleanly.
+  const ph = R() * 6, amp = 14 + R() * 20, cyc = 0.45 + R() * 0.7, dir = R() < 0.5 ? -1 : 1, ph2 = R() * 6;
+  const N = 40, P2 = [], HW = [];
+  for (let i = 0; i <= N; i++) {
+    const t = i / N, [x, y] = bez(t), [x2, y2] = bez(Math.min(1, t + 0.01)), [x1, y1] = bez(Math.max(0, t - 0.01));
+    const dx = x2 - x1, dy = y2 - y1, len = Math.hypot(dx, dy) || 1, taper = Math.sin(Math.PI * t) ** 2;
+    const w = dir * taper * (amp * Math.sin(Math.PI * 2 * cyc * t + ph) + 2 * Math.sin(t * 9 + ph2));
     P2.push([f1(x - (dy / len) * w), f1(y + (dx / len) * w)]);
+    HW.push(11 + taper * (3.5 * Math.sin(t * 11 + ph2) + 2));
   }
-  P2.push([b[0] - nb[0] * 6, b[1] - nb[1] * 6]);
+  // extend a little past each edge so neighbouring tiles overlap seamlessly
+  P2.unshift([a[0] - na[0] * 6, a[1] - na[1] * 6]); HW.unshift(11);
+  P2.push([b[0] - nb[0] * 6, b[1] - nb[1] * 6]); HW.push(11);
+  const side = (extra, sgn) => P2.map((p, i) => {
+    const q = P2[Math.min(P2.length - 1, i + 1)], o = P2[Math.max(0, i - 1)], dx = q[0] - o[0], dy = q[1] - o[1], len = Math.hypot(dx, dy) || 1;
+    return [p[0] - (dy / len) * (HW[i] + extra) * sgn, p[1] + (dx / len) * (HW[i] + extra) * sgn];
+  });
+  const band = (extra) => `M${side(extra, 1).map((p) => f1(p[0]) + ',' + f1(p[1])).join(' L')} L${side(extra, -1).reverse().map((p) => f1(p[0]) + ',' + f1(p[1])).join(' L')}Z`;
   const d = 'M' + P2.map((p) => p.join(',')).join(' L');
-  add(`<path d="${d}" stroke="#6c8a3e" stroke-width="34" fill="none" stroke-linejoin="round" opacity=".7"/><path d="${d}" stroke="#7d6f4c" stroke-width="27" fill="none" stroke-linejoin="round" opacity=".55"/><path d="${d}" stroke="#4f9fb0" stroke-width="22" fill="none" stroke-linejoin="round"/><path d="${d}" stroke="#86c6d2" stroke-width="7" fill="none" stroke-dasharray="14 18" stroke-linecap="round" opacity=".8"/>`);
+  add(`<path d="${band(7)}" fill="#6c8a3e" opacity=".75"/><path d="${band(3.5)}" fill="#8a7a52" opacity=".7"/><path d="${band(0)}" fill="#4f9fb0"/><path d="${band(-6)}" fill="#5fb0bf" opacity=".6"/><path d="${d}" stroke="#a9dbe2" stroke-width="3" fill="none" stroke-dasharray="10 16" stroke-linecap="round" opacity=".8"/>`);
+  // sand bar or small island on some tiles
+  if (R() < 0.45 && !feat.includes('bridge')) {
+    const i = 14 + Math.floor(R() * 12), [ix, iy] = P2[i], [qx, qy] = P2[i + 1], an = (Math.atan2(qy - iy, qx - ix) * 180) / Math.PI;
+    add(`<ellipse cx="${ix}" cy="${iy}" rx="9" ry="3.6" transform="rotate(${f1(an)} ${ix} ${iy})" fill="#c8b98a"/><ellipse cx="${ix}" cy="${iy}" rx="5" ry="2.2" transform="rotate(${f1(an)} ${ix} ${iy})" fill="#7e9a48"/>`);
+  }
   // trees along the banks
   for (let i = 0; i < 3; i++) {
-    const q = P2[3 + Math.floor(R() * 20)], side = R() < 0.5 ? -1 : 1;
-    g.clump(q[0] + side * 22, q[1] + side * 18, 0.75, 3);
+    const q = P2[5 + Math.floor(R() * 30)], sd = R() < 0.5 ? -1 : 1, tx = q[0] + sd * 26, ty = q[1] + sd * 22;
+    if (P2.every((p) => Math.hypot(p[0] - tx, p[1] - ty) > 26)) g.clump(tx, ty, 0.75, 3);
   }
-  const [bx, by] = P2[13], [px, py] = P2[12], [qx, qy] = P2[14];
+  const [bx, by] = P2[21], [px, py] = P2[19], [qx, qy] = P2[23];
   const ang = (Math.atan2(qy - py, qx - px) * 180) / Math.PI;
   if (feat === 'bridge') add(`<g transform="rotate(${f1(ang)} ${bx} ${by})"><rect x="${bx - 9 + 3}" y="${by - 26 + 3}" width="18" height="52" fill="rgba(0,0,0,.3)"/><rect x="${bx - 9}" y="${by - 26}" width="18" height="52" fill="#a6a39b" stroke="#6b6861" stroke-width="2"/><line x1="${bx - 9}" y1="${by - 26}" x2="${bx - 9}" y2="${by + 26}" stroke="#7d7a72" stroke-width="3"/><line x1="${bx + 9}" y1="${by - 26}" x2="${bx + 9}" y2="${by + 26}" stroke="#7d7a72" stroke-width="3"/></g>`);
   if (feat === 'footbridge') { let s = `<g transform="rotate(${f1(ang + 8)} ${bx} ${by})">`; for (let i = -3; i <= 3; i++) s += `<rect x="${bx - 7}" y="${by + i * 7 - 3}" width="14" height="5" fill="#8a6a3d" stroke="#5e4524"/>`; add(s + '</g>'); }

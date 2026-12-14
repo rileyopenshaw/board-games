@@ -410,7 +410,7 @@ function applyView(v) {
     ui.dealing = true;
     renderGame();
     seen.points = { ...v.points };
-    shuffleIntro().then(async () => {
+    forcesOverlay(v).then(shuffleIntro).then(async () => {
       ui.dealing = false;
       renderGame();
       await sleep(600 + v.me.hand.length * 300 + 500);
@@ -477,12 +477,7 @@ function tinyCard(c) {
 // The supply, laid out in rows: one row per squad, one for platoon-wide cards, and Fog of War as a
 // single counted pile. Within a row, cards run from highest initiative to lowest.
 const TYPE_ORDER = ['SquadLeader', 'Scout', 'Rifleman', 'MachineGunner', 'PlatoonSergeant', 'PlatoonGuide', 'Sniper', 'Mortar'];
-function clusters(cards) {
-  if (!cards.length) return '<p class="muted">Empty</p>';
-  const stack = (g) => {
-    const shown = g.slice(0, 3);
-    return `<div class="stack" style="--n:${shown.length}">${shown.map((c, i) => `<div class="fan" style="--i:${i}">${tinyCard(c)}</div>`).join('')}${g.length > 1 ? `<span class="count">×${g.length}</span>` : ''}</div>`;
-  };
+function supplyRows(cards, stack, fogRow) {
   const rowOf = (list, label, cls) => {
     const groups = {};
     for (const c of list) (groups[c.type] ||= []).push(c);
@@ -495,8 +490,23 @@ function clusters(cards) {
   const platoon = rest.filter((c) => !c.squad);
   let out = squads.map((q) => rowOf(rest.filter((c) => c.squad === q), `Squad ${q}`, 'sq' + q)).join('');
   if (platoon.length) out += rowOf(platoon, 'Platoon', 'plt');
-  if (fog.length) out += `<div class="suprow fogrow"><div class="fogstack"><div class="fogchip">${tinyCard(fog[fog.length - 1])}</div></div><div class="fogcount"><b>${fog.length}</b><span>Fog of War</span></div></div>`;
+  if (fog.length) out += fogRow(fog);
   return `<div class="supgrid">${out}</div>`;
+}
+const fanStack = (g, shown, count) => `<div class="stack" style="--n:${shown.length}">${shown.map((c, i) => `<div class="fan" style="--i:${i}">${tinyCard(c)}</div>`).join('') || '<div class="pileempty"></div>'}${count > 1 || count === 0 ? `<span class="count">×${count}</span>` : ''}</div>`;
+const fogRowHtml = (fog, cls = '') => `<div class="suprow fogrow ${cls}"><div class="fogstack"><div class="fogchip">${tinyCard(fog[fog.length - 1])}</div></div><div class="fogcount"><b>${fog.length}</b><span>Fog of War</span></div></div>`;
+// Cards lost to casualties, greyed and stamped, in the same squad rows as the supply.
+// Fog of War removed by Recon is not a casualty, so it is left out.
+function casualtyRow(list, label) {
+  const lost = (list || []).filter((c) => c.type !== 'FogOfWar');
+  if (!lost.length) return '';
+  return `<div class="zrow casrow"><div class="zlabel">${label} <span class="cascount">${lost.length}</span></div><div class="caslist">${supplyRows(lost.map((c) => ({ ...c, id: '' })), (g) => fanStack(g, g.slice(0, 3), g.length), () => '')}</div></div>`;
+}
+const lostCount = (list) => (list || []).filter((c) => c.type !== 'FogOfWar').length;
+
+function clusters(cards) {
+  if (!cards.length) return '<p class="muted">Empty</p>';
+  return supplyRows(cards, (g) => fanStack(g, g.slice(0, 3), g.length), (fog) => fogRowHtml(fog));
 }
 
 // ------------------------------------------------------------------ board svg
@@ -533,6 +543,18 @@ function layout(v, rot) {
 
 function boardSVG(v) {
   // While you choose a path, your unit is shown where the path ends, with the path drawn behind it.
+  // A unit that hasn't entered the board yet shows up on its entry tile as soon as you open its
+  // card (or pick it for an action), so you can see where it will come in.
+  if (!play.active && v.phase === 'turn') {
+    const fc = ui.focus && v.me.hand.find((c) => c.id === ui.focus);
+    const key = (fc && E.CARD_TYPES[fc.type].unit && E.cardUnitKey(fc)) || (ui.mode && ui.sel) || null;
+    const u = key && v.units[key];
+    if (u && !u.tile && u.side === v.you) {
+      const tile = E.effectiveTile(v, u);
+      if (tile) v = { ...v, units: { ...v.units, [key]: { ...u, tile, entering: true } } };
+      if (ui.enterShown !== key) { ui.enterShown = key; ui.enterDrop = key; } else ui.enterDrop = null;
+    } else ui.enterShown = null;
+  }
   const pv = !play.active && ui.mode && ui.mode.preview;
   if (pv && v.units[pv.key] && pv.tiles.length > 1) v = { ...v, units: { ...v.units, [pv.key]: { ...v.units[pv.key], tile: pv.tiles[pv.tiles.length - 1] } } };
   const rot = ui.rot ?? (ui.rot = getRot(v));
@@ -616,6 +638,14 @@ function boardSVG(v) {
     s += `<g class="pathtrail"><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".7" stroke-width="9" stroke-linecap="round" stroke-linejoin="round"/><path d="${d}" fill="none" stroke="${ink}" stroke-width="5" stroke-linecap="round" stroke-linejoin="round" stroke-dasharray="3 10"/><circle cx="${pts[0].x}" cy="${pts[0].y}" r="7" fill="#fff" stroke="${ink}" stroke-width="3"/><path d="M-9 -9 L9 0 L-9 9 Z" fill="${ink}" stroke="#fff" stroke-width="2" transform="translate(${last.x - Math.cos(ang) * 30},${last.y - Math.sin(ang) * 30}) rotate(${ang * 180 / Math.PI})"/></g>`;
   }
   const slots = unitSlots(v, L);
+  let top = '';
+  if (play.active && play.aim) {
+    const p = play.aim, a = slots[p.att] ? { x: slots[p.att].cx, y: slots[p.att].cy } : tileCenter(L, p.from), t = slots[p.tgt] ? { x: slots[p.tgt].cx, y: slots[p.tgt].cy } : tileCenter(L, p.to);
+    if (a && t) {
+      const d = p.kind === 'blast' ? `M${a.x},${a.y} Q${(a.x + t.x) / 2},${Math.min(a.y, t.y) - 120} ${t.x},${t.y}` : `M${a.x},${a.y} L${t.x},${t.y}`;
+      s += `<g class="aimline" pointer-events="none"><path d="${d}" fill="none" stroke="#fff" stroke-opacity=".75" stroke-width="10" stroke-linecap="round"/><path d="${d}" fill="none" stroke="${A.SIDE_INK[p.side] || '#b5361f'}" stroke-width="5" stroke-linecap="round" stroke-dasharray="12 8"/><circle cx="${t.x}" cy="${t.y}" r="30" fill="none" stroke="#b5361f" stroke-width="4"/></g>`;
+    }
+  }
   for (const u of Object.values(v.units)) {
     const sl = slots[u.key];
     if (!sl) continue;
@@ -624,12 +654,16 @@ function boardSVG(v) {
     // The unit doing the shooting glows too, so both ends of the attack stand out.
     const firing = play.active ? play.attacker === u.key : ui.mode?.attacker === u.key;
     const ready = !play.active && !ui.mode && !!readyCard(u.key);
-    s += `<g class="unit ${pick ? 'pick' : ''} ${sel ? 'sel' : ''} ${firing ? 'firing' : ''} ${ready ? 'ready' : ''}" data-unit="${u.key}" transform="translate(${sl.cx},${sl.cy})">${firing ? `<circle class="firering" r="${sl.r + 7}"/>` : ''}${ready ? `<circle class="readyring" r="${sl.r + 5}"/>` : ''}<g class="tk">${A.token(u, sl.r)}</g>`;
-    if (firing) s += `<g transform="translate(0,${-sl.r - 10})"><rect x="-30" y="-11" width="60" height="20" rx="10" fill="#c0281b" stroke="#fff" stroke-width="2"/><text y="4" font-size="12" text-anchor="middle" fill="#fff" font-family="Oswald" letter-spacing="1">FIRING</text></g>`;
-    if (pick && pickUnits.get(u.key)) s += `<g transform="translate(0,${-sl.r - 9})"><rect x="-24" y="-11" width="48" height="20" rx="10" fill="#2b2a24" stroke="#f2c14e" stroke-width="2"/><text y="4" font-size="13" text-anchor="middle" fill="#fff" font-family="Oswald">${pickUnits.get(u.key)}</text></g>`;
+    const ent = u.entering ? ` entering${ui.enterDrop === u.key ? ' enterdrop' : ''}` : '';
+    s += `<g class="unit ${pick ? 'pick' : ''} ${sel ? 'sel' : ''} ${firing ? 'firing' : ''} ${ready ? 'ready' : ''}${ent}" data-unit="${u.key}" transform="translate(${sl.cx},${sl.cy})">${firing ? `<circle class="firering" r="${sl.r + 7}"/>` : ''}${ready ? `<circle class="readyring" r="${sl.r + 5}"/>` : ''}${u.entering ? `<circle class="enterring" r="${sl.r + 5}"/>` : ''}<g class="tk">${A.token(u, sl.r)}</g>`;
     s += `</g>`;
+    // Labels go in a layer above every token, so a crowded tile can't hide them. They shrink with
+    // the tokens so neighbouring labels don't overlap.
+    const k = Math.min(1, (sl.r * 2 + 1) / 48);
+    if (firing) top += `<g class="unitlabel" transform="translate(${sl.cx},${sl.cy - sl.r - 8 * k}) scale(${k})" pointer-events="none"><rect x="-30" y="-11" width="60" height="20" rx="10" fill="#c0281b" stroke="#fff" stroke-width="2"/><text y="4" font-size="12" text-anchor="middle" fill="#fff" font-family="Oswald" letter-spacing="1">FIRING</text></g>`;
+    if (pick && pickUnits.get(u.key)) top += `<g class="unitlabel" transform="translate(${sl.cx},${sl.cy - sl.r + 2 * k}) scale(${k})" pointer-events="none"><rect x="-24" y="-11" width="48" height="20" rx="10" fill="#2b2a24" stroke="#f2c14e" stroke-width="2"/><text y="4" font-size="13" text-anchor="middle" fill="#fff" font-family="Oswald">${pickUnits.get(u.key)}</text></g>`;
   }
-  s += '<g id="fxlayer"></g></svg>';
+  s += top + '<g id="fxlayer"></g></svg>';
   return s;
 }
 
@@ -654,14 +688,20 @@ function unitSlots(v, L) {
 }
 
 // ------------------------------------------------------------------ objective bars
+const SIDE_LABEL = { US: 'America', DE: 'Germany' };
+// A small red tally of cards this side has lost to casualties. Tap it to jump to the list.
+function casChip(v, side) {
+  const n = lostCount(side === v.you ? v.me.removed : v.them.removed);
+  return n ? `<button class="caschip" data-cas="${side}" title="Casualties"><svg viewBox="0 0 12 12" width="11" height="11"><path d="M2 2l8 8M10 2l-8 8" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg>${n}</button>` : '';
+}
 function objectiveBar(v, side) {
   const o = v.objectives[side];
-  const name = E.SIDE_NAME[side] + (side === v.you ? ' (you)' : '');
+  const name = SIDE_LABEL[side];
   const init = (ui.initOverride ?? v.initiative) === side ? '<span class="initpill">Initiative</span>' : '';
   if (o.type !== 'control') {
     const enemy = E.other(side);
     const left = Object.values(v.units).filter((u) => u.side === enemy && u.type === 'Rifleman' && u.tile).length;
-    return `<div class="obj ${side}"><div class="objhead"><b>${name}</b>${init}</div><div class="objgoal">Goal: pin the enemy. ${E.SIDE_NAME[enemy]} Riflemen on the board: <b>${left}</b></div></div>`;
+    return `<div class="obj compact ${side}"><b class="objname">${name}</b>${init}<span class="objgoal">Pin the enemy. Riflemen left: <b>${left}</b></span>${casChip(v, side)}</div>`;
   }
   const had = seen.points && seen.gameId === current.game.id ? seen.points[side] : v.points[side];
   const segs = Array.from({ length: o.points }, (_, i) => {
@@ -671,8 +711,7 @@ function objectiveBar(v, side) {
     return `<span class="seg ${on ? 'on' : ''} ${fresh ? 'fresh' : ''} ${lost ? 'lost' : ''}" style="--d:${(i - had) * 0.12}s"></span>`;
   }).join('');
   const gained = v.points[side] - had;
-  return `<div class="obj ${side} ${v.points[side] >= o.points ? 'won' : ''}"><div class="objhead"><b>${name}</b>${init}<span class="objnum">${v.points[side]} / ${o.points}</span></div>
-    <div class="segs">${segs}</div>${gained > 0 ? `<div class="gain">+${gained}</div>` : ''}</div>`;
+  return `<div class="obj compact ${side} ${v.points[side] >= o.points ? 'won' : ''}"><b class="objname">${name}</b>${init}<div class="segs">${segs}</div><span class="objnum">${v.points[side]}/${o.points}</span>${casChip(v, side)}${gained > 0 ? `<div class="gain">+${gained}</div>` : ''}</div>`;
 }
 
 // ------------------------------------------------------------------ render game
@@ -765,20 +804,16 @@ function inspirePicker(v) {
 // Bolster on the main screen: your supply laid out as clusters; tap a cluster to take one card from it.
 function bolsterPicker(v) {
   const b = ui.mode.bolster;
-  const groups = {};
-  for (const c of v.me.supply) (groups[E.cardLabel(c)] ||= []).push(c);
-  const order = Object.values(groups).sort((a, c) => E.CARD_TYPES[c[0].type].init - E.CARD_TYPES[a[0].type].init || (a[0].squad || '').localeCompare(c[0].squad || ''));
   const full = b.picked.length >= b.x;
-  const stacks = order.map((g) => {
+  const stack = (g) => {
     const ok = g.filter((c) => b.choices.some((x) => x.id === c.id));
     const picked = g.filter((c) => b.picked.includes(c.id)).length;
     const left = g.length - picked;
     const can = ok.length > picked && !full;
-    const shown = g.slice(0, Math.min(4, Math.max(left, 1)));
-    return `<div class="bstack ${ok.length ? '' : 'nope'} ${can ? 'can' : ''} ${picked ? 'has' : ''}" ${ok.length ? `data-bgroup="${esc(E.cardLabel(g[0]))}"` : ''}>
-      <div class="stack" style="--n:${shown.length}">${left ? shown.map((c, i) => `<div class="fan" style="--i:${i};--r:${(i - (shown.length - 1) / 2) * 5}deg">${tinyCard({ ...c, id: '' })}</div>`).join('') : '<div class="pileempty"></div>'}<span class="count">×${left}</span></div>
-      </div>`;
-  }).join('');
+    const shown = g.filter((c) => !b.picked.includes(c.id)).slice(0, 3).map((c) => ({ ...c, id: '' }));
+    return `<div class="bstack ${ok.length ? '' : 'nope'} ${can ? 'can' : ''} ${picked ? 'has' : ''}" ${ok.length ? `data-bgroup="${esc(E.cardLabel(g[0]))}"` : ''}>${fanStack(g, shown, left)}</div>`;
+  };
+  const stacks = v.me.supply.length ? supplyRows(v.me.supply, stack, (fog) => fogRowHtml(fog.map((c) => ({ ...c, id: '' })), 'nope')) : '';
   const chosen = b.picked.map((id) => v.me.supply.find((c) => c.id === id)).filter(Boolean);
   // The lineup: one slot per card you may take. Chosen cards line up here; tap one to put it back.
   const slots = Array.from({ length: b.x }, (_, i) => chosen[i]
@@ -786,8 +821,8 @@ function bolsterPicker(v) {
     : `<div class="bslot"><span>${i + 1}</span></div>`).join('');
   return `<div class="zrow bolsterpick" id="bolsterpick"><div class="zlabel">Bolster from your supply <span class="bcount">${b.picked.length} of ${b.x}</span></div>
     <p class="bhint">Tap a glowing stack to line a card up. Tap a lined-up card to put it back.</p>
-    <div class="clusters">${stacks || '<p class="muted">Your supply is empty.</p>'}</div>
     <div class="blineup">${slots}</div>
+    ${stacks || '<p class="muted">Your supply is empty.</p>'}
     <div class="bactions"><button class="btn bcancel" data-bcancel>Cancel</button><button class="btn ${v.you === 'US' ? 'us' : 'de'} block" data-block ${b.picked.length ? '' : 'disabled'}>Bolster</button></div></div>`;
 }
 
@@ -803,6 +838,7 @@ function oppZone(v) {
   return `<section class="zone them ${opp}">
     <div class="zonehead"><b>${E.SIDE_NAME[opp]}</b><span>${esc(name)}</span></div>
     <div class="zrow"><div class="zlabel">Supply</div><div data-zone="${opp}-supply">${clusters(v.them.supply)}</div></div>
+    ${casualtyRow(v.them.removed, 'Casualties')}
     <div class="zrow piles">${pile('deck', opp, v)}${pile('discard', opp, v)}</div>
     <div class="row handhead"><h3>Their hand</h3></div>
     ${oppHand(v, opp, n)}
@@ -840,9 +876,20 @@ function fitHands() {
   document.querySelectorAll('#app .hand').forEach((h) => {
     const cards = [...h.children].filter((c) => c.matches('.card, .ohc, .cardback'));
     if (!cards.length) return;
-    const n = Math.max(4, cards.length), gap = 6, natural = 132;
-    const avail = h.clientWidth - 8 - gap * (n - 1);
-    h.style.setProperty('--hz', Math.min(1, avail / (n * natural)).toFixed(3));
+    const gap = 6, natural = 132, focusW = 242;
+    const focus = cards.find((c) => c.classList.contains('focus'));
+    const n = Math.max(4, cards.length), avail = h.clientWidth - 8 - gap * (cards.length - 1);
+    if (!focus) {
+      const z = Math.min(1, (h.clientWidth - 8 - gap * (n - 1)) / (n * natural));
+      h.style.setProperty('--hz', z.toFixed(3));
+      cards.forEach((c) => (c.style.zoom = ''));
+      return;
+    }
+    // The opened card takes most of the row; the rest shrink beside it so nothing is pushed off.
+    const others = cards.length - 1;
+    const fz = Math.min(1, (others ? avail * 0.62 : avail) / focusW);
+    const oz = others ? Math.min(1, (avail - focusW * fz) / (others * natural)) : 1;
+    cards.forEach((c) => (c.style.zoom = c === focus ? fz.toFixed(3) : oz.toFixed(3)));
   });
 }
 addEventListener('resize', () => fitHands());
@@ -905,9 +952,6 @@ function renderGame() {
       ? `<button class="firebtn" id="mconfirm"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Fire</span></button>`
       : `<button class="btn small us" id="mconfirm" ${ui.mode.canConfirm === false ? 'disabled' : ''}>${ui.mode.confirmLabel || 'Confirm'}</button>`) : ''}<button class="btn small ghost" style="color:#fff" id="mcancel">Cancel</button></div>` : ''}
     <section class="zone mine ${me} ${bidding ? 'bidpanel' : ''}">
-      ${ui.mode && ui.mode.inspire ? inspirePicker(v) : `<div class="zrow"><div class="zlabel">Your play area</div>${playRow(v.me.play, me)}</div>`}
-      ${bidTray(v)}
-      ${bidding ? `<div class="bidhead"><b>Initiative bidding</b><span>Bid one card. The higher number goes first this round${v.initiative ? `, and a tie stays with ${v.initiative === v.you ? 'you' : E.SIDE_NAME[v.initiative]}` : ''}. Your bid card is discarded. ${v.bids.mineDone ? 'Tap a card in your hand to swap it in, or tap your bid card to take it back.' : 'Tap a card to raise it, then tap Bid.'}</span></div>` : ''}
       <div class="row handhead"><h3>Your hand</h3>
         ${v.canUndo ? '<button class="btn small ghost" id="undo">Undo</button>' : ''}
         ${myTurn() ? `<button class="btn small ${ui.endArm ? 'armed' : ''}" id="endturn">${ui.endArm ? 'Tap to confirm' : 'End turn'}</button>` : ''}</div>
@@ -915,10 +959,14 @@ function renderGame() {
       ${myTurn() && !ui.focus && !ui.mode ? '<div class="hint">Tap a card to see what it can do.</div>' : ''}
       <div class="hand ${bidding ? 'bidhand' : ''} ${ui.focus ? 'focushand' : ''}" id="hand" data-zone="${me}-hand">${handList.map(handCard).join('') || '<p class="muted">No cards in hand.</p>'}</div>
       <div class="zrow piles">${pile('deck', me, v)}${pile('discard', me, v)}</div>
+      ${bidTray(v)}
+      ${bidding ? `<div class="bidhead"><b>Initiative bidding</b><span>Bid one card. The higher number goes first this round${v.initiative ? `, and a tie stays with ${v.initiative === v.you ? 'you' : E.SIDE_NAME[v.initiative]}` : ''}. Your bid card is discarded. ${v.bids.mineDone ? 'Tap a card in your hand to swap it in, or tap your bid card to take it back.' : 'Tap a card to raise it, then tap Bid.'}</span></div>` : ''}
+      ${ui.mode && ui.mode.inspire ? inspirePicker(v) : `<div class="zrow"><div class="zlabel">Your play area</div>${playRow(v.me.play, me)}</div>`}
       ${ui.mode && ui.mode.bolster ? bolsterPicker(v) : `<div class="zrow"><div class="zlabel">Your supply</div><div data-zone="${me}-supply">${clusters(v.me.supply)}</div></div>`}
+      ${casualtyRow(v.me.removed, 'Your casualties')}
     </section>
     <details class="panel logpanel" ${ui.logOpen ? 'open' : ''}><summary>Battle log</summary>${logRounds(v)}</details>
-    <div class="row footrow"><span class="muted small">Scenario ${v.scenario}. ${esc(v.scenarioName)}</span><a class="btn ghost small" href="#">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}${v.winner ? '<button class="btn ghost small" id="seewin">Victory screen</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
+    <div class="row footrow"><span class="muted small">Scenario ${v.scenario}. ${esc(v.scenarioName)}</span><a class="btn ghost small" href="#">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}<button class="btn ghost small" id="forces">Starting forces</button>${v.winner ? '<button class="btn ghost small" id="seewin">Victory screen</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
   </div>`;
   wireGame();
   // Rows that scroll sideways keep their place when the screen redraws.
@@ -963,7 +1011,7 @@ function captureCards() {
   document.querySelectorAll('#app [data-card]').forEach((el) => {
     if (el.closest('.revealov') || el.classList.contains('flying')) return;
     const r = el.getBoundingClientRect();
-    if (r.width && el.dataset.card) out.cards[el.dataset.card] = { r, html: el.outerHTML, fogSupply: !!el.closest('.clusters') && el.classList.contains('fog') };
+    if (r.width && el.dataset.card) out.cards[el.dataset.card] = { r, z: czoom(el), html: el.outerHTML, fogSupply: !!el.closest('.supgrid') && el.classList.contains('fog') };
   });
   document.querySelectorAll('#app [data-zone]').forEach((el) => (out.zones[el.dataset.zone] = el.getBoundingClientRect()));
   // Where every known card was, so a card that appears can come from its real pile.
@@ -1047,6 +1095,33 @@ async function deckShuffleFx(side) {
 // Opening shuffle: your deck riffles in the middle of the screen, squares up, and drops onto
 // your deck pile. The opening hands are then dealt from the decks.
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+// The starting forces of both sides: what is in each deck and each supply at the start of the
+// scenario. Shown once when a game begins (before the shuffle), and from the Starting forces button.
+function startingCards(scn, side) {
+  const out = { deck: [], supply: [] };
+  for (const [key, n] of Object.entries(E.SCENARIOS[scn].cards[side])) {
+    const [type, squad] = key.split(':');
+    for (let i = 0; i < (n.D || 0); i++) out.deck.push({ side, type, squad: squad || null, id: '' });
+    for (let i = 0; i < (n.S || 0); i++) out.supply.push({ side, type, squad: squad || null, id: '' });
+  }
+  return out;
+}
+function forcesOverlay(v) {
+  return new Promise((resolve) => {
+    const block = (side) => {
+      const c = startingCards(v.scenario, side);
+      return `<section class="forces ${side}"><h3><span>${SIDE_LABEL[side]}</span>${side === v.you ? '<i>You</i>' : ''}</h3>
+        <div class="fhead">Starting deck <b>${c.deck.length} cards</b></div>${clusters(c.deck)}
+        <div class="fhead">Supply <b>${c.supply.length} cards</b></div>${clusters(c.supply)}</section>`;
+    };
+    const ov = document.createElement('div');
+    ov.className = 'forcesov';
+    ov.innerHTML = `<div class="forcesbox"><div class="ftitle">${esc(v.scenarioName)}<small>Starting forces</small></div>${block(v.you)}${block(E.other(v.you))}</div><div class="fbar"><button class="btn ${v.you === 'US' ? 'us' : 'de'} block" id="fdismiss">Dismiss</button></div>`;
+    document.body.appendChild(ov);
+    ov.querySelector('#fdismiss').onclick = () => { ov.classList.add('out'); setTimeout(() => { ov.remove(); resolve(); }, 220); };
+  });
+}
+
 async function shuffleIntro() {
   const v = current.view;
   const me = v.you;
@@ -1091,9 +1166,13 @@ function drawCardsFx(draws, delay) {
   const mine = draws.filter(([, sd]) => sd === current.view.you);
   let lead = delay;
   if (mine.length) {
-    const h = document.getElementById('hand');
-    const r = h && h.getBoundingClientRect();
-    if (r && (r.top < 90 || r.bottom > innerHeight - 20)) { h.scrollIntoView({ behavior: 'smooth', block: 'center' }); lead += 500; }
+    // Keep both your deck and your hand on screen while the cards come off the deck.
+    const h = document.getElementById('hand'), dk = document.querySelector(`#app [data-zone="${current.view.you}-deck"]`);
+    const r = h && h.getBoundingClientRect(), d = dk && dk.getBoundingClientRect();
+    if (r) {
+      const top = Math.min(r.top, d ? d.top : r.top), bottom = Math.max(r.bottom, d ? d.bottom : r.bottom);
+      if (top < 110 || bottom > innerHeight - 10) { window.scrollBy({ top: (top + bottom) / 2 - innerHeight / 2 - 20, behavior: 'smooth' }); lead += 550; }
+    }
   }
   draws.forEach(([el, side], i) => setTimeout(() => {
     if (!el.isConnected) return;
@@ -1111,13 +1190,17 @@ function drawCardsFx(draws, delay) {
       { transform: `translate(${d.left - b.left}px,${d.top - b.top}px) scale(${sx})` },
       { transform: `translate(${(d.left - b.left) * 0.4}px,${(d.top - b.top) * 0.4 - 30}px) scale(${(sx + 1) / 2}) rotate(-4deg)`, offset: 0.5 },
       { transform: 'translate(0,0) scale(1)' },
-    ], { duration: 520, easing: 'cubic-bezier(.3,.7,.3,1)' }).onfinish = () => {
+    ], { duration: 620, easing: 'cubic-bezier(.3,.7,.3,1)' }).onfinish = () => {
       back.remove();
       el.style.visibility = '';
       if (!el.classList.contains('cardback')) el.animate([{ transform: 'perspective(600px) rotateY(90deg)' }, { transform: 'perspective(600px) rotateY(0)' }], { duration: 280, easing: 'ease-out' });
     };
-  }, lead + i * 300));
+  }, lead + i * 340));
 }
+
+// How much an element is shrunk by CSS zoom (hand and supply cards are). Transforms on a zoomed
+// element are scaled by the same amount, so animation distances are divided by it.
+const czoom = (el) => el.currentCSSZoom || (el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1) || 1;
 
 function animateCards(before) {
   if (ui.skipAnim) return;
@@ -1143,8 +1226,9 @@ function animateCards(before) {
       if (!a) continue;
     }
     if (Math.abs(a.left - b.left) + Math.abs(a.top - b.top) < 6) continue;
+    const z = czoom(el);
     moves.push(() => el.animate([
-      { transform: `translate(${a.left - b.left}px,${a.top - b.top}px) scale(${a.width / b.width})`, transformOrigin: 'top left', zIndex: 30 },
+      { transform: `translate(${(a.left - b.left) / z}px,${(a.top - b.top) / z}px) scale(${a.width / b.width})`, transformOrigin: 'top left', zIndex: 30 },
       { transform: 'translate(0,0) scale(1)', transformOrigin: 'top left', zIndex: 30 },
     ], { duration: 520, easing: 'cubic-bezier(.3,.7,.3,1)' }));
   }
@@ -1161,11 +1245,12 @@ function animateCards(before) {
       g.innerHTML = info.html;
       const el = g.firstElementChild;
       el.classList.add('flying');
-      Object.assign(el.style, { position: 'fixed', left: info.r.left + 'px', top: info.r.top + 'px', width: info.r.width + 'px', margin: 0, zIndex: 60, transformOrigin: 'top left', pointerEvents: 'none' });
+      const z = info.z || 1, wN = info.r.width / z;
+      Object.assign(el.style, { position: 'fixed', left: info.r.left + 'px', top: info.r.top + 'px', width: wN + 'px', margin: 0, zIndex: 60, transformOrigin: 'top left', pointerEvents: 'none' });
       document.body.appendChild(el);
       el.animate([
-        { transform: 'translate(0,0) scale(1)', opacity: 1 },
-        { transform: `translate(${to.left - info.r.left}px,${to.top - info.r.top}px) scale(${Math.min(1, 70 / info.r.width)})`, opacity: 0.35 },
+        { transform: `translate(0,0) scale(${z})`, opacity: 1 },
+        { transform: `translate(${to.left - info.r.left}px,${to.top - info.r.top}px) scale(${Math.min(info.r.width, 70) / wN})`, opacity: 0.35 },
       ], { duration: 560, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }).onfinish = () => el.remove();
     });
   }
@@ -1208,6 +1293,13 @@ function wireGame() {
     ui.mode = null; ui.sel = null; ui.cardSel = null; ui.bidPick = null;
     applyView(current.solo);
   }));
+  document.querySelectorAll('[data-cas]').forEach((b) => (b.onclick = () => {
+    const row = b.dataset.cas === current.view.you ? document.querySelector('.zone.mine .casrow') : document.querySelector('.zone.them .casrow');
+    row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
+    row?.classList.remove('flash'); void row?.offsetWidth; row?.classList.add('flash');
+  }));
+  const fb = document.getElementById('forces');
+  if (fb) fb.onclick = () => forcesOverlay(current.view);
   const dg = document.getElementById('delgame');
   if (dg) dg.onclick = () => confirmSheet('Delete this game for good? This cannot be undone.', 'Delete game', async () => {
     try { await call({ op: 'delete', gameId: current.game.id }); location.hash = ''; } catch (er) { toast(er.message); }
@@ -1357,7 +1449,7 @@ function cancelPlayback() {
   skipPlayback();
   hideBar();
   play.active = false;
-  play.board = null;
+  play.board = null; play.aim = null; play.attacker = null;
   play.pendingCas = [];
   play.hold = null;
 }
@@ -1442,7 +1534,7 @@ async function runPlayback(entries, recap, label, start) {
   if (token !== play.token) return;
   hideBar();
   play.active = false;
-  play.board = null;
+  play.board = null; play.aim = null; play.attacker = null;
   play.pendingCas = [];
   play.hold = null;
   dropLinger();
@@ -1637,6 +1729,7 @@ async function playEntry(l) {
   const ins = play.merged && play.merged[l.n];
   const text = (ins ? inspireLead(ins) + ' ' : '') + narrate(l, v.tiles);
   dropLinger();
+  if (play.aim) { play.aim = null; play.attacker = null; refreshBoard({ bars: false }); }
   play.round = l.round;
   play.side = l.reveal ? null : l.side;
   trails = [];
@@ -1667,7 +1760,9 @@ async function playEntry(l) {
     refreshBoard({ bars: false });
     await tracer(l);
     await showDice(l);
-    play.attacker = null;
+    // In a catch-up the line of fire stays drawn, with the shooter marked, until you tap Next.
+    if (play.recap) play.aim = { att: l.att, tgt: l.tgt, side: l.side, kind: l.kind, from: l.ctx?.from, to: l.ctx?.to };
+    else play.attacker = null;
     await afterFx(l, true);
     // Now the outcome can be told: the whole story, without the dice numbers.
     if (captions) setCaption({ side: l.side, text: text.replace(/ \(needed [^)]*\)/, '') });
@@ -1840,34 +1935,44 @@ function glideScroll(to, dur) {
     requestAnimationFrame(step);
   });
 }
+// Bolstered cards lift out of the lineup and land one after another on your discard pile.
 async function flyBolster() {
   const cards = [...document.querySelectorAll('#bolsterpick .bslot.filled .card')];
-  const pile = document.querySelector(`#app [data-zone="${current.view.you}-discard"]`);
-  if (!cards.length || !pile || reduceMotion()) return;
-  const sy = window.scrollY, sx = window.scrollX;
-  const pr = pile.getBoundingClientRect();
-  const px = pr.left + sx, py = pr.top + sy;
-  const dur = 1100;
-  const ghosts = cards.map((c, i) => {
-    const r = c.getBoundingClientRect();
-    const g = c.cloneNode(true);
-    g.removeAttribute('data-card');
-    Object.assign(g.style, { position: 'absolute', left: r.left + sx + 'px', top: r.top + sy + 'px', width: r.width + 'px', height: r.height + 'px', margin: 0, zIndex: 60, pointerEvents: 'none', transformOrigin: 'top left', boxShadow: '0 10px 24px rgba(0,0,0,.3)' });
-    document.body.appendChild(g);
+  const pileEl = document.querySelector(`#app [data-zone="${current.view.you}-discard"]`);
+  if (!cards.length || !pileEl || reduceMotion()) return;
+  // Bring the lineup and the pile into view together if they aren't already.
+  const top = Math.min(pileEl.getBoundingClientRect().top, cards[0].getBoundingClientRect().top);
+  const bottom = Math.max(pileEl.getBoundingClientRect().bottom, cards[0].getBoundingClientRect().bottom);
+  if (top < 60 || bottom > innerHeight - 10) { window.scrollBy({ top: (top + bottom) / 2 - innerHeight / 2, behavior: 'smooth' }); await wait(500); }
+  const dst = pileEl.getBoundingClientRect();
+  cards.forEach((c, i) => {
+    const r = c.getBoundingClientRect(), id = c.dataset.card;
+    const card = current.view.me.supply.find((x) => x.id === id);
+    const g = document.createElement('div');
+    g.innerHTML = card ? tinyCard({ ...card, id: '' }) : c.outerHTML;
+    const el = g.firstElementChild;
+    el.classList.add('flying', 'fogfly');
+    const sc = r.width / 70; // start at the size it shows in the lineup
+    Object.assign(el.style, { position: 'fixed', left: r.left + 'px', top: r.top + 'px', margin: 0, zIndex: 65, pointerEvents: 'none', transformOrigin: 'top left' });
+    document.body.appendChild(el);
     c.style.visibility = 'hidden';
-    const dx = px - (r.left + sx), dy = py - (r.top + sy);
-    g.animate([
-      { transform: 'translate(0,0) scale(1) rotate(0)' },
-      { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 40}px) scale(.8) rotate(${i % 2 ? 6 : -6}deg)`, offset: 0.5 },
-      { transform: `translate(${dx}px,${dy}px) scale(${70 / r.width}) rotate(0)` },
-    ], { duration: dur, delay: i * 160, easing: 'cubic-bezier(.65,0,.35,1)', fill: 'forwards' });
-    return g;
+    const dx = dst.left - r.left, dy = dst.top - r.top;
+    el.animate([
+      { transform: `translate(0,0) rotate(0) scale(${sc})`, offset: 0 },
+      { transform: `translate(0,-26px) rotate(-8deg) scale(${sc * 1.08})`, offset: 0.25 },
+      { transform: `translate(${dx * 0.55}px,${dy * 0.55 - 50}px) rotate(6deg) scale(${(sc + 1) / 2})`, offset: 0.6 },
+      { transform: `translate(${dx}px,${dy}px) rotate(0) scale(1)`, offset: 1 },
+    ], { duration: 900, delay: i * 220, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => {
+      el.remove();
+      pileEl.classList.remove('fogland'); void pileEl.offsetWidth; pileEl.classList.add('fogland');
+    };
   });
-  // The page scrolls with the same easing, so the cards stay on screen as they travel.
-  const target = Math.max(0, py - innerHeight * 0.45);
-  await Promise.all([glideScroll(target, dur + (cards.length - 1) * 160), sleep(dur + (cards.length - 1) * 160 + 60)]);
-  pile.classList.remove('fogland'); void pile.offsetWidth; pile.classList.add('fogland');
-  ghosts.forEach((g) => g.remove());
+  const tag = document.createElement('div');
+  tag.className = 'fogtag';
+  tag.textContent = `+${cards.length} bolstered`;
+  Object.assign(tag.style, { left: dst.left + dst.width / 2 + 'px', top: dst.top - 6 + 'px' });
+  setTimeout(() => { document.body.appendChild(tag); setTimeout(() => tag.remove(), 1400); }, 700 + (cards.length - 1) * 220);
+  await wait(1000 + (cards.length - 1) * 220);
 }
 
 // A Fog of War card lifts off a supply and lands face up on that side's discard pile.
@@ -2237,7 +2342,7 @@ function showReveal(l) {
     });
     at(5900, () => {
       const src = $(`.revcard.${winner} .front > *`);
-      const head = document.querySelector(`.obj.${winner} .objhead`);
+      const head = document.querySelector(`.obj.${winner} .objname`);
       if (!src || !head || fast) return;
       const a1 = src.getBoundingClientRect(), h = head.getBoundingClientRect();
       const ghost = src.cloneNode(true);
@@ -2311,19 +2416,21 @@ function flyBid(id) {
   // The card leaves your hand right away; the re-render after the server answers keeps it out.
   const wrap = src.closest('.cardwrap') || src;
   if (!dst || reduceMotion()) { wrap.style.visibility = 'hidden'; return; }
-  const a = src.getBoundingClientRect(), b = dst.getBoundingClientRect();
+  // Measure the card as it sits in the hand, without the raised lift, so the flight starts exactly there.
+  src.classList.remove('raised');
+  const a = src.getBoundingClientRect(), b = dst.getBoundingClientRect(), z = czoom(src);
   const ghost = src.cloneNode(true);
   ghost.classList.remove('bid', 'sel', 'raised');
   ghost.classList.add('flying');
-  Object.assign(ghost.style, { position: 'fixed', left: a.left + 'px', top: a.top + 'px', width: a.width + 'px', margin: 0, zIndex: 60, transformOrigin: 'top left' });
+  Object.assign(ghost.style, { position: 'fixed', left: a.left + 'px', top: a.top + 'px', width: a.width / z + 'px', margin: 0, zIndex: 60, transformOrigin: 'top left', zoom: '' });
   document.body.appendChild(ghost);
   wrap.style.visibility = 'hidden';
   ui.flyingBid = id;
-  const dx = b.left - a.left, dy = b.top - a.top;
+  const dx = b.left - a.left, dy = b.top - a.top, end = b.width / (a.width / z);
   ghost.animate([
-    { transform: 'translate(0,0) rotate(0)' },
-    { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 50}px) rotate(-7deg) scale(1.05)`, offset: 0.5 },
-    { transform: `translate(${dx}px,${dy}px) rotate(0) scale(1)` },
+    { transform: `translate(0,0) rotate(0) scale(${z})` },
+    { transform: `translate(${dx * 0.5}px,${dy * 0.5 - 50}px) rotate(-7deg) scale(${(z + end) / 2 * 1.05})`, offset: 0.5 },
+    { transform: `translate(${dx}px,${dy}px) rotate(0) scale(${end})` },
   ], { duration: 600, easing: 'cubic-bezier(.3,.7,.3,1)', fill: 'forwards' }).onfinish = () => {
     ui.flyingBid = null;
     const landed = document.querySelector('#bidmine .card.landing');
@@ -2521,6 +2628,8 @@ function pathMode(label, unit, start, max, needMarker, done) {
       },
       confirm: () => done(path), canConfirm: path.length > 0, confirmLabel: path.length && next.length ? 'Stop here' : 'Move here',
       preview: { key: unit.key, side: unit.side, tiles: [start, ...path] },
+      // Once the last step is taken the move goes in by itself, so the bar has nothing left to offer.
+      noBar: path.length >= max,
     };
     const was = document.querySelector(`#board [data-unit="${unit.key}"]`)?.getAttribute('transform');
     renderGame();
