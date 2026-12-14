@@ -269,8 +269,11 @@ setInterval(() => {
 
 async function loadView() {
   const { data } = await sb.from('game_views').select('view').eq('game_id', current.game.id).eq('user_id', session.user.id).maybeSingle();
-  if (data && !ui.sending) applyView(data.view);
-  else renderWaiting();
+  // While your own move is on its way, its reply brings the new view: leave the screen alone,
+  // so animations playing on it (a bolster, a card flight) aren't wiped by the waiting page.
+  if (ui.sending) return;
+  if (data) applyView(data.view);
+  else if (current.game.status === 'waiting' || !current.view) renderWaiting();
 }
 
 
@@ -300,11 +303,12 @@ async function send(cmd, opts = {}) {
     ui.previewed = !!pv;
     ui.skipAnim = !!opts.skipAnim;
     applyView(res.view);
+    if (opts.afterApply) await opts.afterApply();
   } catch (e) {
     if (ui.mode) { ui.mode.locked = false; ui.mode.firing = false; }
     toast(e.message);
   } finally {
-    ui.sending = false; ui.forceRender = false; ui.previewed = false; ui.skipAnim = false;
+    ui.sending = false; ui.forceRender = false; ui.previewed = false; ui.skipAnim = false; ui.holdOppFlip = false;
   }
 }
 
@@ -852,9 +856,21 @@ function oppHand(v, opp, n) {
     const key = current.game.id + '-' + v.round + '-' + v.active;
     const fresh = ui.oppHandOpen !== key;
     ui.oppHandOpen = key;
-    return `<div class="hand opp open ${fresh ? 'fresh' : ''}" data-zone="${opp}-hand">${v.them.hand.concat(pendingCas(opp).map((c) => c.card)).map((c, i) => `<div class="ohc" style="--i:${i}">${A.cardFace(c)}</div>`).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
+    return `<div class="hand opp open ${fresh ? 'fresh' : ''} ${fresh && ui.holdOppFlip ? 'hold' : ''}" data-zone="${opp}-hand">${v.them.hand.concat(pendingCas(opp).map((c) => c.card)).map((c, i) => `<div class="ohc" style="--i:${i}">${A.cardFace(c)}</div>`).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
   }
   return `<div class="hand opp" data-zone="${opp}-hand">${Array.from({ length: n }, () => cardBack(opp, 'full')).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
+}
+
+// You went first and ended your turn: glide down to your opponent's hand and turn it face up there.
+async function showOppHandFlip() {
+  const h = document.querySelector('#app .hand.opp.hold');
+  ui.holdOppFlip = false;
+  if (!h) return;
+  if (reduceMotion()) { h.classList.remove('hold'); return; }
+  await sleep(450); // your played cards head to the discard pile first
+  const r = h.getBoundingClientRect();
+  await bringIntoView(r.top - 40, r.bottom, 90);
+  h.classList.remove('hold');
 }
 
 // Your discard pile, laid out so you can see every card in it.
@@ -1306,7 +1322,7 @@ function wireGame() {
   if (et) et.onclick = () => {
     if (play.active) return;
     // Two taps on the button itself: the first arms it, the second ends the turn.
-    if (ui.endArm) { ui.endArm = null; clearTimeout(ui.endArmT); return send({ type: 'endTurn' }); }
+    if (ui.endArm) { ui.endArm = null; clearTimeout(ui.endArmT); ui.holdOppFlip = true; return send({ type: 'endTurn' }, { afterApply: showOppHandFlip }); }
     const playable = v.me.hand.filter((c) => c.type !== 'FogOfWar').length;
     ui.endArm = playable || -1;
     clearTimeout(ui.endArmT);
@@ -1552,7 +1568,7 @@ async function runPlayback(entries, recap, label, start) {
   renderGame();
   if (recap) {
     const b = document.getElementById('board');
-    if (b && b.getBoundingClientRect().top < 0) b.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+    if (b && b.getBoundingClientRect().top < 0) { b.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }); await settleScroll(); }
   }
   while (play.queue.length && token === play.token) {
     const l = play.queue.shift();
@@ -2159,23 +2175,38 @@ async function animateFx(l, perStep) {
     el.classList.remove('moving');
     if (trail) trail.remove(); // the lasting path is now part of the board
   }
-  play.board = after;
-  // Control changes: the marker flips over on the tile first, then the score bars move.
+  // Control changes: the tile comes into view with its old markers, they turn over to the new
+  // ones, then the score bars move. (Scouting markers just drop in.)
   const ctrl = (l.fx || []).filter((f) => f.c);
   const scored = ctrl.some((f) => E.SIDES.some((sd) => (f.a[sd] === 'controlled') !== (f.b[sd] === 'controlled')));
+  const turns = ctrl.filter((f) => E.SIDES.some((sd) => f.a[sd] !== f.b[sd] && f.b[sd] && !(f.a[sd] === 'scouted' && !f.b[sd])));
+  if (turns.length && !play.skip && !reduceMotion()) {
+    // Units in their new places, markers still as they were.
+    play.board = { ...after, control: { ...after.control } };
+    for (const f of turns) play.board.control[f.c] = { ...f.b };
+    refreshBoard({ bars: false });
+    await tileIntoView(turns[0].c);
+    focusOn(tileCenter(L, turns[0].c));
+    await wait(350);
+    const outs = [];
+    for (const f of turns) for (const sd of E.SIDES) {
+      if (f.a[sd] === f.b[sd] || !f.b[sd]) continue;
+      const m = svgEl()?.querySelector(`[data-cm="${f.c}-${sd}"]`);
+      if (m) outs.push(m.animate([{ transform: 'scale(1) rotateY(0)' }, { transform: 'scale(2) rotateY(90deg)' }], { duration: 320, easing: 'ease-in', fill: 'forwards' }).finished.catch(() => {}));
+    }
+    await Promise.all(outs);
+  }
+  play.board = after;
   refreshBoard(scored ? { bars: false } : {});
   if (ctrl.length) {
-    const tileEl = svgEl()?.querySelector(`[data-tile="${ctrl[0].c}"]`);
-    if (tileEl) {
-      const r = tileEl.getBoundingClientRect();
-      if (r.top < 110 || r.bottom > innerHeight - 30) { tileEl.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center', inline: 'center' }); await wait(550); }
-    }
+    if (!turns.length) await tileIntoView(ctrl[0].c);
     for (const f of ctrl) {
       focusOn(tileCenter(L, f.c));
       for (const sd of E.SIDES) {
         if (f.a[sd] === f.b[sd] || !f.a[sd]) continue;
         const m = svgEl()?.querySelector(`[data-cm="${f.c}-${sd}"]`);
         if (m && f.a[sd] === 'scouted' && !f.b[sd]) { markerDrops([[f.c, sd]]); continue; }
+        if (m && f.b[sd] && !reduceMotion()) { m.classList.add('turnin'); continue; } // the old marker just turned away: the new face turns in
         if (m) m.classList.add(f.a[sd] === 'controlled' ? 'flipup' : f.b[sd] === 'controlled' ? 'flipdown' : 'dropin');
       }
       const flag = svgEl()?.querySelector(`[data-tile="${f.c}"] .flag`);
@@ -2204,6 +2235,21 @@ async function animateFx(l, perStep) {
     }
   }
   if (entering.length) await wait(500);
+}
+
+// Bring a map tile on screen (and its column into the map's own scroll) and wait until scrolling stops.
+async function tileIntoView(tile) {
+  const tileEl = svgEl()?.querySelector(`[data-tile="${tile}"]`);
+  if (!tileEl || play.skip) return;
+  const r = tileEl.getBoundingClientRect();
+  if (r.top < 110 || r.bottom > innerHeight - 30) {
+    tileEl.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center', inline: 'center' });
+    await settleScroll();
+  }
+}
+async function settleScroll() {
+  let last = -1, still = 0;
+  for (let i = 0; i < 40 && still < 3; i++) { await sleep(50); still = window.scrollY === last ? still + 1 : 0; last = window.scrollY; }
 }
 
 // A shot travels from the attacker to the target before the dice roll.
