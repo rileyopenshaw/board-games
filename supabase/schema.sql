@@ -76,3 +76,5 @@ create policy "anyone can read views" on public.game_views for select to anon us
 -- 2026-12-14: games are started against a named player, who is invited to join (no codes).
 alter table public.games add column if not exists invited_player uuid;
 create index if not exists games_invited_player_idx on public.games(invited_player);
+
+-- Acquire tables: see acquire.sql.

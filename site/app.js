@@ -4,6 +4,7 @@ import * as E from './engine.js';
 import * as A from './art.js';
 import { narrate, inspireLead } from './narrative.js';
 import * as R from './recap.js';
+import { acqLobby, acqGame, acqCleanup, acqBadge } from './acquire.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $app = document.getElementById('app');
@@ -64,15 +65,21 @@ function route() {
   play.pendingFrom = null;
   ui = { mode: null, sel: null };
   document.body.classList.remove('onshelf', 'inlobby');
+  acqCleanup();
   closePicker();
   // Nobody remembered on this device: show the shelf with the name card over it.
   if (!player) { renderShelf(); return renderPicker(); }
   const m = location.hash.match(/^#game\/(.+)$/);
   if (m) return openGame(m[1]);
   if (location.hash === '#undaunted') return renderLobby();
+  const acq = location.hash.match(/^#acq\/(.+)$/);
+  if (acq) return acqGame(acqCtx(), acq[1]);
+  if (location.hash === '#acquire') return acqLobby(acqCtx());
   return renderShelf();
 }
 window.addEventListener('hashchange', route);
+// What the Acquire screens borrow from this page.
+function acqCtx() { return { sb, player, $app, esc, toast, openSheet, closeSheet, confirmSheet, IS_DEV }; }
 if (IS_DEV) document.querySelector('.brand').insertAdjacentHTML('beforeend', ' <small class="devtag">Dev</small>');
 document.getElementById('brand').onclick = () => { location.hash = ''; };
 
@@ -91,6 +98,7 @@ if (player) sb.from('players').select('id, name').eq('id', player.id).maybeSingl
 // it as a box; tap one to open that game's lobby. Add new games to SHELF_GAMES.
 const SHELF_GAMES = [
   { id: 'undaunted', href: '#undaunted', title: 'Undaunted', sub: 'Normandy', color: '#4b5a3a', dark: '#2f3a24', ink: '#f3e9cf', accent: '#e0b04a', icon: 'icons/undaunted-192.png', h: 196, w: 54 },
+  { id: 'acquire', href: '#acquire', title: 'Acquire', sub: 'Classic', color: '#5a2d91', dark: '#371a5c', ink: '#f6efff', accent: '#e8c35a', icon: 'icons/acquire.svg', h: 186, w: 58 },
 ];
 
 // A bonsai in a glazed pot: gnarled trunk, cloud-shaped foliage pads, moss on the soil.
@@ -373,8 +381,10 @@ async function pullFromShelf(a, g) {
 }
 
 // A red badge on a game's box when a challenge or your move is waiting in it.
+const badgeSVG = (n) => `<circle r="13" fill="#c8321f" stroke="#fff" stroke-width="2.5"/><text y="5" text-anchor="middle" font-family="Oswald, sans-serif" font-size="15" font-weight="600" fill="#fff">${n}</text>`;
 async function shelfBadges() {
   const me = player.id;
+  acqBadge(sb, me).then((k) => { const a = document.querySelector('[data-badge="acquire"]'); if (a && k) a.innerHTML = badgeSVG(k); }).catch(() => {});
   const { data: games } = await sb.from('games').select('id, status, phase, active_side, us_player, de_player, invited_player').or(`us_player.eq.${me},de_player.eq.${me},invited_player.eq.${me}`).neq('status', 'over');
   if (!games) return;
   const act = games.filter((g) => g.status === 'active' && g.us_player !== g.de_player);
