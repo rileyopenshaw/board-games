@@ -348,6 +348,14 @@ function statusLine() {
 }
 
 // ---------------------------------------------------------------- players' areas: share piles and cash
+// Holdings as they would stand with the shares picked so far this turn, so stars update as you choose.
+function liveStock() {
+  const s = st.model.stock;
+  if (!(myMove() && cur().phase === 'buy' && st.cart.length)) return s;
+  const out = clone(s), w = waiting();
+  for (const c of st.cart) out[w][c] += 1;
+  return out;
+}
 function seatHTML(i, big) {
   const m = st.model, pub = st.pub;
   const live = (c) => m.hq[c] != null;
@@ -357,7 +365,7 @@ function seatHTML(i, big) {
   const spend = buyingHere ? st.cart.reduce((a, c) => a + A.price(c, A.chainSize(m.board, c)), 0) : 0;
   const piles = A.CORPS.filter((c) => m.stock[i][c.id] + cartN(c.id) > 0).map((c) => {
     const n = m.stock[i][c.id], add = cartN(c.id);
-    const role = live(c.id) ? A.roles({ seats: pub.seats, stock: m.stock }, c.id)[i] : null;
+    const role = live(c.id) ? A.roles({ seats: pub.seats, stock: liveStock() }, c.id)[i] : null;
     const layers = Math.min(4, n + add);
     return `<div class="pile${live(c.id) ? '' : ' gone'}" data-pile="${i}-${c.id}" style="--c:${c.color};--d:${c.dark}" title="${c.name}">
       <div class="cards">${[...Array(layers)].map((_, k) => `<i style="--k:${k}"></i>`).join('')}<b>${n}${add ? `<small>+${add}</small>` : ''}</b></div>
@@ -499,6 +507,14 @@ function renderMine() {
     h += `<div class="pdesc muted">${statusLine()}</div>`;
   }
   el.innerHTML = h;
+  // A merger decision scrolls into view when it comes up (once, not on every tap).
+  if (needLock() || (act && ['dispose', 'survivor', 'defunct'].includes(ph))) {
+    const key = `${pub.seq}-${ph}-${waiting()}`;
+    if (st.scrolledFor !== key) {
+      st.scrolledFor = key;
+      requestAnimationFrame(() => document.getElementById('myact')?.scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'start' }));
+    }
+  }
   // Your area stays pinned to the bottom while it is short; a tall decision scrolls with the page so the board stays reachable.
   const mine = document.getElementById('mine');
   if (mine) mine.classList.toggle('stick', mine.offsetHeight < innerHeight * 0.48);

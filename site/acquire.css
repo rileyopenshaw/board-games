@@ -283,3 +283,9 @@ body.inacq main { padding: 0; max-width: none; }
 .youget .yi small { font-size: 12px; color: #6b5420; }
 .youget .yi .cert { margin-bottom: 2px; }
 .mine.stick { position: sticky; }
+
+/* corporations you can buy from pulse once your tile is down */
+.mk.can { animation: mkpulse 1.3s ease-in-out infinite; }
+.mk.can:nth-child(2n) { animation-delay: .15s; }
+@keyframes mkpulse { 0%, 100% { box-shadow: inset 0 -3px 0 var(--c), 0 0 0 1.5px #e0b84a; transform: none; } 50% { box-shadow: inset 0 -3px 0 var(--c), 0 0 0 3px #f3c94a, 0 0 12px rgba(243,201,74,.75); transform: translateY(-2px); } }
+.mk.pulse { animation: lpulse .7s ease-out; }
