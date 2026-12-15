@@ -165,10 +165,17 @@ Deno.serve(async (req) => {
         const hands: number[][] = [];
         for (const h of hrows || []) hands[h.seat] = h.tiles;
         const pub = structuredClone(cur.pub), before = cur.pub;
-        const seat = waitingOn(pub);
-        if (seat == null || pub.seats[seat].pid !== me.id) return json({ error: 'It is not your move.' }, 403);
         const game = { pub, hands, bag: [...sec!.bag] };
-        try { act(game, seat, body.cmd || {}); } catch (e) {
+        // A whole turn arrives at once (nothing is shown to the others until it is locked in).
+        const cmds = Array.isArray(body.cmds) ? body.cmds : [body.cmd || {}];
+        if (!cmds.length || cmds.length > 40) return json({ error: 'Nothing to play.' }, 400);
+        try {
+          for (const cmd of cmds) {
+            const seat = waitingOn(pub);
+            if (seat == null || pub.seats[seat].pid !== me.id) return json({ error: 'It is not your move.' }, 403);
+            act(game, seat, cmd || {});
+          }
+        } catch (e) {
           if (e instanceof RuleError) return json({ error: e.message }, 400);
           throw e;
         }

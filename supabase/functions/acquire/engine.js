@@ -77,12 +77,14 @@ export function placement(pub, t) {
   }
   if (chains.length === 1) return { kind: 'grow', corp: chains[0] };
   if (loose) {
-    if (activeCorps(pub).length >= CORPS.length) return { kind: 'blocked' };
+    // With all seven corporations on the board the tile still goes down; it just founds nothing.
+    // The next tile played on that cluster, once a corporation is free, founds one.
+    if (activeCorps(pub).length >= CORPS.length) return { kind: 'cluster' };
     return { kind: 'found' };
   }
   return { kind: 'lone' };
 }
-export const playable = (pub, t) => !['dead', 'blocked'].includes(placement(pub, t).kind);
+export const playable = (pub, t) => placement(pub, t).kind !== 'dead';
 
 export function canEnd(pub) {
   const act = activeCorps(pub);
@@ -100,6 +102,13 @@ export function bonuses(pub, corp, size) {
   if (top.length > 1) return top.map((h) => ({ seat: h.seat, amt: up100((maj + min) / top.length), role: 'tiedfirst' }));
   const rest = held.slice(1), second = rest.filter((h) => h.n === rest[0].n);
   return [{ seat: held[0].seat, amt: maj, role: 'first' }, ...second.map((h) => ({ seat: h.seat, amt: up100(min / second.length), role: second.length > 1 ? 'tiedsecond' : 'second' }))];
+}
+
+// Who would be paid what for a corporation right now (used for the stars beside share piles).
+export function roles(pub, corp) {
+  const out = {};
+  for (const b of bonuses(pub, corp, 2)) out[b.seat] = b.role;
+  return out;
 }
 
 // ---------------------------------------------------------------- the event log
@@ -215,10 +224,9 @@ function place(game, seat, { tile }) {
   if (!hand.includes(tile)) fail('That tile is not in your hand.');
   const p = placement(pub, tile);
   if (p.kind === 'dead') fail('That tile would merge two safe corporations, so it can never be played.');
-  if (p.kind === 'blocked') fail('All seven corporations are on the board, so a new one cannot be founded.');
   hand.splice(hand.indexOf(tile), 1);
   log(pub, { t: 'place', seat, tile, kind: p.kind });
-  if (p.kind === 'lone') return toBuy(pub);
+  if (p.kind === 'lone' || p.kind === 'cluster') return toBuy(pub);
   if (p.kind === 'grow') {
     log(pub, { t: 'grow', corp: p.corp, tiles: [tile, ...looseGroup(pub.board, tile)] });
     return toBuy(pub);
