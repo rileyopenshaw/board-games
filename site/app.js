@@ -468,23 +468,27 @@ function drawerPart([kind, col, , , , size]) {
   }
   return '';
 }
-// The pieces slosh like water in a tray: the heap lags behind the drawer's movement, runs out
-// of the corner, swings back against the walls and settles, each piece a little behind the last.
-function jostle(tray, strong) {
+// The pieces ride along with the drawer, then as it stops they carry on a few pixels into the back
+// wall, bounce off once and settle. Timed to the drawer's slide (.dtray: .5s, slowing to a stop).
+// A tap on the pile gives a small rattle.
+function jostle(tray, opening) {
   if (reduceMotion()) return;
-  const amp = strong ? 1 : 0.55;
   tray.querySelectorAll('.dpart').forEach((p, i) => {
-    const r = +p.dataset.r, lag = i * 0.035;
-    const sx = (strong ? -46 : -26) * amp - i * 3, sy = (strong ? 54 : 22) * amp + (i % 3) * 5; // flung out of the corner
-    const f = (k, x, y, rot) => ({ offset: k, transform: `translate(${(sx * x).toFixed(1)}px, ${(sy * y).toFixed(1)}px) rotate(${(r + rot * amp).toFixed(1)}deg)` });
-    p.animate([
-      f(0, 1, 1, -26),
-      f(0.22, -0.32, -0.28, 14),
-      f(0.42, 0.22, 0.16, -9),
-      f(0.6, -0.1, -0.08, 5),
-      f(0.78, 0.04, 0.03, -2),
-      f(1, 0, 0, 0),
-    ], { duration: strong ? 1500 : 1100, delay: (strong ? 160 : 0) + lag * 1000, easing: 'cubic-bezier(.33,.0,.25,1)', fill: 'backwards' });
+    const r = +p.dataset.r, k = 0.7 + (i % 3) * 0.15; // each piece a little different
+    const at = (y, rot) => `translateY(${(y * k).toFixed(1)}px) rotate(${(r + rot * k).toFixed(1)}deg)`;
+    if (opening) {
+      p.animate([
+        { offset: 0, transform: at(0, 0) },
+        { offset: 0.2, transform: at(0, 0) },
+        { offset: 0.4, transform: at(-6, 3.5) },
+        { offset: 0.62, transform: at(1.5, -1.2) },
+        { offset: 1, transform: at(0, 0) },
+      ], { duration: 820 + i * 25, easing: 'ease-out' });
+    } else {
+      p.animate([
+        { transform: at(0, 0) }, { transform: at(-3, 5) }, { transform: at(1.5, -3) }, { transform: at(0, 0) },
+      ], { duration: 320, delay: i * 18, easing: 'ease-out' });
+    }
   });
 }
 function openSettings() {
