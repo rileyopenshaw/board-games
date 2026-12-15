@@ -380,10 +380,32 @@ function takeFx(state) {
   return { fx, card: f.card || undefined };
 }
 
+// Every card that changes zone is recorded, in order, on the next log entry: which card, whose,
+// from where and to where, and its place in the zone it left. Replays use these to rewind the table
+// and show each card move as it happened.
+function moveCard(state, side, id, from, to, at) {
+  const p = state.players[side];
+  const i = at ?? p[from].indexOf(id);
+  if (i < 0) return false;
+  p[from].splice(i, 1);
+  p[to].push(id);
+  const c = state.cards[id];
+  (state.moves ||= []).push({ c: id, s: side, f: from, t: to, i, ty: c.type, q: c.squad || null });
+  return true;
+}
+// Moves made after an entry was logged belong to that entry.
+function attachMoves(state) {
+  if (!state.moves || !state.moves.length) return;
+  const last = state.log[state.log.length - 1];
+  if (last) last.mv = (last.mv || []).concat(state.moves);
+  state.moves = [];
+}
+
 function log(state, side, text, extra) {
   state.logSeq = (state.logSeq || state.log.length) + 1;
   const fx = takeFx(state) || {};
-  state.log.push({ n: state.logSeq, round: state.round, side, text, ...fx, ...(extra || {}) });
+  state.log.push({ n: state.logSeq, round: state.round, side, text, q: state.seq, mv: state.moves || [], ...fx, ...(extra || {}) });
+  state.moves = [];
   if (state.log.length > 400) state.log.splice(0, state.log.length - 400);
 }
 
@@ -393,10 +415,11 @@ function drawCards(state, side, count, rng) {
   for (let i = 0; i < count; i++) {
     if (p.deck.length === 0) {
       if (p.discard.length === 0) break;
-      p.deck = shuffle(p.discard.splice(0), rng);
+      while (p.discard.length) moveCard(state, side, p.discard[0], 'discard', 'deck', 0);
+      p.deck = shuffle(p.deck, rng);
       log(state, side, `${SIDE_NAME[side]} shuffled their discard pile into a new deck.`);
     }
-    p.hand.push(p.deck.pop());
+    moveCard(state, side, p.deck[p.deck.length - 1], 'deck', 'hand', p.deck.length - 1);
     drawn++;
   }
   return drawn;
@@ -434,18 +457,17 @@ function resolveBids(state) {
   log(state, null, `Initiative bids: US ${desc('US')}, Germany ${desc('DE')}. ${SIDE_NAME[state.initiative]} ${state.initiative === prev && us === de ? 'keeps' : 'takes'} the initiative.`, { reveal: { US: bidCard('US'), DE: bidCard('DE'), init: state.initiative, prev } });
   for (const side of SIDES) {
     const id = state.bids[side];
-    if (id && id !== 'none') {
-      removeFrom(state.players[side].hand, id);
-      state.players[side].discard.push(id);
-    }
+    if (id && id !== 'none') moveCard(state, side, id, 'hand', 'discard');
   }
+  attachMoves(state);
   state.phase = 'turn';
   state.active = state.initiative;
 }
 
 function endTurn(state, side, rng) {
   const p = state.players[side];
-  p.discard.push(...p.hand.splice(0), ...p.play.splice(0));
+  while (p.hand.length) moveCard(state, side, p.hand[0], 'hand', 'discard', 0);
+  while (p.play.length) moveCard(state, side, p.play[0], 'play', 'discard', 0);
   state.undo = [];
   log(state, side, `${SIDE_NAME[side]} ended their turn.`);
   state.turnsTaken += 1;
@@ -538,8 +560,7 @@ function inflictCasualty(state, unit, rng) {
   for (const zone of ['hand', 'discard', 'deck']) {
     const id = p[zone].find(match);
     if (id) {
-      removeFrom(p[zone], id);
-      p.removed.push(id);
+      moveCard(state, unit.side, id, zone, 'removed');
       if (zone === 'deck') shuffle(p.deck, rng);
       return `${unitLabel(unit)} lost a card (from ${zone === 'hand' ? 'hand' : zone === 'discard' ? 'discard pile' : 'deck'}).`;
     }
@@ -567,6 +588,15 @@ function resolveAttack(state, side, kind, dice, attacker, target, rng) {
 }
 
 export function applyCommand(state, side, cmd, rng = Math.random) {
+  state.moves = [];
+  try {
+    return applyCommandInner(state, side, cmd, rng);
+  } finally {
+    attachMoves(state);
+    delete state.moves;
+  }
+}
+function applyCommandInner(state, side, cmd, rng) {
   req(!state.winner, 'The game is over.');
   req(SIDES.includes(side), 'Unknown side.');
   const p = state.players[side];
@@ -626,8 +656,7 @@ export function applyCommand(state, side, cmd, rng = Math.random) {
   const unit = ct.unit ? state.units[cardUnitKey(card)] : null;
 
   if (cmd.action === 'hunker') {
-    removeFrom(p.hand, card.id);
-    p.supply.push(card.id);
+    moveCard(state, side, card.id, 'hand', 'supply');
     log(state, side, `${SIDE_NAME[side]} hunkered down with ${cardLabel(card)} (returned to supply).`);
     pushUndo(state, snap);
     state.seq++;
@@ -638,8 +667,7 @@ export function applyCommand(state, side, cmd, rng = Math.random) {
   req(actDef, 'That card does not have that action.');
   const X = actDef.x;
 
-  removeFrom(p.hand, card.id);
-  p.play.push(card.id);
+  moveCard(state, side, card.id, 'hand', 'play');
 
   if (unit) {
     placeIfNeeded(state, unit);
@@ -663,7 +691,7 @@ export function applyCommand(state, side, cmd, rng = Math.random) {
 }
 
 const REVEALING = ['attack', 'suppress', 'blast', 'command', 'recon'];
-const SNAP_SKIP = ['log', 'undo', 'logSeq', 'seq'];
+const SNAP_SKIP = ['log', 'undo', 'logSeq', 'seq', 'moves'];
 function snapshotData(state) {
   const d = {};
   for (const [k, v] of Object.entries(state)) if (!SNAP_SKIP.includes(k)) d[k] = v;
@@ -714,8 +742,7 @@ function doAction(state, side, card, unit, cmd, actDef, X, rng) {
           state.control[t][side] = 'scouted';
           const f = p.supply.find((id) => state.cards[id].type === 'FogOfWar');
           if (f) {
-            removeFrom(p.supply, f);
-            p.discard.push(f);
+            moveCard(state, side, f, 'supply', 'discard');
             fog++;
           }
         }
@@ -733,10 +760,7 @@ function doAction(state, side, card, unit, cmd, actDef, X, rng) {
         req(p.supply.includes(id), 'That card is not in your supply.');
         if (actDef.squad) req(state.cards[id].squad === card.squad, `Only squad ${card.squad} cards can be bolstered with this card.`);
       }
-      for (const id of ids) {
-        removeFrom(p.supply, id);
-        p.discard.push(id);
-      }
+      for (const id of ids) moveCard(state, side, id, 'supply', 'discard');
       log(state, side, `${label} bolstered: ${ids.map((id) => cardLabel(state.cards[id])).join(', ') || 'nothing'}.`);
       break;
     }
@@ -754,18 +778,14 @@ function doAction(state, side, card, unit, cmd, actDef, X, rng) {
         req(p.play.includes(id), 'That card is not in your play area.');
         if (actDef.squad) req(state.cards[id].squad === card.squad, `Only squad ${card.squad} cards can be inspired with this card.`);
       }
-      for (const id of ids) {
-        removeFrom(p.play, id);
-        p.hand.push(id);
-      }
+      for (const id of ids) moveCard(state, side, id, 'play', 'hand');
       log(state, side, `${label} inspired: ${ids.map((id) => cardLabel(state.cards[id])).join(', ') || 'nothing'} returned to hand.`);
       break;
     }
     case 'recon': {
       const f = p.hand.find((id) => state.cards[id].type === 'FogOfWar');
       req(f, 'You need a Fog of War card in your hand to Recon.');
-      removeFrom(p.hand, f);
-      p.removed.push(f);
+      moveCard(state, side, f, 'hand', 'removed');
       drawCards(state, side, 1, rng);
       log(state, side, `${unitLabel(unit)} used Recon: a Fog of War card was removed from the game and a card drawn.`);
       break;
@@ -774,8 +794,7 @@ function doAction(state, side, card, unit, cmd, actDef, X, rng) {
       const op = state.players[opp];
       const f = op.supply.find((id) => state.cards[id].type === 'FogOfWar');
       if (f) {
-        removeFrom(op.supply, f);
-        op.discard.push(f);
+        moveCard(state, opp, f, 'supply', 'discard');
         log(state, side, `${unitLabel(unit)} used Conceal: ${SIDE_NAME[opp]} takes a Fog of War card.`);
       } else log(state, side, `${unitLabel(unit)} used Conceal, but ${SIDE_NAME[opp]} has no Fog of War left in supply.`);
       break;

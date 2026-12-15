@@ -926,96 +926,139 @@ const silentStep = (l) => isDeal(l) || isShuffle(l);
 const sameCard = (a, b) => a && b && a.type === b.type && (a.squad || null) === (b.squad || null) && (!a.side || !b.side || a.side === b.side);
 const cardKey = (c) => c.type + '-' + (c.squad || '');
 const isHunker = (l) => /hunkered down with .+ \(returned to supply\)\.$/.test(l.text);
-// Whether a log entry is where a card was played from the hand. One play can log a few entries
-// (a unit entering the board, then its action; a mortar shell hitting several units): only the first counts.
-function isPlayStart(l, i, all) {
-  if (!l.card || !l.side || l.reveal || silentStep(l) || isHunker(l) || / wins! /.test(l.text)) return false;
-  let j = i - 1;
-  while (j >= 0 && silentStep(all[j])) j--;
-  const p = j >= 0 ? all[j] : null;
-  if (p && p.side === l.side && sameCard(p.card, l.card) && (/ entered the board at /.test(p.text) || (l.kind === 'blast' && p.kind === 'blast' && p.att === l.att))) return false;
-  return true;
+// ------------------------------------------------------------------ replay table
+// Every log entry lists the cards it moved (mv: card, side, from, to, place). A replay starts from the
+// table as it is now and undoes those moves backwards to get the table as it stood before any entry,
+// then plays each entry's moves forward, one animation per move. Older entries without moves fall
+// back to showing the cards where they are now.
+const ZONES = ['hand', 'play', 'discard', 'supply', 'removed', 'deck'];
+const moveCard = (m) => ({ id: m.c, side: m.s, type: m.ty, squad: m.q || null });
+function tableNow(v) {
+  const me = v.you, opp = E.other(me);
+  const blank = (sd, k) => Array.from({ length: k || 0 }, () => ({ id: null, side: sd }));
+  return {
+    [me]: { hand: v.me.hand.slice(), play: v.me.play.slice(), discard: v.me.discard.slice(), supply: v.me.supply.slice(), removed: (v.me.removed || []).slice(), deck: blank(me, v.me.deckCount) },
+    [opp]: { hand: v.them.hand ? v.them.hand.slice() : blank(opp, v.them.handCount), play: v.them.play.slice(), discard: (v.them.discard || []).slice(), supply: v.them.supply.slice(), removed: (v.them.removed || []).slice(), deck: blank(opp, v.them.deckCount) },
+  };
 }
-// The cards a replay entry plays from the hand, the inspiring card first when an Inspire is told with it.
-function playedCards(l, i, all) {
-  const out = [];
-  const ins = play.merged && play.merged[l.n];
-  if (ins && ins.card) out.push({ ...ins.card, side: ins.side, _k: l.n + ':i', _ins: true });
-  if (isPlayStart(l, i, all)) out.push({ ...l.card, side: l.side, _k: l.n + ':c' });
-  return out;
+// Take a card out of a zone: by id, at its recorded place if that matches, else any unknown card.
+function takeOut(list, id, at) {
+  let i = at != null && list[at] && list[at].id === id ? at : list.findIndex((c) => c.id === id);
+  if (i < 0) i = list.findIndex((c) => c.id === null);
+  if (i >= 0) list.splice(i, 1);
 }
-// What a side does with its cards in the round being replayed, in order: cards played from the
-// hand, cards inspired back to it, cards hunkered down into the supply. Each has a key, set in
-// play.flown once its animation has played.
-function inspiredCards(ins) {
-  const m = ins.text.match(/ inspired: (.+) returned to hand\.$/);
-  return m && m[1] !== 'nothing' ? m[1].split(', ').map((x) => labelCard(ins.side, x)).filter(Boolean) : [];
+function applyMove(T, m) {
+  const z = T[m.s];
+  if (!z) return;
+  takeOut(z[m.f], m.c, m.i);
+  z[m.t].push(moveCard(m));
 }
-function replayEvents(side) {
-  const out = [];
-  if (!play.active || !play.all) return out;
-  play.all.forEach((l, i) => {
-    if (i < (play.start || 0) || l.side !== side || l.round !== play.round) return;
-    const ins = play.merged && play.merged[l.n];
-    for (const c of playedCards(l, i, play.all)) {
-      out.push({ k: c._k, kind: 'play', card: c });
-      if (c._ins) out.push({ k: ins.n + ':r', kind: 'ret', cards: inspiredCards(ins) });
-    }
-    if (/ inspired: /.test(l.text) && !ins) out.push({ k: l.n + ':r', kind: 'ret', cards: inspiredCards(l) });
-    if (isHunker(l)) {
-      const m = l.text.match(/hunkered down with (.+) \(returned to supply\)\.$/);
-      const c = (l.card && { ...l.card, side }) || (m && labelCard(side, m[1]));
-      if (c) out.push({ k: l.n + ':h', kind: 'hunker', card: c });
-    }
-  });
-  return out;
+function undoMove(T, m) {
+  const z = T[m.s];
+  if (!z) return;
+  takeOut(z[m.t], m.c, z[m.t].length - 1);
+  const at = Math.min(m.i ?? z[m.f].length, z[m.f].length);
+  z[m.f].splice(at, 0, moveCard(m));
 }
-const isFlown = (k) => !!(play.flown && play.flown.has(k));
-// Cards still to leave the hand in the replayed round. A card waiting to be inspired back is still
-// in the play area, so its next play isn't counted yet.
-function replayHand(side) {
-  const out = [], skip = {};
-  for (const e of replayEvents(side)) {
-    if (isFlown(e.k)) continue;
-    if (e.kind === 'ret') { e.cards.forEach((c) => (skip[cardKey(c)] = (skip[cardKey(c)] || 0) + 1)); continue; }
-    const key = cardKey(e.card);
-    if (e.kind === 'play' && skip[key]) { skip[key]--; continue; }
-    out.push({ ...e.card, _k: e.k });
-  }
-  return out;
+// Whether every entry from n on records its moves (games played before the moves were recorded don't).
+const tableReplayable = (v, n) => v.log.filter((x) => x.n >= n).every((x) => Array.isArray(x.mv));
+// The cards as they were just before entry n.
+function tableAt(v, n) {
+  const T = tableNow(v);
+  const later = v.log.filter((x) => x.n >= n).sort((x, y) => y.n - x.n);
+  for (const x of later) for (const m of (x.mv || []).slice().reverse()) undoMove(T, m);
+  return T;
 }
-// A replayed round that is already over: its play area is rebuilt from the log, with the cards not
-// played yet held back as empty places for them to land in.
-function replayPlayArea(side, actual = []) {
-  const evs = replayEvents(side);
-  // Cards already in the play area before the replay starts: what is there now, less what the replay
-  // plays. Once their turn has ended the play area is cleared, and only the replay's cards show.
-  const out = [];
-  if (play.round === current.view.round) {
-    const rest = actual.slice();
-    for (const e of evs) if (e.kind === 'play') { const i = rest.findIndex((c) => sameCard(c, e.card)); if (i >= 0) rest.splice(i, 1); }
-    out.push(...rest.map((c) => ({ ...c, id: '' })));
-  }
-  for (const e of evs) {
-    if (e.kind === 'play') out.push({ ...e.card, id: '', _wait: !isFlown(e.k) });
-    if (e.kind === 'ret' && isFlown(e.k)) for (const c of e.cards) {
-      for (let i = out.length - 1; i >= 0; i--) if (!out[i]._wait && sameCard(out[i], c)) { out.splice(i, 1); break; }
-    }
-  }
-  return out;
+// The view with its card zones replaced by the replay's table.
+function tableView(v, T) {
+  const me = v.you, opp = E.other(me), A_ = T[me], B = T[opp];
+  const known = (list) => list.filter((c) => c.id);
+  return {
+    ...v,
+    me: { ...v.me, hand: known(A_.hand), play: known(A_.play), discard: known(A_.discard), supply: known(A_.supply), removed: known(A_.removed), deckCount: A_.deck.length },
+    them: {
+      ...v.them,
+      handCount: B.hand.length,
+      hand: play.oppOpen && B.hand.every((c) => c.id) ? B.hand.slice() : null,
+      handIds: B.hand.map((c) => c.id),
+      play: known(B.play), discard: known(B.discard), discardCount: B.discard.length, supply: known(B.supply),
+      removed: known(B.removed), removedCount: B.removed.length, deckCount: B.deck.length,
+    },
+  };
 }
-const pastRound = () => play.active && play.round && current.view && play.round < current.view.round;
 
-// Cards in this side's play area that the replay is still to play this round.
-function pendingPlays(side) {
-  if (!play.active || !play.all || !current.view || side === current.view.you) return [];
-  const v = current.view, out = [];
-  play.all.forEach((l, i) => {
-    if (i < (play.start || 0) || l.side !== side || l.round !== v.round) return;
-    out.push(...playedCards(l, i, play.all).filter((c) => !(play.flown && play.flown.has(c._k))));
-  });
-  return out;
+// Where a card is on screen in a zone: the card itself, or the pile it sits in.
+const zoneEl = (side, z) => document.querySelector(`#app [data-zone="${side}-${z}"]`);
+function cardSpot(m, zone, card) {
+  const z = zoneEl(m.s, zone);
+  if (!z) return null;
+  if (zone === 'discard' || zone === 'deck') return z.querySelector('.card, .cardback, .pileempty') || z;
+  const el = z.querySelector(`[data-card="${m.c}"]`) || z.querySelector(`[data-mid="${m.c}"]`);
+  if (el) return el.closest('.ohc') || el;
+  if (zone === 'supply') return supplySpot(m.s, card)?.el || z;
+  if (zone === 'hand') { const all = z.querySelectorAll('.card, .cardback'); return all.length ? all[all.length - 1] : z; }
+  return z;
 }
+// A card that goes into, or comes out of, a hand nobody may look at (or a deck) travels face down.
+const hiddenHand = (side) => side !== current.view.you && !play.oppOpen;
+const faceDownMove = (m) => m.f === 'deck' || m.t === 'deck' || (m.t === 'hand' && hiddenHand(m.s));
+
+// Play an entry's card moves in order. Moves of the same kind in a row (a bolster, a deal, the end
+// of a turn) go together, one card after another.
+async function playMoves(moves) {
+  if (!play.table || !moves.length) return;
+  // Your own moves, watched live, already moved on your screen as you made them.
+  if (play.skip || reduceMotion() || play.instant) { moves.forEach((m) => applyMove(play.table, m)); renderGame(); return; }
+  const groups = [];
+  for (const m of moves) {
+    const g = groups[groups.length - 1];
+    if (g && g[0].s === m.s && g[0].f === m.f && g[0].t === m.t) g.push(m);
+    else groups.push([m]);
+  }
+  for (const g of groups) {
+    if (play.skip) { g.forEach((m) => applyMove(play.table, m)); renderGame(); continue; }
+    if (g[0].f === 'discard' && g[0].t === 'deck') {
+      await deckShuffleFx(g[0].s, true);
+      g.forEach((m) => applyMove(play.table, m));
+      renderGame();
+      continue;
+    }
+    if (g[0].t === 'removed' && g[0].ty !== 'FogOfWar') {
+      for (const m of g) await casualtyFx({ n: 0, side: m.s, zone: m.f, card: moveCard(m) }, () => { applyMove(play.table, m); renderGame(); });
+      continue;
+    }
+    await flyMoves(g);
+  }
+}
+// One group of moves: bring both ends on screen, then each card lifts from where it is and lands
+// where it goes.
+async function flyMoves(g) {
+  const { s, f, t } = g[0];
+  await showEls(zoneEl(s, f) || cardSpot(g[0], f, moveCard(g[0])), zoneEl(s, t));
+  const from = g.map((m) => cardSpot(m, f, moveCard(m))?.getBoundingClientRect());
+  const back = g.map(faceDownMove);
+  g.forEach((m) => applyMove(play.table, m));
+  renderGame();
+  // If the redraw moved the landing spot off screen, bring it back before anything flies.
+  const firstTo = cardSpot(g[0], t, moveCard(g[0]));
+  if (firstTo) { const r = firstTo.getBoundingClientRect(), c = clearArea(); if (r.top < c.top || r.bottom > c.bottom) await showEls(firstTo); }
+  const lands = g.map((m) => cardSpot(m, t, moveCard(m)));
+  const hidden = new Set(lands.filter(Boolean));
+  hidden.forEach((el) => (el.style.visibility = 'hidden'));
+  await Promise.all(g.map((m, i) => {
+    const el = lands[i];
+    const r0 = from[i];
+    const to = el ? el.getBoundingClientRect() : r0 ? { left: r0.left, top: r0.top - 90, width: r0.width } : null;
+    const src = r0 || to;
+    if (!src || !to) return Promise.resolve();
+    return flyCard(moveCard(m), src, to, { delay: i * 160, dur: 640, back: back[i], fade: !el }).then(() => {
+      if (el && hidden.has(el)) { el.style.visibility = ''; hidden.delete(el); pop(el); }
+    });
+  }));
+  hidden.forEach((el) => (el.style.visibility = ''));
+  await wait(120);
+}
+
 const roundTrip = (l) => !!(l.card && l.ctx && Array.isArray(l.ctx.path) && l.ctx.path.length && l.ctx.from === l.ctx.to);
 const worthAnimating = (v, l) => roundTrip(l) || isTheirs(v, l) || !!l.dice || R.hasBoardFx(l) || !!fogMove(l);
 
@@ -1415,8 +1458,9 @@ function boardView() {
   const v = current.view;
   if (!play.active || !play.board) return v;
   const b = play.board;
-  const bv = { ...v, units: b.units, control: b.control, targets: b.targets, round: play.round || v.round };
+  let bv = { ...v, units: b.units, control: b.control, targets: b.targets, round: play.round || v.round };
   bv.points = { US: E.objectivePoints(bv, 'US'), DE: E.objectivePoints(bv, 'DE') };
+  if (play.table) bv = tableView(bv, play.table);
   return bv;
 }
 
@@ -1467,19 +1511,7 @@ function pile(kind, side, v) {
 }
 
 function playRow(cards, side) {
-  if (current.view && side !== current.view.you && play.active && play.all) {
-    const list = replayPlayArea(side, cards);
-    const html = list.map((c) => (c._wait ? tinyCard(c).replace('class="card tiny', `data-pk="${cardKey(c)}" class="pendplay card tiny`) : tinyCard(c))).join('');
-    return `<div class="playrow" data-zone="${side}-play">${list.length ? html : '<span class="muted small">Nothing played yet</span>'}</div>`;
-  }
-  // During a replay, cards the replay hasn't reached yet are held back: each one flies in from the hand when played.
-  const wait = pendingPlays(side);
-  const hide = new Set();
-  for (const p of wait) {
-    for (let i = cards.length - 1; i >= 0; i--) if (!hide.has(i) && sameCard(cards[i], p)) { hide.add(i); break; }
-  }
-  const html = cards.map((c, i) => (hide.has(i) ? tinyCard(c).replace('class="card tiny', `data-pk="${cardKey(c)}" class="pendplay card tiny`) : tinyCard(c))).join('');
-  return `<div class="playrow" data-zone="${side}-play">${cards.length ? html : '<span class="muted small">Nothing played yet</span>'}</div>`;
+  return `<div class="playrow" data-zone="${side}-play">${cards.length ? cards.map((c) => tinyCard(c)).join('') : '<span class="muted small">Nothing played yet</span>'}</div>`;
 }
 
 // Inspire on the main screen: your play area, with the cards you may return glowing.
@@ -1547,20 +1579,19 @@ function oppHand(v, opp, n) {
   if (v.them.hand) {
     // The hand turns face up once per turn: every card is a two-sided card that flips over in place.
     // The flip's progress is kept, so a redraw partway through carries on instead of starting over.
+    if (play.table) return `<div class="hand opp open" data-zone="${opp}-hand">${v.them.hand.map((c, i) => `<div class="ohc" style="--i:${i}"><div class="flip">${A.cardFace(c)}${cardBack(opp, 'full ohback')}</div></div>`).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
     const key = current.game.id + '-' + v.round + '-' + v.active;
     if (!ui.oppFlip || ui.oppFlip.key !== key) ui.oppFlip = { key, state: ui.holdOppFlip ? 'hold' : 'go', t0: performance.now() };
     const f = ui.oppFlip;
     const gone = performance.now() - f.t0;
     const cls = f.state === 'hold' ? 'flipback' : f.state === 'go' && gone < 2000 && !reduceMotion() ? 'flipping' : '';
     if (f.state === 'go' && gone >= 2000) f.state = 'done';
-    const extra = replayHand(opp);
-    const cards = v.them.hand.concat(pendingCas(opp).map((c) => c.card), extra);
-    const base = cards.length - extra.length;
-    return `<div class="hand opp open ${cls}" style="--off:${cls === 'flipping' ? -Math.round(gone) : 0}ms" data-zone="${opp}-hand">${cards.map((c, i) => `<div class="ohc" style="--i:${i}"${i >= base ? ` data-hk="${cardKey(c)}"` : ''}><div class="flip">${A.cardFace(i >= base ? { ...c, id: '' } : c)}${cardBack(opp, 'full ohback')}</div></div>`).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
+    const cards = v.them.hand.concat(pendingCas(opp).map((c) => c.card));
+    return `<div class="hand opp open ${cls}" style="--off:${cls === 'flipping' ? -Math.round(gone) : 0}ms" data-zone="${opp}-hand">${cards.map((c, i) => `<div class="ohc" style="--i:${i}"><div class="flip">${A.cardFace(c)}${cardBack(opp, 'full ohback')}</div></div>`).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
   }
-  // During a replay their hand also holds the cards the replay is still to play, face down.
-  const extra = replayHand(opp);
-  const backs = Array.from({ length: n }, () => cardBack(opp, 'full')).concat(extra.map((c) => cardBack(opp, 'full').replace('class="cardback', `data-hk="${cardKey(c)}" class="cardback`)));
+  // During a replay each face-down card carries its id, so a card can fly from its own place.
+  const ids = v.them.handIds || [];
+  const backs = Array.from({ length: n }, (_, i) => (ids[i] ? cardBack(opp, 'full').replace('class="cardback', `data-mid="${ids[i]}" class="cardback`) : cardBack(opp, 'full')));
   return `<div class="hand opp" data-zone="${opp}-hand">${backs.join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
 }
 
@@ -1781,7 +1812,7 @@ function captureCards() {
     for (const c of cv.me[z] || []) out.where[c.id] = `${cv.you}-${z}`;
     for (const c of cv.them[z] || []) out.where[c.id] = `${opp}-${z}`;
   }
-  out.oppHand = document.querySelectorAll('#app .hand.opp > .cardback:not([data-hk]), #app .hand.opp .ohc:not([data-hk])').length;
+  out.oppHand = document.querySelectorAll('#app .hand.opp > .cardback, #app .hand.opp .ohc').length;
   out.you = current.view.you;
   out.oppRemoved = current.view.them ? current.view.them.removedCount || 0 : 0;
   return out;
@@ -1811,7 +1842,7 @@ function flingAway(info) {
 }
 
 // A discard pile shuffled into a new deck: the discards slide over onto the deck, which riffles.
-async function deckShuffleFx(side) {
+async function deckShuffleFx(side, stay) {
   const deck = document.querySelector(`#app [data-zone="${side}-deck"]`);
   const disc = document.querySelector(`#app [data-zone="${side}-discard"]`);
   if (!deck || reduceMotion()) return;
@@ -1847,7 +1878,7 @@ async function deckShuffleFx(side) {
   cards.forEach((c) => c.remove());
   deck.classList.remove('fogland'); void deck.offsetWidth; deck.classList.add('fogland');
   setTimeout(() => tag.remove(), 400);
-  await returnTo(back);
+  if (!stay) await returnTo(back);
 }
 
 // Opening shuffle: your deck riffles in the middle of the screen, squares up, and drops onto
@@ -2001,7 +2032,7 @@ async function showEls(...els) {
 const czoom = (el) => (el.offsetWidth ? el.getBoundingClientRect().width / el.offsetWidth : 1) || 1;
 
 function animateCards(before) {
-  if (ui.skipAnim) return;
+  if (ui.skipAnim || play.table) return; // a replay animates its own card moves
   const v = current.view;
   if (!v || reduceMotion() || before.you !== v.you || !Object.keys(before.cards).length) return;
   const zoneRect = (z) => { const el = document.querySelector(`#app [data-zone="${z}"]`); return el ? el.getBoundingClientRect() : before.zones[z]; };
@@ -2015,7 +2046,6 @@ function animateCards(before) {
     const b = el.getBoundingClientRect();
     let a = before.cards[id] ? before.cards[id].r : null;
     if (!a && el.closest('#hand')) { draws.push([el, v.you]); continue; }
-    if (!a && el.closest('[data-hk]')) continue;
     if (!a && el.closest('.hand.opp')) {
       // Their hand turning face up isn't a draw: only cards beyond what they held come off the deck.
       const faces = [...document.querySelectorAll('#app .hand.opp .ohc .flip > .card')];
@@ -2062,7 +2092,7 @@ function animateCards(before) {
     });
   }
   // The opponent drew face-down cards: the newest backs in their hand come from their deck.
-  const backs = [...document.querySelectorAll('#app .hand.opp > .cardback:not([data-hk])')];
+  const backs = [...document.querySelectorAll('#app .hand.opp > .cardback')];
   const drawnBacks = backs.length && !v.them.hand ? Math.max(0, backs.length - before.oppHand) : 0;
   backs.slice(backs.length - drawnBacks).forEach((el) => draws.push([el, E.other(v.you)]));
   // A huge redraw (new game) only deals the cards; the rest just appears.
@@ -2278,6 +2308,7 @@ function cancelPlayback() {
   play.board = null; play.aim = null; play.attacker = null;
   play.pendingCas = [];
   play.hold = null;
+  play.table = null;
 }
 
 function startPlayback(entries, recap, label, start = 0) {
@@ -2299,11 +2330,14 @@ async function runPlayback(entries, recap, label, start) {
   const v = current.view;
   // Your own bid choices play no step of their own, so they don't count toward the step numbers.
   entries = entries.filter((l) => !(l.side === v.you && /initiative card\.$/.test(l.text)));
-  // A catch-up skips the bidding back-and-forth and any orders that were taken back.
-  if (recap) entries = entries.filter((l) => !/initiative card\.$/.test(l.text) && !/took back their last action\.$/.test(l.text) && !/ ended their turn\.$/.test(l.text));
-  // An Inspire is told together with what the inspired unit then did.
+  // When every entry records its card moves, the cards are replayed too (see tableAt).
+  const tableOk = entries.length > 0 && tableReplayable(v, entries[0].n);
+  // A catch-up skips the bidding back-and-forth and any orders that were taken back. The end of a
+  // turn stays when cards are replayed: that is when the played and unplayed cards are discarded.
+  if (recap) entries = entries.filter((l) => !/initiative card\.$/.test(l.text) && !/took back their last action\.$/.test(l.text) && (tableOk || !/ ended their turn\.$/.test(l.text)));
+  // In an older game an Inspire is told together with what the inspired unit then did.
   play.merged = start > 0 && play.merged ? play.merged : {}; // going Back keeps the pairing
-  if (recap) {
+  if (recap && !tableOk) {
     const drop = new Set();
     entries.forEach((l, i) => {
       const m = l.text.match(/inspired: (.+) returned to hand\.$/);
@@ -2319,16 +2353,17 @@ async function runPlayback(entries, recap, label, start) {
   if (!entries.length || start >= entries.length) { renderGame(); seen.points = { ...v.points }; return; }
   const token = ++play.token;
   const queue = entries.slice(start);
-  Object.assign(play, { active: true, recap, label, skip: false, all: entries, start, flown: new Set(), queue: queue.slice(), pos: start - 1, cur: -1, idx: entries.slice(0, start).filter((l) => !silentStep(l)).length, total: entries.filter((l) => !silentStep(l)).length, lastN: entries[entries.length - 1].n });
+  Object.assign(play, { active: true, recap, label, skip: false, all: entries, start, table: tableOk ? tableAt(v, queue[0].n) : null, oppOpen: false, queue: queue.slice(), pos: start - 1, cur: -1, idx: entries.slice(0, start).filter((l) => !silentStep(l)).length, total: entries.filter((l) => !silentStep(l)).length, lastN: entries[entries.length - 1].n });
   play.pendingTheirBid = !recap && queue.some((l) => l.side === E.other(v.you) && /initiative card\.$/.test(l.text));
   play.board = R.boardBefore(v, queue[0].n);
   play.round = queue[0].round;
   play.side = queue[0].reveal ? null : queue[0].side;
   trails = [];
   // Cards lost from a hand stay in view until their hit is shown, so the dice aren't spoiled.
-  play.pendingCas = queue.map((l) => casualtyOf(v, l)).filter((c) => c && c.zone === 'hand');
-  // A new round inside the replay: hold the freshly drawn hands back until that point, then deal them.
-  play.hold = queue.some((l) => /^Round \d+ begins/.test(l.text)) ? { mine: v.me.hand.map((c) => c.id), opp: v.them.handCount } : null;
+  // Older games: cards lost from a hand stay in view until their hit is shown, and a new round's
+  // hands are held back until it is dealt. (With replayed cards the table already shows both.)
+  play.pendingCas = tableOk ? [] : queue.map((l) => casualtyOf(v, l)).filter((c) => c && c.zone === 'hand');
+  play.hold = !tableOk && queue.some((l) => /^Round \d+ begins/.test(l.text)) ? { mine: v.me.hand.map((c) => c.id), opp: v.them.handCount } : null;
   seen.points = { ...boardView().points };
   ui.mode = null; ui.sel = null; ui.cardSel = null;
   renderGame();
@@ -2342,6 +2377,7 @@ async function runPlayback(entries, recap, label, start) {
     if (!current.view.log.some((x) => x.n === l.n)) continue; // taken back with Undo
     if (silentStep(l)) {
       if (play.skip) { if (isDeal(l)) play.hold = null; continue; }
+      if (play.table) { try { await playEntry(l); } catch (e) { console.error(e); } continue; }
       try {
         if (isDeal(l)) { if (play.hold) { play.round = l.round; play.hold = null; renderGame(); await wait(1500); } }
         else await deckShuffleFx(l.side);
@@ -2352,44 +2388,27 @@ async function runPlayback(entries, recap, label, start) {
     play.cur = play.pos;
     if (play.skip) continue;
     try { await playEntry(l); } catch (e) { console.error(e); }
-    // The reveal has its own Done button, so it needs no Next.
-    if (play.recap && !l.reveal && token === play.token && !play.skip && document.querySelector('.recapbar.show')) await gate();
+    // One Next per card played: the entries of one order (a unit entering the board, then its
+    // action) play straight through, and the end of a turn plays on its own. The reveal has its own Done.
+    const next = play.queue.find((x) => current.view.log.some((y) => y.n === x.n) && !silentStep(x));
+    const sameOrder = play.table && next && l.q != null && next.q === l.q && next.side === l.side;
+    const routine = play.table && / ended their turn\.$/.test(l.text);
+    if (play.recap && !l.reveal && !sameOrder && !routine && token === play.token && !play.skip && document.querySelector('.recapbar.show')) await gate();
     // Only silent steps left (a deal or a shuffle): put the caption away so they play on a clear screen.
     if (play.recap && play.queue.length && play.queue.every(silentStep)) hideBar();
   }
   if (token !== play.token) return;
   hideBar();
-  // Cards the replay laid in their play area that have since gone to their discard pile slide there.
-  const opp = E.other(current.view.you);
-  const shown = [...document.querySelectorAll(`#app [data-zone="${opp}-play"] .card.tiny:not(.pendplay)`)].map((el) => ({ r: el.getBoundingClientRect(), html: el.outerHTML, el }));
-  const actualPlay = (current.view.them.play || []).length;
-  const toDiscard = !play.skip && !reduceMotion() && shown.length > actualPlay ? shown.slice(actualPlay) : [];
   play.active = false;
   play.board = null; play.aim = null; play.attacker = null;
   play.pendingCas = [];
   play.hold = null;
+  play.table = null;
+  play.oppOpen = false;
   dropLinger();
   if (token !== play.token) return;
   play.skip = false; // later animations outside a replay run in full
   renderGame();
-  if (toDiscard.length) {
-    const pileEl = document.querySelector(`#app [data-zone="${opp}-discard"]`);
-    if (pileEl) {
-      const d = pileEl.getBoundingClientRect();
-      await Promise.all(toDiscard.map((s, i) => {
-        const g = document.createElement('div');
-        g.innerHTML = s.html;
-        const el = g.firstElementChild;
-        el.classList.remove('cardland');
-        Object.assign(el.style, { position: 'fixed', left: s.r.left + 'px', top: s.r.top + 'px', margin: 0, zIndex: 60, pointerEvents: 'none', transformOrigin: 'top left', visibility: 'visible' });
-        document.body.appendChild(el);
-        return new Promise((res) => (el.animate([
-          { transform: 'translate(0,0) scale(1)', opacity: 1 },
-          { transform: `translate(${d.left - s.r.left}px,${d.top - s.r.top}px) scale(${Math.min(1, d.width / s.r.width)})`, opacity: 0.4 },
-        ], { duration: 560, delay: i * 90, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }).onfinish = () => { el.remove(); res(); }));
-      }));
-    }
-  }
   seen.points = { ...current.view.points };
   maybeVictory();
 }
@@ -2606,20 +2625,29 @@ async function playEntry(l) {
   const v = current.view;
   const mine = l.side === v.you;
   const captions = !mine || play.recap;
-  const ins = play.merged && play.merged[l.n];
+  const ins = !play.table && play.merged && play.merged[l.n];
   const text = (ins ? inspireLead(ins) + ' ' : '') + tell(l, v.tiles);
   dropLinger();
   if (play.aim) { play.aim = null; play.attacker = null; refreshBoard({ bars: false }); }
   play.round = l.round;
   play.side = l.reveal ? null : l.side;
   trails = [];
+  const moves = play.table ? (l.mv || []).slice() : [];
+  play.instant = mine && !play.recap;
+  if (play.table) {
+    // Their hand is face up while they are taking their turn, face down for a reveal or a deal.
+    if (!isShuffle(l)) play.oppOpen = l.side === E.other(v.you) && !l.reveal && !isDeal(l);
+    play.table = tableAt(v, l.n);
+    renderGame();
+  }
   await syncBoard(R.boardBefore(v, l.n));
 
   if (l.reveal) {
     hideBar(); // the reveal screen carries its own Done button
     await showReveal(l);
     document.querySelector('.bidtray.temp')?.remove();
-    return afterFx(l);
+    await afterFx(l);
+    return playMoves(moves); // the bid cards go to the discard piles
   }
   if (/initiative card\.$/.test(l.text)) {
     if (mine) return;
@@ -2627,18 +2655,10 @@ async function playEntry(l) {
     setCaption({ side: l.side, text: `${SIDE_LABEL[l.side]} ${/changed/.test(l.text) ? 'switched their' : /took back/.test(l.text) ? 'took back their' : 'placed an'} initiative bid${/took back/.test(l.text) ? '' : ', face down'}.` });
     return wait(2200);
   }
-  if (!mine && !play.skip) {
-    const i = play.all ? play.all.indexOf(l) : -1;
-    const cards = i >= 0 ? playedCards(l, i, play.all) : [];
-    if (cards.length || ins) {
-      if (captions) setCaption({ side: l.side, text: l.dice ? text.split(' (needed')[0] + '.' : text });
-      // An Inspire told with what it set off: the inspiring card is played, the inspired cards go back
-      // to the hand, then the inspired card is played again.
-      const first = cards.filter((c) => c._ins), rest = cards.filter((c) => !c._ins);
-      if (first.length) await flyToPlay(l, first);
-      if (ins) await flyInspire(ins);
-      if (rest.length) await flyToPlay(l, rest);
-    }
+  if (play.table && (isDeal(l) || isShuffle(l))) {
+    if (captions && isDeal(l)) setCaption({ side: null, text: `Round ${l.round} begins. Both sides draw 4 cards.` });
+    await playMoves(moves);
+    return isDeal(l) ? wait(400) : null;
   }
   if (/^Round \d+ begins/.test(l.text) && play.hold) {
     if (captions) setCaption({ side: null, text: `Round ${l.round} begins. Both sides draw 4 cards.` });
@@ -2646,8 +2666,14 @@ async function playEntry(l) {
     renderGame();
     return wait(play.recap ? 1400 : 2200);
   }
+  const ended = / ended their turn\.$/.test(l.text);
+  const say = ended && l.side !== v.you ? `${SIDE_LABEL[l.side]} ended their turn. Their played and unplayed cards go to their discard pile.` : text;
+  if (captions) setCaption({ side: l.side, text: l.dice ? say.split(' (needed')[0] + '.' : say });
+  const t0 = performance.now();
+  // The card leaves the hand first: into the play area, or back to the supply when hunkering down.
+  if (moves.length && moves[0].s === l.side && moves[0].f === 'hand' && (moves[0].t === 'play' || moves[0].t === 'supply')) await playMoves([moves.shift()]);
+
   if (l.dice) {
-    if (captions) setCaption({ side: l.side, text: text.split(' (needed')[0] + '.' });
     await showBoard(entryTiles(l));
     play.attacker = l.att || null;
     refreshBoard({ bars: false });
@@ -2658,44 +2684,23 @@ async function playEntry(l) {
     else play.attacker = null;
     await afterFx(l, true);
     // Now the outcome can be told: the whole story, without the dice numbers.
-    if (captions) setCaption({ side: l.side, text: text.replace(/ \(needed [^)]*\)/, '') });
-    const cas = casualtyOf(v, l);
-    if (cas && !play.skip) await casualtyFx(cas);
+    if (captions) setCaption({ side: l.side, text: say.replace(/ \(needed [^)]*\)/, '') });
+    if (play.table) await playMoves(moves); // a lost card is destroyed in front of you
+    else {
+      const cas = casualtyOf(v, l);
+      if (cas && !play.skip) await casualtyFx(cas);
+    }
     return captions ? readPause(700) : null;
   }
-  const fog = fogMove(l);
+  const fog = !play.table && fogMove(l);
   if (R.hasBoardFx(l) || roundTrip(l)) {
-    if (captions) setCaption({ side: l.side, text });
     await showBoard(entryTiles(l));
-    const t0 = performance.now();
     await animateFx(l, mine && !play.recap ? 750 : 1100);
     if (fog) await flyFog(fog.side, fog.n);
-    if (captions) await readPause(Math.max(600, readTime(text) - (performance.now() - t0)));
-    return;
-  }
-  if (fog) {
-    if (captions) setCaption({ side: l.side, text });
-    await flyFog(fog.side, fog.n);
-    if (captions) await readPause(500);
-    return;
-  }
-  if (!mine && !play.skip && (isHunker(l) || / bolstered: (?!nothing\.)/.test(l.text) || / inspired: (?!nothing ).+ returned to hand\.$/.test(l.text))) {
-    if (captions) setCaption({ side: l.side, text });
-    const t0 = performance.now();
-    if (isHunker(l)) await flyHunker(l);
-    else if (/ inspired: /.test(l.text)) await flyInspire(l);
-    else await flyTheirBolster(l);
-    if (captions) await readPause(Math.max(600, readTime(text) - (performance.now() - t0)));
-    return;
-  }
+  } else if (fog) await flyFog(fog.side, fog.n);
+  await playMoves(moves);
   if (!captions) return;
-  if (/ ended their turn\.$/.test(l.text) && l.side !== v.you) setCaption({ side: l.side, text: `${SIDE_LABEL[l.side]} ended their turn.` });
-  else setCaption({ side: l.side, text });
-  if (l.card && !mine) {
-    const bar = document.querySelector('.recapbar .rbtext');
-    if (bar) bar.insertAdjacentHTML('afterbegin', `<span class="rbcard">${tinyCard({ ...l.card, id: '' })}</span>`);
-  }
-  return readPause(/^Round \d+ begins/.test(l.text) ? 1500 : readTime(text));
+  return readPause(Math.max(ended ? 900 : 600, readTime(say) - (performance.now() - t0)));
 }
 
 // Their face-down bid drops into the bid tray. If the bids were already revealed, the tray is gone
@@ -2726,8 +2731,8 @@ function dropTheirBid(l) {
 // Bring the map back on screen before something happens on it.
 // A casualty: the lost card is pulled from where it was and destroyed in front of you.
 // Losing a card from a hand gets the full treatment: shake, red flash, stamp, torn in two.
-async function casualtyFx(c) {
-  if (reduceMotion()) { play.pendingCas = (play.pendingCas || []).filter((x) => x.n !== c.n); renderGame(); return; }
+async function casualtyFx(c, apply) {
+  if (reduceMotion()) { if (apply) apply(); else { play.pendingCas = (play.pendingCas || []).filter((x) => x.n !== c.n); renderGame(); } return; }
   const back = scrollAnchor();
   const me = current.view.you;
   const where = { hand: 'hand', discard: 'discard pile', deck: 'deck' }[c.zone];
@@ -2742,8 +2747,8 @@ async function casualtyFx(c) {
     src = el.getBoundingClientRect();
     faceDown = el.classList.contains('cardback');
     html = A.cardFace(c.card);
-    play.pendingCas = (play.pendingCas || []).filter((x) => x.n !== c.n);
-    renderGame();
+    if (apply) apply();
+    else { play.pendingCas = (play.pendingCas || []).filter((x) => x.n !== c.n); renderGame(); }
   } else {
     const pileEl = document.querySelector(`#app [data-zone="${c.side}-${c.zone}"]`);
     if (!pileEl) return;
@@ -2752,6 +2757,7 @@ async function casualtyFx(c) {
     src = { left: src.left, top: src.top, width: 70, height: 98 };
     html = tinyCard(c.card);
     faceDown = c.zone === 'deck';
+    if (apply) apply();
   }
   const big = c.zone === 'hand';
   const box = document.createElement('div');
@@ -2801,7 +2807,7 @@ async function casualtyFx(c) {
   }
   box.remove();
   setTimeout(() => tag.remove(), 600);
-  await returnTo(back);
+  if (!apply) await returnTo(back);
 }
 
 // After a side trip to show something elsewhere on the table, glide back to where you were.
@@ -2890,12 +2896,13 @@ function labelCard(side, label) {
   return type ? { side, type, squad: m[2] || null, id: '' } : null;
 }
 // One card flies from one spot to another on a gentle arc, landing at the target's size.
-function flyCard(card, from, to, { delay = 0, dur = 700, lift = 40 } = {}) {
+function flyCard(card, from, to, { delay = 0, dur = 700, lift = 40, back = false, fade = false } = {}) {
   const g = document.createElement('div');
-  g.innerHTML = tinyCard({ ...card, id: '' });
+  g.innerHTML = back ? cardBack(card.side, 'pileback') : tinyCard({ ...card, id: '' });
   const el = g.firstElementChild;
   el.classList.add('flying', 'playfly');
   Object.assign(el.style, { position: 'fixed', left: from.left + 'px', top: from.top + 'px', margin: 0, zIndex: 65, pointerEvents: 'none', transformOrigin: 'top left', opacity: 0 });
+  if (back) Object.assign(el.style, { width: '70px', height: '98px' });
   document.body.appendChild(el);
   const s0 = Math.max(0.5, from.width / 70), s1 = Math.max(0.5, to.width / 70);
   const dx = to.left - from.left, dy = to.top - from.top;
@@ -2904,34 +2911,11 @@ function flyCard(card, from, to, { delay = 0, dur = 700, lift = 40 } = {}) {
       { transform: `translate(0,0) rotate(0) scale(${s0})`, opacity: 1, offset: 0 },
       { transform: `translate(${dx * 0.15}px,${dy * 0.15 - lift}px) rotate(-6deg) scale(${s0 * 1.08})`, opacity: 1, offset: 0.3 },
       { transform: `translate(${dx * 0.7}px,${dy * 0.7 - lift * 0.6}px) rotate(4deg) scale(${(s0 + s1) / 2})`, opacity: 1, offset: 0.7 },
-      { transform: `translate(${dx}px,${dy}px) rotate(0) scale(${s1})`, opacity: 1, offset: 1 },
+      { transform: `translate(${dx}px,${dy}px) rotate(0) scale(${s1})`, opacity: fade ? 0 : 1, offset: 1 },
     ], { duration: dur, delay, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => { el.remove(); res(); };
   });
 }
 const pop = (el) => { if (!el) return; el.classList.remove('cardland'); void el.offsetWidth; el.classList.add('cardland'); };
-// The card in a hand that the replay is about to play: one it added for that card, if there is one.
-function handCardEl(side, card) {
-  const h = document.querySelector(`#app [data-zone="${side}-hand"]`);
-  if (!h) return null;
-  return h.querySelector(`[data-hk="${cardKey(card)}"]:not(.leaving)`);
-}
-function liftFromHand(el) {
-  if (!el) return null;
-  const r = el.getBoundingClientRect();
-  el.classList.add('leaving');
-  el.style.visibility = 'hidden';
-  return { left: r.left, top: r.top, width: r.width, height: r.height };
-}
-// A card going back into a hand during a replay: a place for it, face down or face up as the hand is.
-function addToHand(side, card) {
-  const h = document.querySelector(`#app [data-zone="${side}-hand"]`);
-  if (!h) return;
-  h.querySelector(':scope > p.muted')?.remove();
-  const open = h.classList.contains('open');
-  const html = open ? `<div class="ohc" data-hk="${cardKey(card)}"><div class="flip">${A.cardFace({ ...card, id: '' })}${cardBack(side, 'full ohback')}</div></div>` : cardBack(side, 'full').replace('class="cardback', `data-hk="${cardKey(card)}" class="cardback`);
-  h.insertAdjacentHTML('beforeend', html);
-  fitHands();
-}
 // Where cards leave a hand from: the face-down hand, or its last card when it is face up.
 function handSpot(side) {
   const h = document.querySelector(`#app [data-zone="${side}-hand"]`);
@@ -2955,123 +2939,6 @@ function supplySpot(side, card) {
   const r = el.getBoundingClientRect();
   return { left: r.left, top: r.top, width: Math.min(r.width, 70), height: r.height, el };
 }
-// The opponent plays a card: it leaves their hand face up and lands in their play area.
-async function flyToPlay(l, cards) {
-  const done = () => cards.forEach((c) => play.flown.add(c._k));
-  if (reduceMotion()) { done(); revealPlayed(l.side, cards); return; }
-  const row = document.querySelector(`#app [data-zone="${l.side}-play"]`);
-  const hand = document.querySelector(`#app [data-zone="${l.side}-hand"]`);
-  if (!row || !hand) { done(); return; }
-  await showEls(hand, row);
-  const jobs = cards.map((c, k) => {
-    const slot = row.querySelector(`.pendplay[data-pk="${cardKey(c)}"]:not(.claimed)`);
-    if (slot) slot.classList.add('claimed');
-    const rowR = row.getBoundingClientRect();
-    const to = slot ? slot.getBoundingClientRect() : { left: rowR.left, top: rowR.top, width: 70 };
-    const srcEl = handCardEl(l.side, c);
-    if (srcEl) srcEl.classList.add('leaving');
-    return wait(k * 380).then(() => {
-      const from = liftFromHand(srcEl) || handSpot(l.side);
-      return flyCard(c, from, to, { dur: 680 });
-    }).then(() => {
-      srcEl?.remove();
-      if (slot) { slot.classList.remove('pendplay', 'claimed'); slot.removeAttribute('data-pk'); pop(slot); }
-    });
-  });
-  await Promise.all(jobs);
-  done();
-  await wait(150);
-}
-// Inspire: the named cards lift out of the play area and go back into the hand. A card the replay
-// is going to play again stays hidden in the play area until it does.
-async function flyInspire(l) {
-  const m = l.text.match(/ inspired: (.+) returned to hand\.$/);
-  const cards = m && m[1] !== 'nothing' ? m[1].split(', ').map((x) => labelCard(l.side, x)).filter(Boolean) : [];
-  const row = document.querySelector(`#app [data-zone="${l.side}-play"]`);
-  const hand = document.querySelector(`#app [data-zone="${l.side}-hand"]`);
-  const finish = () => play.flown && play.flown.add(l.n + ':r');
-  if (!cards.length || !row || !hand || reduceMotion()) { finish(); return; }
-  await showEls(hand, row);
-  const past = true; // the play area is always rebuilt during a replay
-  const pend = pendingPlays(l.side);
-  const taken = new Set();
-  const jobs = cards.map((c, k) => {
-    let el = null;
-    if (past) {
-      // The rebuilt play area: the last shown copy of the card.
-      el = [...row.querySelectorAll('.card.tiny:not(.pendplay)')].reverse().find((e) => !taken.has(e) && e.querySelector('.t')?.textContent === E.CARD_TYPES[c.type].name && (!c.squad || e.querySelector(`.sq${c.squad}`)));
-    } else {
-      // Only a copy the replay plays again is still in the play area now; otherwise it left from the row.
-      const want = pend.filter((p) => sameCard(p, c)).length;
-      const hidden = row.querySelectorAll(`.pendplay[data-pk="${cardKey(c)}"]`).length;
-      el = want > hidden ? [...row.querySelectorAll('.card.tiny:not(.pendplay)')].reverse().find((e) => {
-        const id = e.dataset.card, list = l.side === current.view.you ? current.view.me.play : current.view.them.play;
-        return !taken.has(e) && sameCard(list.find((x) => x.id === id), c);
-      }) : null;
-    }
-    if (el) taken.add(el);
-    const r = (el || row).getBoundingClientRect();
-    const from = el ? r : { left: r.left, top: r.top, width: 70 };
-    if (el) { if (past) el.style.visibility = 'hidden'; else { el.classList.add('pendplay'); el.dataset.pk = cardKey(c); } }
-    const to = handSpot(l.side);
-    return flyCard(c, from, to, { delay: k * 300, dur: 700, lift: 34 }).then(() => {
-      if (past && el) el.remove();
-      addToHand(l.side, c);
-    });
-  });
-  await Promise.all(jobs);
-  finish();
-  await wait(250);
-}
-function revealPlayed(side, cards) {
-  const row = document.querySelector(`#app [data-zone="${side}-play"]`);
-  if (!row) return;
-  for (const c of cards) row.querySelector(`.pendplay[data-pk="${cardKey(c)}"]`)?.classList.remove('pendplay');
-}
-// Hunker down: the card goes from their hand back into their supply.
-async function flyHunker(l) {
-  const m = l.text.match(/hunkered down with (.+) \(returned to supply\)\.$/);
-  const card = (l.card && { ...l.card, side: l.side }) || (m && labelCard(l.side, m[1]));
-  const finish = () => play.flown && play.flown.add(l.n + ':h');
-  if (!card || reduceMotion()) return finish();
-  const hand = document.querySelector(`#app [data-zone="${l.side}-hand"]`);
-  let dst = supplySpot(l.side, card);
-  if (!hand || !dst) return finish();
-  await showEls(hand, dst.el);
-  dst = supplySpot(l.side, card);
-  const srcEl = handCardEl(l.side, card);
-  const src = liftFromHand(srcEl) || handSpot(l.side);
-  await flyCard(card, src, dst, { dur: 760, lift: 30 });
-  srcEl?.remove();
-  finish();
-  pop(dst.el);
-  await wait(350);
-}
-// Bolster: the named cards lift off their supply one after another and land on their discard pile.
-async function flyTheirBolster(l) {
-  const m = l.text.match(/ bolstered: (.+)\.$/);
-  const cards = m ? m[1].split(', ').map((x) => labelCard(l.side, x)).filter(Boolean) : [];
-  const pileEl = document.querySelector(`#app [data-zone="${l.side}-discard"]`);
-  if (!cards.length || !pileEl || reduceMotion()) return;
-  const back = scrollAnchor();
-  const s0 = supplySpot(l.side, cards[0]);
-  if (!s0) return;
-  const pr = pileEl.getBoundingClientRect();
-  await bringIntoView(Math.min(s0.top, pr.top), Math.max(s0.top + s0.height, pr.bottom), 70);
-  const dst = pileEl.getBoundingClientRect();
-  const to = { left: dst.left, top: dst.top, width: Math.min(dst.width, 70) };
-  await Promise.all(cards.map((c, i) => flyCard(c, supplySpot(l.side, c), to, { delay: i * 240, dur: 820, lift: 50 }).then(() => {
-    pileEl.classList.remove('fogland'); void pileEl.offsetWidth; pileEl.classList.add('fogland');
-  })));
-  const tag = document.createElement('div');
-  tag.className = 'fogtag';
-  tag.textContent = `+${cards.length} bolstered`;
-  Object.assign(tag.style, { left: dst.left + dst.width / 2 + 'px', top: dst.top - 6 + 'px' });
-  document.body.appendChild(tag);
-  setTimeout(() => tag.remove(), 1400);
-  await wait(700);
-}
-
 // A Fog of War card lifts off a supply and lands face up on that side's discard pile.
 async function flyFog(side, n = 1) {
   const pileEl = document.querySelector(`#app [data-zone="${side}-discard"]`);
