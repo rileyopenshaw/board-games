@@ -297,12 +297,12 @@ body.inacq main { padding: 0; max-width: none; }
 .acqlobby .foldbody .anew { margin-top: 0; }
 
 /* the lobby skyline at sunrise, after the 2023 box art */
-.acqlobby .ahero { background: linear-gradient(180deg, #2e7d86 0%, #79a99a 26%, #f2c66d 58%, #f39a4f 82%, #e0705a 100%); }
-.acqlobby .ahero h1 { top: calc(56px + env(safe-area-inset-top)); color: #fffaf0; text-shadow: 0 2px 0 rgba(150,70,40,.35), 0 6px 18px rgba(120,50,30,.35); letter-spacing: .1em; font-size: 44px; }
+.acqlobby .ahero { background: linear-gradient(180deg, #2a0f4f 0%, #4b2385 24%, #7a3fa8 46%, #b8559e 66%, #f08a6a 86%, #f7b26a 100%); }
+.acqlobby .ahero h1 { top: calc(56px + env(safe-area-inset-top)); color: #fffaf0; text-shadow: 0 2px 0 rgba(60,20,90,.45), 0 6px 18px rgba(40,10,70,.45); letter-spacing: .1em; font-size: 44px; }
 .acqlobby .ahero h1 small { color: #fff3dd; text-shadow: 0 1px 4px rgba(120,50,30,.4); }
-.acqlobby .ahero .sun { position: absolute; right: 22%; bottom: 70px; width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle, rgba(255,247,214,.95) 0%, rgba(255,226,150,.65) 30%, rgba(255,200,110,0) 70%); }
+.acqlobby .ahero .sun { position: absolute; right: 22%; bottom: 70px; width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle, rgba(255,240,214,.95) 0%, rgba(255,190,160,.6) 30%, rgba(240,140,170,0) 70%); }
 .acqlobby .ahero .clouds i { position: absolute; height: 46px; border-radius: 50%; opacity: var(--o);
-  background: radial-gradient(ellipse at 30% 60%, #fff1d6 0%, rgba(255,226,180,.8) 35%, rgba(255,200,140,0) 70%), radial-gradient(ellipse at 70% 45%, #ffe2b4 0%, rgba(255,190,120,0) 65%);
+  background: radial-gradient(ellipse at 30% 60%, #f3d6f0 0%, rgba(226,170,220,.75) 35%, rgba(200,140,210,0) 70%), radial-gradient(ellipse at 70% 45%, #ffd6c8 0%, rgba(240,160,190,0) 65%);
   animation: drift 18s ease-in-out infinite alternate; animation-delay: calc(var(--d) * -1); }
 @keyframes drift { to { transform: translateX(26px); } }
 .acqlobby .ahero .far { position: absolute; left: 0; right: 0; bottom: 18px; height: 130px; }

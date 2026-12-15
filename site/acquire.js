@@ -929,12 +929,12 @@ function farCity() {
     return s;
   };
   return `<svg class="farcity" viewBox="0 0 400 120" preserveAspectRatio="none" aria-hidden="true">
-    ${layer(7, 0, 40, 95, '#b97aa8', 0.45)}
-    ${layer(23, 0, 22, 62, '#5f8f9a', 0.55)}
+    ${layer(7, 0, 40, 95, '#9a63c4', 0.5)}
+    ${layer(23, 0, 22, 62, '#5b2f8f', 0.6)}
     <path d="M-10 92 C90 70 210 104 410 76" fill="none" stroke="#fff1cf" stroke-width="2.2" opacity=".7"/>
     <path d="M-10 96 C90 74 210 108 410 80" fill="none" stroke="#7c5c86" stroke-width="1.4" opacity=".6"/>
     <rect x="0" y="0" width="400" height="120" fill="url(#hazeg)"/>
-    <defs><linearGradient id="hazeg" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#ffd59a" stop-opacity="0"/><stop offset="1" stop-color="#ffcf9a" stop-opacity=".55"/></linearGradient></defs>
+    <defs><linearGradient id="hazeg" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#f0a0b8" stop-opacity="0"/><stop offset="1" stop-color="#f3a98a" stop-opacity=".5"/></linearGradient></defs>
   </svg>`;
 }
 
