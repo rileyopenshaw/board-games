@@ -2650,7 +2650,9 @@ async function playEntry(l) {
     await showReveal(l);
     document.querySelector('.bidtray.temp')?.remove();
     await afterFx(l);
-    return playMoves(moves); // the bid cards go to the discard piles
+    // The bid cards go to the discard piles without a flight of their own.
+    if (play.table && moves.length) { moves.forEach((m) => applyMove(play.table, m)); renderGame(); }
+    return;
   }
   if (/initiative card\.$/.test(l.text)) {
     if (mine) return;
