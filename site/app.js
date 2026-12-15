@@ -164,27 +164,34 @@ function bonsaiSVG(x, y, k = 0.82) {
 // A model aluminium canoe on two little wooden cradles: silver hull, the inside and thwarts
 // showing, yellow, red and blue stripes along the side and rivets on the gunwale.
 function canoeSVG(cx, y, k = 1) {
-  const far = 'M-120 -40 Q0 -42 120 -36', near = 'M-120 -40 Q0 -31 120 -36';
-  const hull = `${near} C116 -16 70 -6 0 -5 C-70 -6 -116 -18 -120 -40 Z`; // eslint-disable-line
-  const inside = `${near} Q0 -50 -120 -40 Z`.replace('Z', '');
-  const stripe = (dy, col) => `<path d="M-88 ${-31 + dy} Q-60 ${-29 + dy} -40 ${-28 + dy} L-36 ${-25 + dy} Q0 ${-24 + dy} 52 ${-25.5 + dy}" fill="none" stroke="${col}" stroke-width="1.8" stroke-linecap="round"/>`;
-  let rivets = '';
-  for (let i = -108; i <= 108; i += 9) { const t = (i + 120) / 240, yy = (1 - t) * (1 - t) * -40 + 2 * (1 - t) * t * -31 + t * t * -36; rivets += `<circle cx="${i}" cy="${(yy + 2.2).toFixed(1)}" r=".7" fill="#7f868d"/>`; }
+  // Seen exactly side on: no inside showing. The gunwale dips to the middle and sweeps up at both
+  // ends into curved stems; the bottom has a little rocker.
+  const sheer = (x) => -24 - 17 * Math.pow(Math.abs(x) / 118, 2.6); // gunwale height along the hull
+  const keel = (x) => -4 - 8 * Math.pow(Math.abs(x) / 96, 3);
+  const pts = (f, x0, x1, n = 24) => [...Array(n + 1)].map((_, i) => { const x = x0 + ((x1 - x0) * i) / n; return `${x.toFixed(1)} ${f(x).toFixed(1)}`; });
+  const hull = `M${pts(sheer, -118, 118).join(' L')} C117 -31 109 -18 96 -12 L${pts(keel, 96, -96).join(' L')} C-109 -18 -117 -31 -118 -41 Z`;
+  // Stripes follow the gunwale, step down once like the real decals, and stop short of the ends.
+  const stripe = (dy, col) => {
+    const a = pts((x) => sheer(x) + 3 + dy + (x > -38 ? 2.4 : 0), -88, 62, 30);
+    return `<path d="M${a.join(' L')}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="butt"/>`;
+  };
+  let detail = '';
+  // Rivet rows: one under the gunwale, one along the keel line, and the ribs top to bottom.
+  for (let x = -108; x <= 108; x += 8) detail += `<circle cx="${x}" cy="${(sheer(x) + 2.6).toFixed(1)}" r=".75" fill="#79818a"/>`;
+  for (const rx of [-72, -36, 0, 36, 72]) for (let t = 0.22; t < 0.95; t += 0.2) detail += `<circle cx="${rx}" cy="${(sheer(rx) + (keel(rx) - sheer(rx)) * t).toFixed(1)}" r=".65" fill="#8b929a"/>`;
   return `<g class="canoe" transform="translate(${cx} ${y}) scale(${k})">
-    <ellipse cx="4" cy="1" rx="118" ry="5" fill="rgba(40,20,5,.25)"/>
-    <path d="M-72 0 L-66 -14 H-46 L-40 0 Z M40 0 L46 -14 H66 L72 0 Z" fill="#7a4a24"/>
-    <path d="M-70 -14 Q-56 -8 -42 -14 M44 -14 Q58 -8 68 -14" fill="none" stroke="#5a3417" stroke-width="2"/>
-    <defs><linearGradient id="hullg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f3f4"/><stop offset=".35" stop-color="#cdd2d6"/><stop offset=".75" stop-color="#a9b0b6"/><stop offset="1" stop-color="#8d949a"/></linearGradient>
-    <linearGradient id="inner" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#8c939a"/><stop offset=".5" stop-color="#a7aeb4"/><stop offset="1" stop-color="#7d848b"/></linearGradient></defs>
-    <path d="${far} L120 -36 Q0 -31 -120 -40 Z" fill="url(#inner)"/>
-    <path d="M-40 -41 L-39 -34 M36 -41 L37 -34" stroke="#c4c9cd" stroke-width="2.6" stroke-linecap="round"/>
-    <path d="${far}" fill="none" stroke="#e6e9eb" stroke-width="2.2"/>
-    <path d="${hull}" fill="url(#hullg)"/>
-    <path d="M-100 -33 Q0 -22 100 -29" fill="none" stroke="rgba(255,255,255,.7)" stroke-width="2.5"/>
-    <path d="${near}" fill="none" stroke="#9aa1a7" stroke-width="2.6"/>
-    ${stripe(0, '#e3a83a')}${stripe(2.8, '#c9393a')}${stripe(5.6, '#2f5fb3')}
-    ${rivets}
-    <path d="M-120 -40 C-121 -32 -118 -26 -112 -21 M120 -36 C121 -28 118 -22 112 -18" fill="none" stroke="#7f868d" stroke-width="1.4"/>
+    <defs><linearGradient id="hullg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9ecee"/><stop offset=".3" stop-color="#d3d8dc"/><stop offset=".55" stop-color="#f4f6f7"/><stop offset=".8" stop-color="#b9c0c6"/><stop offset="1" stop-color="#8e969d"/></linearGradient></defs>
+    <ellipse cx="0" cy="1" rx="112" ry="4.5" fill="rgba(40,20,5,.25)"/>
+    <path d="${hull}" fill="url(#hullg)" stroke="#7d858c" stroke-width="1"/>
+    <path d="M${pts(sheer, -116, 116).join(' L')}" fill="none" stroke="#8f979e" stroke-width="2.6" stroke-linecap="round"/>
+    <path d="M${pts(sheer, -112, 112).join(' L')}" fill="none" stroke="#f7f8f9" stroke-width=".9" transform="translate(0 -.9)"/>
+    <path d="M${pts(keel, -92, 92).join(' L')}" fill="none" stroke="#7d858c" stroke-width="1.8" transform="translate(0 -.8)"/>
+    <path d="M108 -37 C109 -27 103 -18 94 -13.5 M-108 -37 C-109 -27 -103 -18 -94 -13.5" fill="none" stroke="#9aa1a8" stroke-width="1.1"/>
+    <path d="M116 -40.5 L100 -35 L102 -32 Z M-116 -40.5 L-100 -35 L-102 -32 Z" fill="#a6adb3"/>
+    ${stripe(0, '#e3a83a')}${stripe(2.2, '#c9393a')}${stripe(4.4, '#2f5fb3')}
+    ${detail}
+    <path d="M-72 1 L-68 -7 Q-57 -3 -46 -6 L-42 1 Z M42 1 L46 -6 Q57 -3 68 -7 L72 1 Z" fill="#7a4a24"/>
+    <path d="M-72 1 H-44 M44 1 H72" stroke="#5a3417" stroke-width="2"/>
   </g>`;
 }
 
