@@ -45,8 +45,8 @@ async function call(body) {
 function setWho() {
   const who = document.getElementById('who');
   if (!player) { who.innerHTML = ''; return; }
-  who.innerHTML = `<span class="name">${esc(player.name)}</span> <a href="#" id="signout">Switch</a>`;
-  document.getElementById('signout').onclick = (e) => { e.preventDefault(); choosePlayer(null); };
+  // The bar over a battle only needs the way back; switching player lives in the shelf drawer.
+  who.innerHTML = '';
 }
 function choosePlayer(p) {
   player = p;
@@ -81,7 +81,7 @@ window.addEventListener('hashchange', route);
 // What the Acquire screens borrow from this page.
 function acqCtx() { return { sb, player, $app, esc, toast, openSheet, closeSheet, confirmSheet, IS_DEV }; }
 if (IS_DEV) document.querySelector('.brand').insertAdjacentHTML('beforeend', ' <small class="devtag">Dev</small>');
-document.getElementById('brand').onclick = () => { location.hash = ''; };
+document.getElementById('brand').onclick = () => { location.hash = '#undaunted'; };
 
 // Old sign-ins from before players picked their names are cleared from this device.
 sb.auth.signOut({ scope: 'local' }).catch(() => {});
@@ -986,6 +986,12 @@ document.addEventListener('visibilitychange', () => {
 });
 
 
+// The story line for a log entry. If the storyteller ever fails on an entry, the plain log text is
+// shown instead, so one odd entry can never stop the game screen from drawing.
+function tell(l, tiles) {
+  try { return narrate(l, tiles); } catch (e) { console.error(e); return l.text; }
+}
+
 const myTurn = () => current.view.phase === 'turn' && current.view.active === current.view.you && !current.view.winner;
 
 function tinyCard(c) {
@@ -1457,7 +1463,7 @@ function logRounds(v) {
     rounds.get(l.round).push(l);
   }
   const open = (ui.logRounds ||= {});
-  const line = (l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d === 0 ? 10 : d}</b>`).join('')}</span> ` : ''}${esc(narrate(l, v.tiles))}</div>`;
+  const line = (l) => `<div class="${l.side || ''}">${l.dice ? `<span class="logdice">${l.dice.map((d) => `<b class="${d === 0 || d >= l.need ? 'ok' : ''}">${d === 0 ? 10 : d}</b>`).join('')}</span> ` : ''}${esc(tell(l, v.tiles))}</div>`;
   return `<div class="logrounds">${[...rounds.entries()].sort((a, b) => b[0] - a[0]).map(([r, ls]) => {
     const rev = ls.find((l) => l.reveal);
     const acts = ls.filter((l) => l.card && !/entered the board/.test(l.text)).length;
@@ -2338,7 +2344,7 @@ async function playEntry(l) {
   const mine = l.side === v.you;
   const captions = !mine || play.recap;
   const ins = play.merged && play.merged[l.n];
-  const text = (ins ? inspireLead(ins) + ' ' : '') + narrate(l, v.tiles);
+  const text = (ins ? inspireLead(ins) + ' ' : '') + tell(l, v.tiles);
   dropLinger();
   if (play.aim) { play.aim = null; play.attacker = null; refreshBoard({ bars: false }); }
   play.round = l.round;

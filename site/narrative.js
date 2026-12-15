@@ -6,6 +6,10 @@ const UNIT_RE = '(US|Germany) (Riflemen|Scouts|Machine Gunners|Mortar|Snipers)(?
 
 function pick(list, n) { return list[Math.abs(n * 2654435761) % list.length]; }
 const cap = (s) => s.charAt(0).toUpperCase() + s.slice(1);
+// Wording by terrain, falling back to the nearest kind when a table has no line for it
+// (a village or church reads like the farm buildings, a riverbank like the pasture).
+const NEAR = { village: 'farm', church: 'farm', river: 'meadow' };
+const byKind = (table, k) => table[k] || table[NEAR[k]] || table.field;
 
 export function unitName(side, name, squad) {
   const crew = { Riflemen: 'riflemen', Scouts: 'scouts', 'Machine Gunners': 'machine gunners', Mortar: 'mortar crew', Snipers: 'snipers' }[name];
@@ -156,28 +160,28 @@ export function narrate(entry, tiles) {
     let after;
     const tk = ctx ? kind(tileOf(ctx.to)) : 'field';
     const open0 = ctx ? ctx.cover === 0 : false;
-    if (/^Miss/.test(result)) after = pick({
+    if (/^Miss/.test(result)) after = pick(byKind({
       farm: ['Bullets chew into the stone walls, but nobody is hit.', 'Glass shatters and plaster sprays, but the men inside are unhurt.', 'Rounds smack into the barn timbers. All miss.'],
       woods: ['Bark and splinters fly from the trees. Nobody is hit.', 'The shots thud into tree trunks.', 'Branches snap overhead, but every shot misses.'],
       hedge: ['Leaves and splinters fly from the hedge, but nobody is hit.', 'The hedgerow soaks up every round.', 'Rounds snap overhead and thud into the earth bank.'],
       meadow: ['Clods of turf kick up short. Nobody is hit.', 'Rounds snap overhead and thud into the grass.', 'Every shot goes wide.'],
       field: ['Dirt kicks up short. The men flatten into the furrows.', 'Rounds snap through the long grass just over their heads.', 'Every shot goes wide.'],
       hill: ['Rounds kick up dust along the slope. All miss.', 'Firing at the hill, every shot goes high.'],
-    }[tk], n);
+    }, tk), n);
     else if (/already suppressed/.test(result)) after = `Hit, but the ${T} were already flat in the dirt.`;
     else if (/Suppressed/.test(result)) after = pick([`Hit! The ${T} hug the mud and cannot lift their heads.`, `Hit! Tracers skip over the ${T}, and nobody dares move.`, `Hit! The ${T} are pinned, faces pressed into the dirt.`], n);
     else if (/removed from the board/.test(result)) after = pick([`Hit! The ${T} are cut to pieces. The last survivors drag their wounded back off the field.`, `Hit! That was the last of the ${T}. Nobody is left standing at their position.`], n);
     else if (verb === 'shelled') after = pick([`Hit! The shell lands square among the ${T}. When the smoke clears, one of them is gone.`, `Hit! Shrapnel tears through the ${T}. A man is thrown into the ditch, bleeding badly.`, `Hit! The blast lifts a man off his feet. The ${T} scream for a medic.`], n);
     else if (aName === 'Snipers') after = pick([`Hit! One of the ${T} drops without a sound, shot through the head.`, `Hit! A man among the ${T} jerks back and does not move again.`], n);
     else if (open0) after = pick([`Hit! A burst catches the ${T} in the open. One man spins and goes down screaming.`, `Hit! One of the ${T} takes a round in the chest and crumples into the dirt.`, `Hit! A bullet finds the ${T}' point man. He is dead before he hits the ground.`], n);
-    else after = pick({
+    else after = pick(byKind({
       farm: [`Hit! A round punches through a window and one of the ${T} falls back from it, bleeding.`, `Hit! One of the ${T} is caught in a doorway and drops in a spray of plaster.`],
       woods: [`Hit! One of the ${T} is hit behind a tree trunk and slides down it, clutching his neck.`, `Hit! A man among the ${T} cries out and falls into the ferns.`],
       hedge: [`Hit! One of the ${T} clutches his gut and slumps against the hedge. Someone yells for a medic.`, `Hit! A round tears through the hedge and one of the ${T} topples into the ditch.`],
       meadow: [`Hit! One of the ${T} is knocked flat in the grass and does not get up.`, `Hit! A man among the ${T} drops, his rifle cartwheeling away.`],
       field: [`Hit! One of the ${T} takes a round in the chest and crumples into the dirt.`],
       hill: [`Hit! One of the ${T} is hit and rolls down the slope.`, `Hit! A man on the hill jerks back and falls among the rocks.`],
-    }[tk], n);
+    }, tk), n);
     return `${open} ${after}`;
   }
 
@@ -285,14 +289,14 @@ function moveStory({ verb, u, crewKey, side, ctx, tileOf, n }) {
     let line;
     if (verb === 'stalked') line = pick([`{u} creep into {p} right under the noses of the ${e}.`, `{u} slip into {p} while the ${e} look the other way.`], n);
     else if (verb === 'scouted') line = pick([`{u} stumble onto the ${e} while checking {p}. Too late to back out now.`, `{u} push into {p} and find the ${e} waiting for them.`], n);
-    else line = {
+    else line = byKind({
       farm: pick([`{u} storm {p} with the ${e} still inside. It becomes a brutal room-to-room fight.`, `{u} burst through the farmyard gate and come face to face with the ${e}.`], n),
       woods: pick([`{u} push into {p} and run straight into the ${e}. Muzzle flashes light up the gloom between the trees.`, `{u} and the ${e} collide in {p}, close enough to hear each other shouting.`], n),
       hedge: pick([`{u} crash through the hedge and land almost on top of the ${e} on the other side.`, `{u} fight their way into {p}, the ${e} just one hedge away.`], n),
       meadow: pick([`{u} charge across {p} straight at the ${e}, with nowhere to hide.`, `{u} rush the ${e} across {p}.`], n),
       field: pick([`{u} charge across {p} straight at the ${e}, completely exposed.`, `{u} run at the ${e} across the open pasture, bullets kicking up turf around them.`], n),
       hill: pick([`{u} charge up the slope into the ${e} holding the high ground.`, `{u} fight their way up the hill toward the ${e}.`], n),
-    }[k];
+    }, k);
     parts.push(fill(line, u, p));
   } else {
     let line;
