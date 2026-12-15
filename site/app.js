@@ -445,13 +445,56 @@ async function shelfBadges() {
 }
 
 // Everything that used to be in the top bar or the lobby lives in the drawer.
+// The settings live in the bookcase drawer: a wooden tray seen from above, with the settings on a
+// card and spare pieces from old games rattling around it. They jostle as the drawer slides open,
+// and again when you tap the tray.
+const DRAWER_PARTS = [ // [kind, colour, left %, top px, rotation, size]
+  ['meeple', '#c8392e', 4, 14, -18, 34], ['die', '#f7f3ea', 20, 22, 14, 30], ['cube', '#2f6fd6', 35, 12, 8, 22], ['disc', '#e8c35a', 47, 30, 0, 28],
+  ['meeple', '#3f9b45', 60, 10, 22, 30], ['die', '#c8392e', 74, 26, -12, 28], ['pawn', '#8d6ad6', 87, 8, 0, 34], ['cube', '#f4b223', 12, 58, -24, 20],
+  ['card', '#4a5a3a', 27, 60, -9, 40], ['disc', '#1c98a0', 66, 62, 0, 24], ['hex', '#b98a4e', 80, 56, 10, 34], ['meeple', '#f4b223', 52, 60, -30, 26],
+];
+function drawerPart([kind, col, , , , size]) {
+  const dk = `rgba(0,0,0,.28)`;
+  switch (kind) {
+    case 'meeple': return `<svg viewBox="0 0 24 24" width="${size}" height="${size}"><path d="M12 2.5a3.6 3.6 0 0 1 3.6 3.6c0 1-.4 1.8-1 2.4 3.2.6 7.4 2 7.4 3.8 0 1-1.6 1.3-3.6 1l2.3 6.4c.3.9-.3 1.8-1.3 1.8h-3.6L12 16.4l-3.8 5.1H4.6c-1 0-1.6-.9-1.3-1.8L5.6 13.3c-2 .3-3.6 0-3.6-1 0-1.8 4.2-3.2 7.4-3.8-.6-.6-1-1.4-1-2.4A3.6 3.6 0 0 1 12 2.5z" fill="${col}" stroke="${dk}" stroke-width=".8"/><path d="M9.6 4.4c.8-.9 2.4-1.1 3.3-.4" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1" stroke-linecap="round"/></svg>`;
+    case 'die': {
+      const pip = col === '#f7f3ea' ? '#2b2b2b' : '#fff';
+      return `<svg viewBox="0 0 24 24" width="${size}" height="${size}"><rect x="2.5" y="4.5" width="17" height="17" rx="3.5" fill="${dk}"/><rect x="2" y="2" width="18" height="18" rx="3.5" fill="${col}" stroke="${dk}" stroke-width=".7"/>${[[6.5, 6.5], [11, 11], [15.5, 15.5], [15.5, 6.5], [6.5, 15.5]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="1.6" fill="${pip}"/>`).join('')}</svg>`;
+    }
+    case 'cube': return `<svg viewBox="0 0 24 24" width="${size}" height="${size}"><path d="M12 2 L21 7 L21 17 L12 22 L3 17 L3 7 Z" fill="${col}"/><path d="M12 12 L21 7 L21 17 L12 22 Z" fill="rgba(0,0,0,.22)"/><path d="M12 12 L3 7 L12 2 L21 7 Z" fill="rgba(255,255,255,.22)"/></svg>`;
+    case 'disc': return `<svg viewBox="0 0 24 24" width="${size}" height="${size}"><ellipse cx="12" cy="14" rx="10" ry="8" fill="${dk}"/><ellipse cx="12" cy="12" rx="10" ry="8" fill="${col}"/><ellipse cx="12" cy="12" rx="6.5" ry="5" fill="none" stroke="rgba(255,255,255,.5)" stroke-width="1.2" stroke-dasharray="2 1.6"/></svg>`;
+    case 'pawn': return `<svg viewBox="0 0 24 24" width="${size}" height="${size}"><ellipse cx="12" cy="20" rx="7" ry="2.6" fill="${dk}"/><path d="M7 20 C7 15 9.5 13 10 11 H14 C14.5 13 17 15 17 20 Z" fill="${col}"/><circle cx="12" cy="7.5" r="4.2" fill="${col}"/><circle cx="10.6" cy="6.2" r="1.3" fill="rgba(255,255,255,.45)"/></svg>`;
+    case 'card': return `<svg viewBox="0 0 24 32" width="${size * 0.75}" height="${size}"><rect x="1.5" y="2.5" width="21" height="28" rx="2.5" fill="${dk}"/><rect x="1" y="1" width="21" height="28" rx="2.5" fill="#f3e9cf"/><rect x="3" y="3" width="17" height="24" rx="1.5" fill="${col}"/><path d="M11.5 9 v12 M5.5 15 h12" stroke="#f3e9cf" stroke-width="2.4"/></svg>`;
+    case 'hex': return `<svg viewBox="0 0 24 24" width="${size}" height="${size}"><path d="M7 3.5 H17 L22 12.5 L17 21.5 H7 L2 12.5 Z" fill="${dk}" transform="translate(0 1.4)"/><path d="M7 3 H17 L22 12 L17 21 H7 L2 12 Z" fill="${col}"/><path d="M8 6 H16 L19.6 12 L16 18 H8 L4.4 12 Z" fill="#6f9b3f" opacity=".75"/><circle cx="11" cy="11" r="2.4" fill="#3a6526"/></svg>`;
+  }
+  return '';
+}
+function jostle(tray, strong) {
+  if (reduceMotion()) return;
+  tray.querySelectorAll('.dpart').forEach((p, i) => {
+    const r = +p.dataset.r, s = strong ? 1 : 0.45;
+    const kx = (((i * 7) % 5) - 2) * 3 * s, ky = (strong ? 16 : 6) + (i % 3) * 3;
+    p.animate([
+      { transform: `translate(${kx}px, ${ky}px) rotate(${r - 14 * s}deg)` },
+      { transform: `translate(${-kx * 0.5}px, ${-ky * 0.35}px) rotate(${r + 8 * s}deg)`, offset: 0.45 },
+      { transform: `translate(${kx * 0.2}px, ${ky * 0.12}px) rotate(${r - 3 * s}deg)`, offset: 0.72 },
+      { transform: `translate(0, 0) rotate(${r}deg)` },
+    ], { duration: 620 + (i % 4) * 90, delay: (strong ? 120 : 0) + i * 22, easing: 'cubic-bezier(.3,.7,.3,1)' });
+  });
+}
 function openSettings() {
-  openSheet(`<div class="settings"><h2>Settings</h2>
+  const parts = DRAWER_PARTS.map((d) => `<span class="dpart" data-r="${d[4]}" style="left:${d[2]}%;top:${d[3]}px;transform:rotate(${d[4]}deg)">${drawerPart(d)}</span>`).join('');
+  $sheet.classList.add('drawersheet');
+  openSheet(`<div class="dtray"><div class="dparts" aria-hidden="true">${parts}</div>
+    <div class="dnote settings"><h2>Settings</h2>
     <div class="setrow"><div><span class="muted small">Playing as</span><b>${esc(player.name)}</b></div><button class="btn ghost small" id="swp">Switch player</button></div>
-    <div class="alerts" id="alerts"></div>
-    <button class="btn block" id="sclose">Close the drawer</button></div>`, (sh) => {
+    <div class="alerts" id="alerts"></div></div>
+    <div class="dfront"><button class="dpull" id="sclose" aria-label="Close the drawer"><span></span></button><span class="dlabel">Close the drawer</span></div></div>`, (sh) => {
+    const tray = sh.querySelector('.dtray');
     sh.querySelector('#swp').onclick = () => { closeSheet(); choosePlayer(null); };
-    sh.querySelector('#sclose').onclick = () => { closeSheet(); document.getElementById('drawer')?.classList.remove('opening'); };
+    sh.querySelector('#sclose').onclick = () => closeSheet();
+    sh.querySelector('.dparts').onclick = () => jostle(tray, false);
+    jostle(tray, true);
     renderAlerts();
   });
 }
@@ -668,6 +711,7 @@ async function renderLobby() {
   };
   const others = (players || []).filter((p) => p.id !== me);
   if (!prefs.opp || (prefs.opp !== 'self' && !others.some((p) => p.id === prefs.opp))) prefs.opp = others[0]?.id || 'self';
+  const openNew = !invites.length && !mine.length && !theirs.length && !sent.length;
   const scenCards = Object.entries(E.SCENARIOS).map(([n, sc]) => `<button class="scard ${Number(n) === Number(prefs.scen) ? 'sel' : ''}" data-scen="${n}"><span class="snum os">${n}</span><div class="smap">${miniMap(n, 150, 104)}</div><div class="os sname">${esc(sc.name)}</div><div class="sobj">${sideIcon('US', '#3f5a33', 10)} ${objText(sc.objectives.US)}<br>${sideIcon('DE', '#55595b', 10)} ${objText(sc.objectives.DE)}</div></button>`).join('');
   const record = {};
   for (const g of done) { if (g.us_player === g.de_player) continue; const o = oppName(g) || '?'; record[o] ||= [0, 0]; record[o][g.winner === mySide(g) ? 0 : 1]++; }
@@ -679,7 +723,8 @@ async function renderLobby() {
   ${invites.length ? `<h2><span class="dot"></span>Challenges for you</h2>${invites.map(invite).join('')}` : ''}
   ${mine.length ? `<h2><span class="dot"></span>Your move</h2>${mine.map((g) => dispatch(g, true)).join('')}` : ''}
   ${theirs.length || sent.length ? `<h2>Waiting on them</h2>${sent.map(sentCard).join('')}${theirs.map((g) => dispatch(g, false)).join('')}` : ''}
-  <h2 id="newbattle">New battle</h2>
+  <button class="foldhead" id="newbattle" aria-expanded="${openNew}" aria-controls="newbody"><span>New battle</span><span class="fold-ic" aria-hidden="true"></span></button>
+  <div class="foldbody${openNew ? ' open' : ''}" id="newbody"><div class="foldin">
   <div class="scroller" id="scens">${scenCards}</div>
   <div class="opts">
     <div class="lbl">Fight as</div>
@@ -689,13 +734,22 @@ async function renderLobby() {
   </div>
   <button class="deploy" id="deploy">Deploy ${sideIcon('US', '#fff', 20)}</button>
   <div class="deployhint" id="dhint"></div>
+  </div></div>
   ${Object.keys(record).length ? `<h2>Service record</h2><div class="record">${Object.entries(record).map(([o, [w, l]]) => `<div class="rrow">${avatar(o)}<span>vs ${esc(o)}</span><span class="os">${w} – ${l}</span><span class="medals">${'🎖️'.repeat(Math.min(w, 5))}</span></div>`).join('')}</div>` : ''}
   ${done.length ? `<details class="past"><summary class="os">Past battles (${done.length})</summary><ul class="games">${done.map((g) => { const solo = g.us_player === g.de_player; return `<li><div><b>${g.scenario}. ${esc(E.SCENARIOS[g.scenario]?.name || '')}</b><br><span class="muted">${solo ? 'Test game' : `vs ${esc(oppName(g))} · ${g.winner === mySide(g) ? 'Victory' : 'Defeat'}`}</span></div><div class="row" style="flex:0 0 auto"><button class="btn small ghost" data-del="${g.id}">Delete</button><a class="btn small" href="#game/${g.id}">Open</a></div></li>`; }).join('')}</ul></details>` : ''}
   </div>`;
 
   // Keep the chosen mission in view in the carousel.
-  const selCard = document.querySelector('.scard.sel');
-  if (selCard) document.getElementById('scens').scrollLeft = selCard.offsetLeft - 16 - 6;
+  const centreScen = () => { const selCard = document.querySelector('.scard.sel'); if (selCard) document.getElementById('scens').scrollLeft = selCard.offsetLeft - 16 - 6; };
+  centreScen();
+  // New battle folds away behind its heading; it starts open only when there is nothing else here.
+  const nb = document.getElementById('newbattle'), body = document.getElementById('newbody');
+  nb.onclick = () => {
+    const open = !body.classList.contains('open');
+    body.classList.toggle('open', open);
+    nb.setAttribute('aria-expanded', open);
+    if (open) { centreScen(); setTimeout(() => nb.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' }), 60); }
+  };
   const hint = () => {
     const o = prefs.opp === 'self' ? null : others.find((p) => p.id === prefs.opp);
     document.getElementById('dhint').textContent = o ? `${o.name} gets a notification and an invite to accept.` : 'A test game: you play both sides.';
@@ -3138,7 +3192,7 @@ function openSheet(html, wire) {
   $sheet.onclick = (e) => { if (e.target === $sheet) closeSheet(); };
   wire && wire($sheet);
 }
-function closeSheet() { $sheet.classList.add('hidden'); $sheet.innerHTML = ''; document.getElementById('drawer')?.classList.remove('opening'); }
+function closeSheet() { $sheet.classList.add('hidden'); $sheet.classList.remove('drawersheet'); $sheet.innerHTML = ''; document.getElementById('drawer')?.classList.remove('opening'); }
 function confirmSheet(text, label, fn) {
   openSheet(`<p>${esc(text)}</p><button class="opt" id="ok"><b>${esc(label)}</b></button><button class="opt" id="no">Cancel</button>`, (s) => {
     s.querySelector('#ok').onclick = () => { closeSheet(); fn(); };

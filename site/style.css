@@ -892,3 +892,42 @@ svg.bookcase .btree { transform-box: fill-box; transform-origin: 50% 100%; }
 
 .brand { display: flex; align-items: center; gap: 8px; }
 .brand .hback { flex: 0 0 auto; width: 28px; height: 28px; padding: 5px; border-radius: 50%; background: rgba(255,255,255,.12); }
+
+/* A section that folds away behind its heading (New battle, New game). */
+.foldhead { display: flex; align-items: center; justify-content: space-between; width: 100%; margin: 18px 0 8px; padding: 12px 14px; border: 0; border-radius: 12px; cursor: pointer;
+  font-family: Oswald, sans-serif; font-size: 18px; letter-spacing: .08em; text-transform: uppercase; color: #f3e9cf; background: linear-gradient(180deg, #4b5a3a, #36422a); box-shadow: 0 3px 0 #232b1a, 0 4px 10px rgba(0,0,0,.25); }
+.foldhead:active { transform: translateY(2px); box-shadow: 0 1px 0 #232b1a; }
+.fold-ic { position: relative; width: 22px; height: 22px; border-radius: 50%; background: rgba(255,255,255,.16); transition: transform .3s; }
+.fold-ic::before, .fold-ic::after { content: ''; position: absolute; left: 6px; right: 6px; top: 10px; height: 2px; border-radius: 1px; background: currentColor; }
+.fold-ic::after { transform: rotate(90deg); transition: transform .3s; }
+.foldhead[aria-expanded="true"] .fold-ic { transform: rotate(180deg); }
+.foldhead[aria-expanded="true"] .fold-ic::after { transform: rotate(0deg); }
+.foldbody { display: grid; grid-template-rows: 0fr; transition: grid-template-rows .38s cubic-bezier(.3,.8,.3,1); }
+.foldbody.open { grid-template-rows: 1fr; }
+.foldbody > .foldin { overflow: hidden; min-height: 0; }
+.foldbody:not(.open) > .foldin { visibility: hidden; transition: visibility 0s .38s; }
+@media (prefers-reduced-motion: reduce) { .foldbody, .fold-ic, .fold-ic::after { transition: none; } }
+.warroom .foldhead { width: calc(100% - 24px); margin: 18px 12px 8px; }
+
+/* Settings: the inside of the bookcase drawer, seen from above. */
+.sheet.drawersheet .box { background: transparent; padding: 0; border-radius: 0; max-height: 92vh; overflow-y: auto; overflow-x: hidden; animation: drawerin .5s cubic-bezier(.22,.9,.3,1); }
+@keyframes drawerin { from { transform: translateY(70%); } }
+.dtray { position: relative; padding: 104px 14px 0; border: 11px solid #5a3a22; border-bottom: 0; border-radius: 14px 14px 0 0;
+  background:
+    repeating-linear-gradient(91deg, rgba(120,80,40,.07) 0 3px, transparent 3px 11px),
+    repeating-linear-gradient(89deg, rgba(90,55,25,.06) 0 1px, transparent 1px 23px),
+    linear-gradient(180deg, #d9b98d, #cfa977);
+  box-shadow: inset 0 22px 22px -12px rgba(40,20,5,.55), inset 14px 0 16px -10px rgba(40,20,5,.4), inset -14px 0 16px -10px rgba(40,20,5,.4), 0 -6px 18px rgba(0,0,0,.35); }
+.dtray::before { content: ''; position: absolute; inset: -11px -11px auto; height: 11px; border-radius: 14px 14px 0 0; background: linear-gradient(180deg, #7b5232, #5a3a22); }
+.dparts { position: absolute; left: 0; right: 0; top: 0; height: 100px; cursor: pointer; }
+.dpart { position: absolute; line-height: 0; filter: drop-shadow(1px 3px 2px rgba(40,20,5,.45)); }
+.dpart svg { display: block; }
+.dnote { position: relative; z-index: 1; padding: 16px 16px 18px; border-radius: 6px; transform: rotate(-.6deg); background: linear-gradient(180deg, #fffaf0, #f6eedc); box-shadow: 0 1px 0 rgba(0,0,0,.05), 0 8px 18px rgba(40,20,5,.35); }
+.dnote h2 { margin-top: 0; }
+.dfront { position: relative; display: flex; flex-direction: column; align-items: center; gap: 4px; margin: 18px -25px 0; padding: 12px 0 calc(14px + env(safe-area-inset-bottom));
+  background: repeating-linear-gradient(90deg, rgba(255,255,255,.03) 0 2px, transparent 2px 9px), linear-gradient(180deg, #7b5232, #5a3a22 60%, #4a2f1b); box-shadow: inset 0 2px 0 rgba(255,220,170,.25), 0 -4px 10px rgba(0,0,0,.35); }
+.dpull { width: 92px; height: 26px; border: 0; border-radius: 13px; cursor: pointer; padding: 0; background: linear-gradient(180deg, #f0d38a, #b98f3c 55%, #8a6526); box-shadow: 0 3px 0 #3d2612, 0 4px 8px rgba(0,0,0,.4), inset 0 1px 0 rgba(255,250,220,.8); }
+.dpull span { display: block; margin: 8px 12px; height: 4px; border-radius: 2px; background: rgba(80,55,15,.35); }
+.dpull:active { transform: translateY(2px); box-shadow: 0 1px 0 #3d2612, inset 0 1px 0 rgba(255,250,220,.8); }
+.dlabel { font-family: Oswald, sans-serif; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #e6cfa8; }
+@media (prefers-reduced-motion: reduce) { .sheet.drawersheet .box { animation: none; } }

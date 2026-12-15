@@ -97,7 +97,7 @@ body.inacq main { padding: 0; max-width: none; }
 :is(.acq, .acqlobby, .acqinfo, .acqfly) .tag { display: inline-block; margin: 1px; padding: 1px 6px; border-radius: 4px; background: var(--c); color: #fff; font-size: 10px; font-weight: 700; letter-spacing: .03em; text-transform: uppercase; }
 
 /* ================= lobby ================= */
-.acqlobby .ahero { position: relative; height: calc(190px + env(safe-area-inset-top)); overflow: hidden; color: #f3ecff;
+.acqlobby .ahero { position: relative; height: calc(270px + env(safe-area-inset-top)); overflow: hidden; color: #f3ecff;
   background: radial-gradient(ellipse at 70% 120%, #7a45b8 0%, transparent 60%), linear-gradient(180deg, #1f0d3c, #4a2577); }
 .acqlobby .ahero .back { position: absolute; left: 12px; top: calc(10px + env(safe-area-inset-top)); width: 40px; height: 40px; border-radius: 50%; display: grid; place-items: center; color: #f3ecff; background: rgba(0,0,0,.3); box-shadow: 0 0 0 1px rgba(243,236,255,.25); z-index: 2; }
 .acqlobby .ahero h1 { position: absolute; left: 16px; top: calc(64px + env(safe-area-inset-top)); margin: 0; font-family: Oswald; font-size: 40px; letter-spacing: .14em; line-height: .9; color: var(--gold); text-shadow: 0 2px 10px rgba(0,0,0,.5); z-index: 2; }
@@ -291,3 +291,26 @@ body.inacq main { padding: 0; max-width: none; }
 /* Undaunted styles share some class names (.fan, .hand, .pile); keep theirs out of Acquire. */
 :is(.acq) .fan { left: auto; top: auto; transform: none; }
 :is(.acq) .hand { overflow: visible; padding: 0; }
+
+.acqlobby .foldhead.acqfold { color: #2b1449; background: linear-gradient(180deg, #f3d77e, #d9ad3c); box-shadow: 0 3px 0 #9c7a20, 0 4px 10px rgba(60,30,100,.2); }
+.acqlobby .foldhead.acqfold .fold-ic { background: rgba(43,20,73,.14); }
+.acqlobby .foldbody .anew { margin-top: 0; }
+
+/* the lobby skyline at night */
+.acqlobby .ahero { background: radial-gradient(ellipse at 70% 110%, #6b3aa8 0%, transparent 55%), linear-gradient(180deg, #120624 0%, #2a1050 55%, #4a2577 100%); }
+.acqlobby .ahero h1 { top: calc(58px + env(safe-area-inset-top)); }
+.acqlobby .ahero .skyline { display: block; left: 0; right: 0; bottom: 0; padding: 0; height: 205px; }
+.acqlobby .hsky { display: block; width: 100%; height: 100%; overflow: visible; }
+.acqlobby .hsky .htw { transform-box: fill-box; transform-origin: 50% 100%; animation: hrise .9s cubic-bezier(.25,.9,.3,1.15) both; animation-delay: calc(.15s + var(--i) * 110ms); }
+@keyframes hrise { from { transform: scaleY(0); } }
+.acqlobby .hsky .win { fill: #ffe39a; }
+.acqlobby .hsky .win.tw { animation: wtw 3.2s ease-in-out infinite; animation-delay: var(--d); }
+@keyframes wtw { 0%, 100% { fill: #ffe39a; } 50% { fill: #6b4f8a; } }
+.acqlobby .hsky .wdark { fill: rgba(25, 10, 45, .55); }
+.acqlobby .hsky .beam { transform-box: view-box; animation: sweep var(--t) ease-in-out infinite alternate; animation-delay: var(--del); opacity: .8; }
+@keyframes sweep { from { transform: rotate(calc(var(--r) * -1)); } to { transform: rotate(var(--r)); } }
+.acqlobby .ahero .stars i { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: .7; animation: star 3s ease-in-out infinite; animation-delay: var(--d); }
+@keyframes star { 50% { opacity: .2; } }
+.acqlobby .ahero .moon { position: absolute; right: 26px; top: calc(22px + env(safe-area-inset-top)); width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff9e6, #f1dda0 70%); box-shadow: 0 0 24px 6px rgba(255,240,200,.25); }
+.acqlobby .ahero .stars { position: absolute; inset: 0 0 40% 0; }
+@media (prefers-reduced-motion: reduce) { .acqlobby .hsky .htw, .acqlobby .hsky .beam, .acqlobby .hsky .win.tw, .acqlobby .ahero .stars i { animation: none; } }

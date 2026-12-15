@@ -871,6 +871,68 @@ function infoCard() {
     <button class="acqbtn" id="infoclose">Close</button></div>`, (sh) => { sh.querySelector('#infoclose').onclick = C.closeSheet; });
 }
 
+// ================================================================ the lobby skyline
+// All seven tower pieces in one scene with one camera, so their heights compare truly.
+// They stand smallest to tallest, like a growing company, each with lit windows, at night.
+const WIN = { // window bands on each piece: [x0, x1, y0, y1, z0, z1, rows, cols]
+  sackson: [[2.2, 7.8, 2.4, 7.6, 0.6, 3.6, 1, 2]],
+  zeta: [],
+  hydra: [[2.4, 7.6, 2.4, 7.6, 0.8, 7.6, 3, 2]],
+  fusion: [[2.5, 7.5, 2.5, 7.5, 2.8, 7.4, 2, 3]],
+  america: [[1.6, 8.4, 1.8, 8.2, 0.8, 6.4, 2, 4]],
+  quantum: [[1.8, 8.2, 1.8, 8.2, 0.8, 9.4, 4, 3], [2.8, 7.2, 2.8, 7.2, 10.6, 15.4, 3, 2], [3.7, 6.3, 3.7, 6.3, 16.6, 19.4, 2, 1]],
+  phoenix: [[1.8, 8.2, 1.8, 8.2, 0.8, 8.4, 4, 3], [2.6, 7.4, 2.6, 7.4, 9.6, 14.4, 3, 2], [3.4, 6.6, 3.4, 6.6, 15.6, 19, 2, 1]],
+};
+function windowsSVG(cam, corp, X, Y) {
+  let s = '', k = 0;
+  const lit = (i) => ((i * 37 + corp.length * 11) % 7) > 1; // most windows lit, a few dark, the same every time
+  for (const [x0, x1, y0, y1, z0, z1, rows, cols] of WIN[corp]) {
+    const faces = [
+      { n: [0, -1, 0], q: (u0, u1, v0, v1) => [[X + x0 + u0 * (x1 - x0), Y + y0 - 0.05, v0], [X + x0 + u1 * (x1 - x0), Y + y0 - 0.05, v0], [X + x0 + u1 * (x1 - x0), Y + y0 - 0.05, v1], [X + x0 + u0 * (x1 - x0), Y + y0 - 0.05, v1]], c: [X + (x0 + x1) / 2, Y + y0, (z0 + z1) / 2] },
+      { n: [-1, 0, 0], q: (u0, u1, v0, v1) => [[X + x0 - 0.05, Y + y0 + u0 * (y1 - y0), v0], [X + x0 - 0.05, Y + y0 + u1 * (y1 - y0), v0], [X + x0 - 0.05, Y + y0 + u1 * (y1 - y0), v1], [X + x0 - 0.05, Y + y0 + u0 * (y1 - y0), v1]], c: [X + x0, Y + (y0 + y1) / 2, (z0 + z1) / 2] },
+      { n: [1, 0, 0], q: (u0, u1, v0, v1) => [[X + x1 + 0.05, Y + y0 + u0 * (y1 - y0), v0], [X + x1 + 0.05, Y + y0 + u1 * (y1 - y0), v0], [X + x1 + 0.05, Y + y0 + u1 * (y1 - y0), v1], [X + x1 + 0.05, Y + y0 + u0 * (y1 - y0), v1]], c: [X + x1, Y + (y0 + y1) / 2, (z0 + z1) / 2] },
+    ];
+    for (const f of faces) {
+      if (dot(f.n, sub(cam.pos, f.c)) <= 0) continue;
+      const fl = f.n[1] ? 1 : 0.62; // windows on the darker side glow a little less
+      for (let r = 0; r < rows; r++) for (let c = 0; c < cols; c++) {
+        const u0 = (c + 0.22) / cols, u1 = (c + 0.78) / cols;
+        const h = (z1 - z0) / rows, v0 = z0 + r * h + h * 0.2, v1 = z0 + r * h + h * 0.72;
+        const on = lit(k++);
+        s += `<path d="${path(cam, f.q(u0, u1, v0, v1))}" class="${on ? `win${k % 5 === 0 ? ' tw' : ''}` : 'wdark'}" style="${on ? `opacity:${fl};--d:${(k * 0.37) % 3}s` : ''}"/>`;
+      }
+    }
+  }
+  return s;
+}
+function heroSkyline() {
+  const order = ['zeta', 'sackson', 'hydra', 'america', 'fusion', 'quantum', 'phoenix'];
+  const gap = 13.5, x0 = -((order.length - 1) * gap) / 2 - 5;
+  const cam = camera([20, -96, 20], [6, 6, 11], 1000);
+  const spots = order.map((c, i) => ({ c, X: x0 + i * gap, Y: (i % 2) * 3 }));
+  // Fit the view to the scene.
+  const pts = [];
+  for (const s of spots) for (const z of [0, 28]) for (const [dx, dy] of [[0, 0], [10, 0], [0, 10], [10, 10]]) pts.push(cam.P([s.X + dx, s.Y + dy, z]));
+  const xs = pts.map((p) => p[0]), ys = pts.map((p) => p[1]);
+  const vb = { x: Math.min(...xs) - 14, y: Math.min(...ys) - 16, w: Math.max(...xs) - Math.min(...xs) + 28, h: Math.max(...ys) - Math.min(...ys) + 22 };
+  const ground = path(cam, [[x0 - 30, -30, 0], [x0 + order.length * gap + 30, -30, 0], [x0 + order.length * gap + 30, 60, 0], [x0 - 30, 60, 0]]);
+  let towers = '';
+  // Back to front so nearer pieces cover farther ones.
+  [...spots].sort((a, b) => b.Y - a.Y || Math.abs(b.X + 5) - Math.abs(a.X + 5)).forEach((s) => {
+    const i = order.indexOf(s.c);
+    towers += `<g class="htw" style="--i:${i}">${solid(cam, box(s.X + 0.3, s.X + 9.7, s.Y + 0.3, s.Y + 9.7, -1.4, 0), A.CORP[s.c].color)}${towerSVG(cam, s.c, s.X, s.Y, 0, 0.55)}${windowsSVG(cam, s.c, s.X, s.Y)}</g>`;
+  });
+  const base = (x) => cam.P([x, 4, 0]);
+  const beam = (bx, rot, dur, del) => { const [px, py] = base(bx); return `<g class="beam" style="transform-origin:${fmt(px)}px ${fmt(py)}px;--r:${rot}deg;--t:${dur}s;--del:${del}s"><path d="M${fmt(px - 3)} ${fmt(py)} L${fmt(px - 70)} ${fmt(vb.y - 40)} L${fmt(px + 70)} ${fmt(vb.y - 40)} L${fmt(px + 3)} ${fmt(py)} Z" fill="url(#beamg)"/></g>`; };
+  return `<svg class="hsky" viewBox="${fmt(vb.x)} ${fmt(vb.y)} ${fmt(vb.w)} ${fmt(vb.h)}" preserveAspectRatio="xMidYMax meet" aria-hidden="true">
+    <defs><linearGradient id="beamg" x1="0" y1="1" x2="0" y2="0"><stop offset="0" stop-color="#fff4c8" stop-opacity=".55"/><stop offset="1" stop-color="#fff4c8" stop-opacity="0"/></linearGradient>
+    <radialGradient id="glowg" cx=".5" cy="1" r=".7"><stop offset="0" stop-color="#e8c35a" stop-opacity=".35"/><stop offset="1" stop-color="#e8c35a" stop-opacity="0"/></radialGradient></defs>
+    ${beam(x0 + 2 * gap + 5, -24, 7, 0)}${beam(x0 + 5 * gap + 5, 20, 9, -3)}
+    <path d="${ground}" fill="#1a0b30"/>
+    <ellipse cx="${fmt(vb.x + vb.w / 2)}" cy="${fmt(vb.y + vb.h)}" rx="${fmt(vb.w * 0.6)}" ry="${fmt(vb.h * 0.35)}" fill="url(#glowg)"/>
+    ${towers}</svg>`;
+}
+
 // ================================================================ lobby
 function miniBoard(pub, w = 72) {
   const cs = w / 12;
@@ -896,30 +958,38 @@ export async function acqLobby(ctx) {
   const others = active.filter((g) => g.waiting_pid !== me);
   const over = all.filter((g) => g.status === 'over').slice(0, 8);
   const friends = (players || []).filter((p) => p.id !== me);
+  const openNew = !invites.length && !active.length && !pending.length;
   const pick = new Set();
   const names = (g) => (g.seats || g.invites).map((s) => (s.pid === me && !g.test ? 'You' : s.name));
   const gameCard = (g, label) => {
     const pub = g.pub;
-    const big = pub ? A.activeCorps(pub).map((c) => `<span class="tag" style="--c:${A.CORP[c].color}">${A.CORP[c].name} ${A.chainSize(pub.board, c)}</span>`).join('') : '';
-    return `<a class="gcard" href="#acq/${g.id}">${miniBoard(pub)}<div class="gi"><b>${esc(names(g).join(', '))}</b><small>${label}</small><div class="tags">${big}</div></div>${g.waiting_pid === me && g.status === 'active' ? '<span class="go">Go</span>' : ''}</a>`;
+    return `<a class="gcard" href="#acq/${g.id}">${miniBoard(pub)}<div class="gi"><b>${esc(names(g).join(', '))}</b><small>${label}</small></div>${g.waiting_pid === me && g.status === 'active' ? '<span class="go">Go</span>' : ''}</a>`;
   };
   const waitWho = (g) => { const w = A.waitingOn(g.pub); return w == null ? '' : g.test ? `${g.pub.seats[w].name} to move` : `Waiting on ${g.pub.seats[w].name}`; };
-  const skyline = ['zeta', 'sackson', 'hydra', 'phoenix', 'quantum', 'america', 'fusion'].map((c, i) => `<div class="sk" style="--i:${i}">${towerIcon(c, [46, 42, 58, 86, 80, 56, 54][i])}</div>`).join('');
+  const stars = [...Array(26)].map((_, i) => `<i style="left:${(i * 37) % 100}%;top:${(i * 53) % 55}%;--d:${(i * 0.7) % 4}s;--s:${1 + (i % 3) * 0.6}px"></i>`).join('');
   C.$app.innerHTML = `<div class="acqlobby">
     <div class="ahero"><a class="back" href="#" aria-label="Back to the shelf"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 2.5 L4 21.5 M19 2.5 L20 21.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4.6 8 H19.4 M4.3 14 H19.7 M4 20 H20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="7" y="3.6" width="2.2" height="4" rx=".4" fill="currentColor"/><rect x="10" y="4.4" width="2" height="3.2" rx=".4" fill="currentColor" opacity=".7"/><rect x="13" y="10" width="2.2" height="3.6" rx=".4" fill="currentColor"/><circle cx="8" cy="18.2" r="1.5" fill="currentColor"/></svg></a>
-      <div class="skyline">${skyline}</div><h1>ACQUIRE<small>CLASSIC</small></h1></div>
+      <div class="stars">${stars}</div><div class="moon"></div><div class="skyline">${heroSkyline()}</div><h1>ACQUIRE<small>CLASSIC</small></h1></div>
     <div class="abody">
     ${invites.map((g) => `<div class="ainv"><div><b>${esc(g.invites.find((i) => i.status === 'host')?.name || 'Someone')}</b> invited you to play${g.invites.length > 2 ? ` with ${esc(g.invites.filter((i) => i.pid !== me && i.status !== 'host').map((i) => i.name).join(', '))}` : ''}.</div><div class="row"><button class="acqbtn" data-yes="${g.id}">Accept</button><button class="acqbtn ghost" data-no="${g.id}">Not now</button></div></div>`).join('')}
     ${yourMove.length ? `<h2>Your move</h2>${yourMove.map((g) => gameCard(g, g.test ? `${waitWho(g)} · test table` : 'Your move')).join('')}` : ''}
     ${others.length ? `<h2>In play</h2>${others.map((g) => gameCard(g, waitWho(g))).join('')}` : ''}
     ${pending.map((g) => { const yes = g.invites.filter((i) => i.status === 'accepted'); const wait = g.invites.filter((i) => i.status === 'invited'); return `<div class="apend"><b>Your table</b><small>${yes.length ? `In: ${esc(yes.map((i) => i.name).join(', '))}. ` : ''}${wait.length ? `Waiting on ${esc(wait.map((i) => i.name).join(', '))}.` : ''}${g.invites.some((i) => i.status === 'declined') ? ` Passed: ${esc(g.invites.filter((i) => i.status === 'declined').map((i) => i.name).join(', '))}.` : ''}</small><div class="row">${yes.length ? `<button class="acqbtn" data-start="${g.id}">Start with ${yes.length + 1} players</button>` : ''}<button class="acqbtn ghost" data-cancel="${g.id}">Call it off</button></div></div>`; }).join('')}
-    <h2>New game</h2>
-    <div class="anew"><div class="sub">Invite up to five friends</div><div class="fchips">${friends.map((p) => `<button class="fchip" data-f="${p.id}">${esc(p.name)}</button>`).join('')}</div>
+    <button class="foldhead acqfold" id="newgame" aria-expanded="${openNew}" aria-controls="newbody"><span>New game</span><span class="fold-ic" aria-hidden="true"></span></button>
+    <div class="foldbody${openNew ? ' open' : ''}" id="newbody"><div class="foldin"><div class="anew"><div class="sub">Invite up to five friends</div><div class="fchips">${friends.map((p) => `<button class="fchip" data-f="${p.id}">${esc(p.name)}</button>`).join('')}</div>
       <button class="acqbtn" id="invite" disabled>Send invites</button>
-      <div class="testrow"><div><b>Test table</b><small>Play every seat yourself</small></div><div class="step"><button id="tminus">-</button><span id="tn">3</span><button id="tplus">+</button></div><button class="acqbtn ghost" id="test">Start</button></div></div>
+      <div class="testrow"><div><b>Test table</b><small>Play every seat yourself</small></div><div class="step"><button id="tminus">-</button><span id="tn">3</span><button id="tplus">+</button></div><button class="acqbtn ghost" id="test">Start</button></div></div></div></div>
     ${over.length ? `<h2>Finished</h2>${over.map((g) => gameCard(g, `${g.pub.result.winners.map((s) => g.pub.seats[s].name).join(' and ')} won with ${money(g.pub.result.standings[0].money)}`)).join('')}` : ''}
     </div></div>`;
   window.scrollTo(0, 0);
+  // New game folds away behind its heading; it starts open only when there is nothing else here.
+  const ng = document.getElementById('newgame'), nbody = document.getElementById('newbody');
+  ng.onclick = () => {
+    const open = !nbody.classList.contains('open');
+    nbody.classList.toggle('open', open);
+    ng.setAttribute('aria-expanded', open);
+    if (open) setTimeout(() => ng.scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'start' }), 60);
+  };
   const inv = document.getElementById('invite');
   document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => {
     const id = b.dataset.f;
