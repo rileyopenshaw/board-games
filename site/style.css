@@ -941,3 +941,13 @@ svg.bookcase .btree { transform-box: fill-box; transform-origin: 50% 100%; }
 .dpull:active { transform: translateY(2px); box-shadow: 0 1px 0 #3d2612, inset 0 1px 0 rgba(255,250,220,.8); }
 .dlabel { font-family: Oswald, sans-serif; font-size: 12px; letter-spacing: .14em; text-transform: uppercase; color: #e6cfa8; }
 @media (prefers-reduced-motion: reduce) { .sheet.drawersheet .box { animation: none; } }
+
+/* A suppressed unit's card: greyed, stamped, with one big Unsuppress button. */
+.card.focus.suppcard { background: #d9d6cc; }
+.card.focus.suppcard .suppwrap { position: relative; }
+.card.focus.suppcard .suppart { filter: grayscale(1) brightness(.85); opacity: .75; }
+.card.focus.suppcard .init, .card.focus.suppcard .sq, .card.focus.suppcard .t { filter: grayscale(1); opacity: .7; }
+.suppstamp { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-12deg); border: 3px solid #b23a2e; color: #b23a2e; font-family: 'Oswald'; font-size: 20px; letter-spacing: .08em; text-transform: uppercase; padding: 2px 10px; border-radius: 6px; background: rgba(255,255,255,.55); filter: none; }
+.fact.unsupp { background: #b23a2e; text-align: center; padding: 14px 10px; box-shadow: 0 4px 0 #7e261d; }
+.fact.unsupp b { font-size: 24px; letter-spacing: .06em; }
+.fact.unsupp:active { transform: translateY(2px); box-shadow: 0 2px 0 #7e261d; }

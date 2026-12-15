@@ -1787,6 +1787,16 @@ function focusCard(c, v) {
     return `<button class="fact" data-fact="${a.k}" ${why ? 'disabled' : ''}><b>${E.ACTION_NAME[a.k]}${a.x ? ` <span class="num">${a.x}</span>` : ''}${a.squad ? ` <b class="sqi sq${c.squad}">${c.squad}</b>` : ''}</b><small>${esc(why || actionHelp(a, c))}</small></button>`;
   }).join('');
   const active = ui.mode && ui.cardSel === c.id;
+  // A suppressed unit's card can only rally it: the card shows greyed, with one big Unsuppress button.
+  if (unit && unit.suppressed) {
+    return `<div class="card focus suppcard ${c.side} ${active ? 'busy' : ''}" data-card="${c.id}">
+    <button class="fclose" data-fclose aria-label="Close">✕</button>
+    <div class="init">${t.init}</div>${c.squad ? `<div class="sq sq${c.squad}">${c.squad}</div>` : ''}
+    <div class="suppwrap"><div class="suppart">${A.cardArt(c)}</div><span class="suppstamp">Suppressed</span></div><div class="t">${esc(t.name)}</div>
+    <div class="facts"><button class="fact unsupp" data-fact="${t.actions[0].k}"><b>Unsuppress</b><small>Play this card to rally the unit. It takes no other action.</small></button>
+    <button class="fact hunker" data-fact="hunker"><b>Hunker down</b><small>Return this card to your supply. No action.</small></button></div>
+  </div>`;
+  }
   return `<div class="card focus ${c.side} ${active ? 'busy' : ''}" data-card="${c.id}">
     <button class="fclose" data-fclose aria-label="Close">✕</button>
     <div class="init">${t.init}</div>${c.squad ? `<div class="sq sq${c.squad}">${c.squad}</div>` : ''}

@@ -108,16 +108,19 @@ export function cardFace(card, cls = '') {
 // ------------------------------------------------------------------ unit token
 const TOKEN_NAME = { Rifleman: 'RIFLEMEN', Scout: 'SCOUTS', MachineGunner: 'GUNNERS', Mortar: 'MORTAR', Sniper: 'SNIPERS' };
 export function token(u, r) {
-  const ink = SIDE_INK[u.side];
-  const face = u.suppressed ? '#a9a99f' : u.side === 'US' ? '#f3eedf' : '#e2eef0';
+  const sup = u.suppressed;
+  const ink = sup ? '#6f6e66' : SIDE_INK[u.side];
+  const face = sup ? '#9c9b92' : u.side === 'US' ? '#f3eedf' : '#e2eef0';
   const k = r / 30;
-  return `<circle class="ring" r="${r}" fill="${face}" stroke="${ink}" stroke-width="${3.5 * k}"/>
-    <g transform="translate(0 ${-7 * k}) scale(${0.6 * k})">${icon(u.type, u.suppressed ? '#55554f' : ink)}</g>
+  // A suppressed unit is knocked flat: greyed out, crossed with red hatching and ringed in red.
+  return `${sup ? `<circle r="${r + 4 * k}" fill="none" stroke="#b23a2e" stroke-width="${2.5 * k}" stroke-dasharray="${5 * k} ${3.5 * k}"/>` : ''}<circle class="ring" r="${r}" fill="${face}" stroke="${ink}" stroke-width="${3.5 * k}"/>
+    <g transform="translate(0 ${-7 * k}) scale(${0.6 * k})" opacity="${sup ? 0.55 : 1}">${icon(u.type, sup ? '#45443f' : ink)}</g>
     <rect x="${-r + 3 * k}" y="${6 * k}" width="${2 * r - 6 * k}" height="${11 * k}" rx="${2 * k}" fill="${ink}"/>
     <text y="${14.6 * k}" font-size="${8.2 * k}" text-anchor="middle" fill="#fff" font-family="Oswald" letter-spacing=".3">${TOKEN_NAME[u.type]}</text>
     <g transform="translate(${-13 * k} ${23 * k})"><path d="M-6 -6 h12 v5 q0 6 -6 8 q-6 -2 -6 -8z" transform="scale(${k})" fill="${INK}"/><text y="${3 * k}" font-size="${8 * k}" text-anchor="middle" fill="#fff" font-family="Oswald">${UNIT_DEFENCE[u.type]}</text></g>
-    ${u.squad ? `<g transform="translate(${13 * k} ${23 * k})"><circle r="${6.5 * k}" fill="#fff" stroke="${SQUAD_WASH[u.squad]}" stroke-width="${2 * k}"/><text y="${3 * k}" font-size="${8.5 * k}" text-anchor="middle" fill="${SQUAD_WASH[u.squad]}" font-family="Oswald">${u.squad}</text></g>` : ''}
-    ${u.suppressed ? `<text y="${-r - 4 * k}" font-size="${9 * k}" text-anchor="middle" fill="#b23a2e" font-family="Oswald">SUPPRESSED</text>` : ''}`;
+    ${u.squad ? `<g transform="translate(${13 * k} ${23 * k})"><circle r="${6.5 * k}" fill="#fff" stroke="${sup ? '#8a8980' : SQUAD_WASH[u.squad]}" stroke-width="${2 * k}"/><text y="${3 * k}" font-size="${8.5 * k}" text-anchor="middle" fill="${sup ? '#6f6e66' : SQUAD_WASH[u.squad]}" font-family="Oswald">${u.squad}</text></g>` : ''}
+    ${sup ? `<g stroke="#b23a2e" stroke-width="${2.4 * k}" stroke-linecap="round" opacity=".75"><path d="M${-r * 0.55} ${-r * 0.75}L${r * 0.55} ${r * 0.05}"/><path d="M${r * 0.55} ${-r * 0.75}L${-r * 0.55} ${r * 0.05}"/></g>
+    <g transform="translate(0 ${-r - 7 * k})"><rect x="${-25 * k}" y="${-7 * k}" width="${50 * k}" height="${12 * k}" rx="${6 * k}" fill="#b23a2e"/><text y="${2.4 * k}" font-size="${8.4 * k}" text-anchor="middle" fill="#fff" font-family="Oswald" letter-spacing=".4">SUPPRESSED</text></g>` : ''}`;
 }
 
 // ------------------------------------------------------------------ dice
