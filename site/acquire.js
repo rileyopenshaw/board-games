@@ -409,6 +409,8 @@ function renderMarket(flash) {
       ${towerIcon(c.id, 34)}<b>${c.name}</b>${live ? `<span class="mp">${money(p)}</span><span class="ms">${size} tiles</span>` : '<span class="mp off">-</span><span class="ms">&nbsp;</span>'}<span class="mb">${bank} left</span>${live && size >= A.SAFE ? '<span class="safe">SAFE</span>' : ''}${ok ? '<span class="plus">+</span>' : ''}</button>`;
   }).join('');
   el.querySelectorAll('.mk.can').forEach((b) => (b.onclick = () => addToCart(b.dataset.mkt)));
+  // Keep every glow on the same beat, even after the row is redrawn: start them all at the same point in the cycle.
+  el.style.setProperty('--t0', String(Math.round(performance.now() % 1400)));
   pulse(flash);
 }
 async function addToCart(c) {
