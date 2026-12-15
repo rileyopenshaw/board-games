@@ -940,8 +940,8 @@ function isPlayStart(l, i, all) {
 function playedCards(l, i, all) {
   const out = [];
   const ins = play.merged && play.merged[l.n];
-  if (ins && ins.card) out.push({ ...ins.card, side: ins.side });
-  if (isPlayStart(l, i, all)) out.push({ ...l.card, side: l.side });
+  if (ins && ins.card) out.push({ ...ins.card, side: ins.side, _k: l.n + ':i', _ins: true });
+  if (isPlayStart(l, i, all)) out.push({ ...l.card, side: l.side, _k: l.n + ':c' });
   return out;
 }
 // Cards in this side's play area that the replay is still to play this round.
@@ -949,8 +949,8 @@ function pendingPlays(side) {
   if (!play.active || !play.all || !current.view || side === current.view.you) return [];
   const v = current.view, out = [];
   play.all.forEach((l, i) => {
-    if (i < (play.start || 0) || l.side !== side || l.round !== v.round || (play.flown && play.flown.has(l.n))) return;
-    out.push(...playedCards(l, i, play.all));
+    if (i < (play.start || 0) || l.side !== side || l.round !== v.round) return;
+    out.push(...playedCards(l, i, play.all).filter((c) => !(play.flown && play.flown.has(c._k))));
   });
   return out;
 }
@@ -2485,9 +2485,14 @@ async function playEntry(l) {
   if (!mine && !play.skip) {
     const i = play.all ? play.all.indexOf(l) : -1;
     const cards = i >= 0 ? playedCards(l, i, play.all) : [];
-    if (cards.length) {
+    if (cards.length || ins) {
       if (captions) setCaption({ side: l.side, text: l.dice ? text.split(' (needed')[0] + '.' : text });
-      await flyToPlay(l, cards);
+      // An Inspire told with what it set off: the inspiring card is played, the inspired cards go back
+      // to the hand, then the inspired card is played again.
+      const first = cards.filter((c) => c._ins), rest = cards.filter((c) => !c._ins);
+      if (first.length) await flyToPlay(l, first);
+      if (ins) await flyInspire(ins);
+      if (rest.length) await flyToPlay(l, rest);
     }
   }
   if (/^Round \d+ begins/.test(l.text) && play.hold) {
@@ -2529,10 +2534,11 @@ async function playEntry(l) {
     if (captions) await readPause(500);
     return;
   }
-  if (!mine && !play.skip && (isHunker(l) || / bolstered: (?!nothing\.)/.test(l.text))) {
+  if (!mine && !play.skip && (isHunker(l) || / bolstered: (?!nothing\.)/.test(l.text) || / inspired: (?!nothing ).+ returned to hand\.$/.test(l.text))) {
     if (captions) setCaption({ side: l.side, text });
     const t0 = performance.now();
     if (isHunker(l)) await flyHunker(l);
+    else if (/ inspired: /.test(l.text)) await flyInspire(l);
     else await flyTheirBolster(l);
     if (captions) await readPause(Math.max(600, readTime(text) - (performance.now() - t0)));
     return;
@@ -2785,10 +2791,11 @@ function supplySpot(side, card) {
 }
 // The opponent plays a card: it leaves their hand face up and lands in their play area.
 async function flyToPlay(l, cards) {
-  if (reduceMotion()) { cards.forEach(() => play.flown.add(l.n)); revealPlayed(l.side, cards); return; }
+  const done = () => cards.forEach((c) => play.flown.add(c._k));
+  if (reduceMotion()) { done(); revealPlayed(l.side, cards); return; }
   const row = document.querySelector(`#app [data-zone="${l.side}-play"]`);
   const src = handSpot(l.side);
-  if (!row || !src) { play.flown.add(l.n); return; }
+  if (!row || !src) { done(); return; }
   const rr = row.getBoundingClientRect();
   await bringIntoView(Math.min(src.top, rr.top), Math.max(src.top + src.height, rr.bottom), 70);
   const from = handSpot(l.side);
@@ -2802,8 +2809,37 @@ async function flyToPlay(l, cards) {
     });
   });
   await Promise.all(jobs);
-  play.flown.add(l.n);
+  done();
   await wait(150);
+}
+// Inspire: the named cards lift out of the play area and go back into the hand. A card the replay
+// is going to play again stays hidden in the play area until it does.
+async function flyInspire(l) {
+  const m = l.text.match(/ inspired: (.+) returned to hand\.$/);
+  const cards = m && m[1] !== 'nothing' ? m[1].split(', ').map((x) => labelCard(l.side, x)).filter(Boolean) : [];
+  const row = document.querySelector(`#app [data-zone="${l.side}-play"]`);
+  if (!cards.length || !row || reduceMotion()) return;
+  let dst = handSpot(l.side);
+  if (!dst) return;
+  const rr = row.getBoundingClientRect();
+  await bringIntoView(Math.min(dst.top, rr.top), Math.max(dst.top + dst.height, rr.bottom), 70);
+  dst = handSpot(l.side);
+  const pend = pendingPlays(l.side);
+  const jobs = cards.map((c, k) => {
+    // Only a copy the replay plays again is still in the play area now; otherwise it left from the row.
+    const want = pend.filter((p) => sameCard(p, c)).length;
+    const hidden = row.querySelectorAll(`.pendplay[data-pk="${cardKey(c)}"]`).length;
+    const el = want > hidden ? [...row.querySelectorAll('.card.tiny:not(.pendplay)')].reverse().find((e) => {
+      const id = e.dataset.card, list = l.side === current.view.you ? current.view.me.play : current.view.them.play;
+      return sameCard(list.find((x) => x.id === id), c);
+    }) : null;
+    const r = (el || row).getBoundingClientRect();
+    const from = el ? r : { left: r.right - 70, top: r.top, width: 70 };
+    if (el) { el.classList.add('pendplay'); el.dataset.pk = cardKey(c); }
+    return flyCard(c, from, dst, { delay: k * 300, dur: 700, lift: 34 });
+  });
+  await Promise.all(jobs);
+  await wait(250);
 }
 function revealPlayed(side, cards) {
   const row = document.querySelector(`#app [data-zone="${side}-play"]`);
