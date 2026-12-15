@@ -212,6 +212,26 @@ export function boardSVG(m, opts = {}) {
   return s + '</svg>';
 }
 
+
+// ---------------------------------------------------------------- stock certificates, after the printed cards
+function emblem(corp) {
+  const w = 'fill="#fff"', sw = 'fill="none" stroke="#fff" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round"';
+  switch (corp) {
+    case 'sackson': return `<rect x="3" y="8" width="10" height="10" rx="2" transform="rotate(-12 8 13)" ${w}/><rect x="12" y="4" width="9" height="9" rx="2" transform="rotate(14 16.5 8.5)" ${w} opacity=".85"/><g fill="${A.CORP[corp].color}"><circle cx="6" cy="11.5" r="1"/><circle cx="8.4" cy="13.4" r="1"/><circle cx="10.6" cy="15.2" r="1"/><circle cx="15" cy="7" r=".9"/><circle cx="18" cy="10" r=".9"/></g>`;
+    case 'zeta': return `<ellipse cx="12" cy="15" rx="10" ry="3.2" ${sw} opacity=".7"/><path d="M7 4 H17 L7 16 H17" ${sw} stroke-width="2.4"/>`;
+    case 'hydra': return `<path d="M12 21 V13 M12 13 C12 9 7 9 6 5 M12 13 C12 9 17 9 18 5 M12 13 V4" ${sw} stroke-width="2"/><circle cx="6" cy="4.5" r="1.8" ${w}/><circle cx="18" cy="4.5" r="1.8" ${w}/><circle cx="12" cy="3.5" r="1.8" ${w}/>`;
+    case 'fusion': return `<ellipse cx="12" cy="12" rx="10" ry="4" ${sw}/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(60 12 12)" ${sw}/><ellipse cx="12" cy="12" rx="10" ry="4" transform="rotate(-60 12 12)" ${sw}/><circle cx="12" cy="12" r="2" ${w}/>`;
+    case 'america': return `<circle cx="12" cy="12" r="10" fill="#1d1d2b"/><path d="M12 3.5 L14.3 9.4 L20.6 9.6 L15.7 13.5 L17.4 19.6 L12 16 L6.6 19.6 L8.3 13.5 L3.4 9.6 L9.7 9.4 Z" ${w}/>`;
+    case 'phoenix': return `<circle cx="12" cy="12" r="9.5" ${sw} opacity=".45"/><path d="M14 2 L7 13 H12 L9.5 22 L17.5 10 H12.5 Z" ${w}/>`;
+    case 'quantum': return `<path d="M12 1.5 C12.8 8 16 11.2 22.5 12 C16 12.8 12.8 16 12 22.5 C11.2 16 8 12.8 1.5 12 C8 11.2 11.2 8 12 1.5 Z" ${w}/>`;
+  }
+  return '';
+}
+export function certHTML(corp, cls = '') {
+  const c = A.CORP[corp];
+  return `<div class="cert ${cls}" style="--c:${c.color};--d:${c.dark}"><span class="ct">STOCK CERTIFICATE</span><svg viewBox="0 0 24 24" class="em">${emblem(corp)}</svg><b>${c.name.toUpperCase()}</b></div>`;
+}
+
 // ================================================================ the game screen
 const cur = () => (st.draft ? st.draft.game.pub : st.pub); // the table as it stands on your screen
 function seatName(s) { return st.pub.seats[s]?.name ?? 'Someone'; }
@@ -448,26 +468,40 @@ function renderMine() {
     const D = st.disp;
     D.sell = Math.max(0, Math.min(D.sell, have)); D.trade = Math.max(0, Math.min(D.trade, have - D.sell, 2 * pub.bank[sv])); D.trade -= D.trade % 2;
     const keep = have - D.sell - D.trade;
+    // Your shares fanned out: the ones to sell on the left, then the ones to trade, then the ones you keep.
+    const spread = Math.min(54, have * 8), step = have > 1 ? spread / (have - 1) : 0;
+    const fan = [...Array(have)].map((_, k) => {
+      const kind = k < D.sell ? 'sell' : k < D.sell + D.trade ? 'trade' : 'keep';
+      const rot = have > 1 ? -spread / 2 + k * step : 0;
+      return `<div class="fc ${kind}" style="--r:${rot.toFixed(1)}deg;--k:${k}">${certHTML(d.corp)}<i>${kind === 'sell' ? 'SELL' : kind === 'trade' ? 'TRADE' : 'KEEP'}</i></div>`;
+    }).join('');
     const row = (k, label, sub, n, canUp) => `<div class="drow"><div><b>${label}</b><small>${sub}</small></div><div class="step"><button data-d="${k}" data-v="-1" ${n ? '' : 'disabled'}>-</button><span>${n}</span><button data-d="${k}" data-v="1" ${canUp ? '' : 'disabled'}>+</button></div></div>`;
     h += `<div class="ptitle">${corpName(d.corp)} was acquired by ${corpName(sv)}</div>
-      <div class="pdesc">${mySeats(st.pub).length > 1 ? `${esc(seatName(w))} holds` : 'You hold'} ${have} ${corpName(d.corp)} share${have === 1 ? '' : 's'}.</div>
-      <div class="dispose">${row('sell', 'Sell', `${money(pr)} each`, D.sell, D.sell + D.trade < have)}${row('trade', 'Trade', `2 for 1 ${corpName(sv)} · ${pub.bank[sv]} left`, D.trade, D.sell + D.trade + 2 <= have && D.trade / 2 < pub.bank[sv])}
-      <div class="drow"><div><b>Keep</b><small>in case ${corpName(d.corp)} comes back</small></div><div class="step"><span>${keep}</span></div></div></div>
-      <button class="acqbtn" id="dispose">Done: ${money(D.sell * pr)}${D.trade ? ` and ${D.trade / 2} ${corpName(sv)}` : ''}</button>${over}`;
+      <div class="pdesc">${mySeats(st.pub).length > 1 ? `${esc(seatName(w))} holds` : 'You hold'} <b class="big">${have}</b> ${corpName(d.corp)} share${have === 1 ? '' : 's'}.</div>
+      <div class="fan" style="--n:${have}">${fan}</div>
+      <div class="dispose">${row('sell', 'Sell', `${money(pr)} each`, D.sell, D.sell + D.trade < have)}${row('trade', 'Trade', `2 for 1 ${corpName(sv)} · ${pub.bank[sv]} left`, D.trade, D.sell + D.trade + 2 <= have && D.trade / 2 < pub.bank[sv])}</div>
+      <div class="youget"><span class="yl">You get</span>
+        <div class="yrow"><div class="yi"><b>${money(D.sell * pr)}</b><small>cash</small></div>
+        <div class="yi">${D.trade ? certHTML(sv, 'mini') : ''}<b>${D.trade / 2}</b><small>${corpName(sv)} share${D.trade === 2 ? '' : 's'}</small></div>
+        <div class="yi"><b>${keep}</b><small>${corpName(d.corp)} kept</small></div></div></div>
+      <button class="acqbtn" id="dispose">Confirm</button>${over}`;
   } else if (act && ph === 'buy') {
     const total = st.cart.reduce((a, c) => a + A.price(c, A.chainSize(pub.board, c)), 0);
     const anyLive = A.activeCorps(pub).length > 0;
     h += st.cart.length
-      ? `<div class="cartl">${st.cart.map((c, i) => `<button class="chip" data-un="${i}" style="--c:${A.CORP[c].color}">${corpName(c)} ${money(A.price(c, A.chainSize(pub.board, c)))} ✕</button>`).join('')}</div>`
+      ? `<div class="cartl">${st.cart.map((c, i) => `<button class="certbtn" data-un="${i}" aria-label="Put back ${corpName(c)}">${certHTML(c)}<span class="cp">${money(A.price(c, A.chainSize(pub.board, c)))}</span><span class="cx">✕</span></button>`).join('')}</div><div class="pdesc muted small">Tap a certificate to put it back.</div>`
       : `<div class="pdesc muted">${anyLive ? 'Buy up to three shares: tap a corporation above.' : 'No corporations to buy yet.'}</div>`;
     h += `<button class="acqbtn" id="endturn">${st.cart.length ? `Buy for ${money(total)} and end turn` : 'End turn'}</button>`;
-    if (A.canEnd(pub)) h += `<button class="acqbtn end" id="endgame">${st.cart.length ? 'Buy and end the game' : 'End the game'}</button>`;
+    if (A.canEnd(pub)) h += `<button class="acqbtn end${st.endArm ? ' armed' : ''}" id="endgame">${st.endArm ? 'Tap again to end the game' : st.cart.length ? 'Buy and end the game' : 'End the game'}</button>`;
     h += (st.draft || st.cart.length) ? `<button class="redo" id="redo">Start turn over</button>` : '';
   } else {
     h += hand.length ? handHTML(false) : '';
     h += `<div class="pdesc muted">${statusLine()}</div>`;
   }
   el.innerHTML = h;
+  // Your area stays pinned to the bottom while it is short; a tall decision scrolls with the page so the board stays reachable.
+  const mine = document.getElementById('mine');
+  if (mine) mine.classList.toggle('stick', mine.offsetHeight < innerHeight * 0.48);
   el.querySelectorAll('.htile:not([disabled])').forEach((b) => (b.onclick = () => tapTile(+b.dataset.t)));
   const on = (id, fn) => { const b = document.getElementById(id); if (b) b.onclick = fn; };
   on('pass', () => local({ t: 'pass' }));
@@ -478,7 +512,12 @@ function renderMine() {
   on('dispose', () => { const d = { t: 'dispose', sell: st.disp.sell, trade: st.disp.trade }; st.disp = { sell: 0, trade: 0 }; local(d); });
   el.querySelectorAll('[data-un]').forEach((b) => (b.onclick = () => { st.cart.splice(+b.dataset.un, 1); renderSeats(); renderMarket(); renderMine(); }));
   on('endturn', () => commit([{ t: 'buy', corps: st.cart }]));
-  on('endgame', () => C.confirmSheet('End the game? Final bonuses are paid and every share is sold back to the bank.', 'End the game', () => commit([{ t: 'buy', corps: st.cart, end: true }])));
+  // Ending the game takes two taps: the first turns the button into a confirm.
+  on('endgame', () => {
+    if (st.endArm) { st.endArm = false; clearTimeout(st.endT); commit([{ t: 'buy', corps: st.cart, end: true }]); return; }
+    st.endArm = true; renderMine();
+    clearTimeout(st.endT); st.endT = setTimeout(() => { if (st && st.endArm) { st.endArm = false; renderMine(); } }, 5000);
+  });
   on('lock', () => commit([]));
   on('redo', startOver);
 }
@@ -751,7 +790,7 @@ async function flyShare(corp, fromSel, toSel, ms) {
   const card = document.createElement('div');
   card.className = 'acqfly';
   card.style.cssText = `left:${ra.left + ra.width / 2 - 13}px;top:${ra.top + ra.height / 2 - 18}px;--c:${c.color};--d:${c.dark}`;
-  card.innerHTML = `<span>${c.name.slice(0, 1)}</span>`;
+  card.innerHTML = certHTML(corp, 'mini');
   document.body.appendChild(card);
   const dx = rb.left + rb.width / 2 - (ra.left + ra.width / 2), dy = rb.top + rb.height / 2 - (ra.top + ra.height / 2);
   await card.animate([
