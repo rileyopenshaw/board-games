@@ -986,9 +986,17 @@ function replayHand(side) {
 }
 // A replayed round that is already over: its play area is rebuilt from the log, with the cards not
 // played yet held back as empty places for them to land in.
-function replayPlayArea(side) {
+function replayPlayArea(side, actual = []) {
+  const evs = replayEvents(side);
+  // Cards already in the play area before the replay starts: what is there now, less what the replay
+  // plays. Once their turn has ended the play area is cleared, and only the replay's cards show.
   const out = [];
-  for (const e of replayEvents(side)) {
+  if (play.round === current.view.round) {
+    const rest = actual.slice();
+    for (const e of evs) if (e.kind === 'play') { const i = rest.findIndex((c) => sameCard(c, e.card)); if (i >= 0) rest.splice(i, 1); }
+    out.push(...rest.map((c) => ({ ...c, id: '' })));
+  }
+  for (const e of evs) {
     if (e.kind === 'play') out.push({ ...e.card, id: '', _wait: !isFlown(e.k) });
     if (e.kind === 'ret' && isFlown(e.k)) for (const c of e.cards) {
       for (let i = out.length - 1; i >= 0; i--) if (!out[i]._wait && sameCard(out[i], c)) { out.splice(i, 1); break; }
@@ -1459,8 +1467,8 @@ function pile(kind, side, v) {
 }
 
 function playRow(cards, side) {
-  if (current.view && side !== current.view.you && pastRound()) {
-    const list = replayPlayArea(side);
+  if (current.view && side !== current.view.you && play.active && play.all) {
+    const list = replayPlayArea(side, cards);
     const html = list.map((c) => (c._wait ? tinyCard(c).replace('class="card tiny', `data-pk="${cardKey(c)}" class="pendplay card tiny`) : tinyCard(c))).join('');
     return `<div class="playrow" data-zone="${side}-play">${list.length ? html : '<span class="muted small">Nothing played yet</span>'}</div>`;
   }
@@ -2351,6 +2359,11 @@ async function runPlayback(entries, recap, label, start) {
   }
   if (token !== play.token) return;
   hideBar();
+  // Cards the replay laid in their play area that have since gone to their discard pile slide there.
+  const opp = E.other(current.view.you);
+  const shown = [...document.querySelectorAll(`#app [data-zone="${opp}-play"] .card.tiny:not(.pendplay)`)].map((el) => ({ r: el.getBoundingClientRect(), html: el.outerHTML, el }));
+  const actualPlay = (current.view.them.play || []).length;
+  const toDiscard = !play.skip && !reduceMotion() && shown.length > actualPlay ? shown.slice(actualPlay) : [];
   play.active = false;
   play.board = null; play.aim = null; play.attacker = null;
   play.pendingCas = [];
@@ -2359,6 +2372,24 @@ async function runPlayback(entries, recap, label, start) {
   if (token !== play.token) return;
   play.skip = false; // later animations outside a replay run in full
   renderGame();
+  if (toDiscard.length) {
+    const pileEl = document.querySelector(`#app [data-zone="${opp}-discard"]`);
+    if (pileEl) {
+      const d = pileEl.getBoundingClientRect();
+      await Promise.all(toDiscard.map((s, i) => {
+        const g = document.createElement('div');
+        g.innerHTML = s.html;
+        const el = g.firstElementChild;
+        el.classList.remove('cardland');
+        Object.assign(el.style, { position: 'fixed', left: s.r.left + 'px', top: s.r.top + 'px', margin: 0, zIndex: 60, pointerEvents: 'none', transformOrigin: 'top left', visibility: 'visible' });
+        document.body.appendChild(el);
+        return new Promise((res) => (el.animate([
+          { transform: 'translate(0,0) scale(1)', opacity: 1 },
+          { transform: `translate(${d.left - s.r.left}px,${d.top - s.r.top}px) scale(${Math.min(1, d.width / s.r.width)})`, opacity: 0.4 },
+        ], { duration: 560, delay: i * 90, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'forwards' }).onfinish = () => { el.remove(); res(); }));
+      }));
+    }
+  }
   seen.points = { ...current.view.points };
   maybeVictory();
 }
@@ -2961,7 +2992,7 @@ async function flyInspire(l) {
   const finish = () => play.flown && play.flown.add(l.n + ':r');
   if (!cards.length || !row || !hand || reduceMotion()) { finish(); return; }
   await showEls(hand, row);
-  const past = pastRound();
+  const past = true; // the play area is always rebuilt during a replay
   const pend = pendingPlays(l.side);
   const taken = new Set();
   const jobs = cards.map((c, k) => {
