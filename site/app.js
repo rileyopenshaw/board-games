@@ -102,29 +102,62 @@ const SHELF_GAMES = [
 ];
 
 // A bonsai in a glazed pot: gnarled trunk, cloud-shaped foliage pads, moss on the soil.
-function bonsaiSVG(x, y) {
+// A bonsai in a glazed pot. The trunk and every branch are one tapered shape, so each limb grows
+// out of the trunk and ends under its pad of foliage. k scales the whole tree.
+function bonsaiSVG(x, y, k = 0.7) {
+  // A smooth tapered limb through points [x, y, width].
+  const limb = (pts) => {
+    const cr = (p0, p1, p2, p3, t) => { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3); };
+    const sm = [];
+    for (let i = 0; i < pts.length - 1; i++) {
+      const p0 = pts[Math.max(0, i - 1)], p1 = pts[i], p2 = pts[i + 1], p3 = pts[Math.min(pts.length - 1, i + 2)];
+      for (let j = 0; j < 6; j++) { const t = j / 6; sm.push([cr(p0[0], p1[0], p2[0], p3[0], t), cr(p0[1], p1[1], p2[1], p3[1], t), p1[2] + (p2[2] - p1[2]) * t]); }
+    }
+    sm.push(pts[pts.length - 1]);
+    const L = [], R = [];
+    sm.forEach((p, i) => {
+      const a = sm[Math.max(0, i - 1)], b = sm[Math.min(sm.length - 1, i + 1)];
+      let tx = b[0] - a[0], ty = b[1] - a[1]; const l = Math.hypot(tx, ty) || 1; tx /= l; ty /= l;
+      L.push([p[0] - ty * p[2] / 2, p[1] + tx * p[2] / 2]); R.push([p[0] + ty * p[2] / 2, p[1] - tx * p[2] / 2]);
+    });
+    const f = (q) => `${q[0].toFixed(1)} ${q[1].toFixed(1)}`;
+    const tip = sm[sm.length - 1];
+    return { d: `M${L.map(f).join(' L')} Q${f([tip[0] + (tip[0] - sm[sm.length - 2][0]) * 0.6, tip[1] + (tip[1] - sm[sm.length - 2][1]) * 0.6])} ${R.slice().reverse().map(f).join(' L')} Z`, left: L };
+  };
   const pad = (cx, cy, rx, ry) => {
-    let s = `<ellipse cx="${cx + 2}" cy="${cy + 4}" rx="${rx}" ry="${ry * 0.85}" fill="#1f3a17" opacity=".35"/>`;
-    const blobs = [[0, 0, 1], [-0.55, 0.15, 0.62], [0.55, 0.12, 0.66], [-0.25, -0.35, 0.55], [0.3, -0.3, 0.58], [0, 0.3, 0.6]];
-    for (const [dx, dy, k] of blobs) s += `<circle cx="${cx + dx * rx}" cy="${cy + dy * ry}" r="${ry * k}" fill="#3f6b2a"/>`;
-    for (const [dx, dy, k] of blobs.slice(0, 5)) s += `<circle cx="${cx + dx * rx - ry * 0.18}" cy="${cy + dy * ry - ry * 0.22}" r="${ry * k * 0.62}" fill="#5c8d38"/>`;
-    for (const [dx, dy, k] of blobs.slice(0, 4)) s += `<circle cx="${cx + dx * rx - ry * 0.3}" cy="${cy + dy * ry - ry * 0.36}" r="${ry * k * 0.3}" fill="#86b255" opacity=".9"/>`;
+    // A flat-bottomed cloud of foliage: dark underside, then lighter puffs toward the light (upper left).
+    let s = `<ellipse cx="${cx + 2}" cy="${cy + ry * 0.55}" rx="${rx * 1.02}" ry="${ry * 0.5}" fill="#1f3a17" opacity=".35"/>`;
+    const blobs = [[0, 0.05, 0.95], [-0.62, 0.18, 0.6], [0.62, 0.16, 0.64], [-0.3, -0.32, 0.62], [0.32, -0.28, 0.6], [0, -0.45, 0.5], [-0.82, 0.3, 0.42], [0.84, 0.3, 0.44]];
+    for (const [dx, dy, kk] of blobs) s += `<circle cx="${cx + dx * rx}" cy="${cy + dy * ry}" r="${ry * kk}" fill="#3a6526"/>`;
+    for (const [dx, dy, kk] of blobs.slice(0, 6)) s += `<circle cx="${cx + dx * rx - ry * 0.16}" cy="${cy + dy * ry - ry * 0.2}" r="${ry * kk * 0.62}" fill="#55863a"/>`;
+    for (const [dx, dy, kk] of blobs.slice(0, 6)) s += `<circle cx="${cx + dx * rx - ry * 0.28}" cy="${cy + dy * ry - ry * 0.34}" r="${ry * kk * 0.28}" fill="#88b45a" opacity=".85"/>`;
     return s;
   };
-  return `<g class="bonsai" transform="translate(${x} ${y})">
+  // Trunk: a gentle S rising from a flared base, then branches that start inside it.
+  const trunk = limb([[0, -44, 22], [-2, -56, 15], [-10, -74, 13], [-16, -92, 11.5], [-11, -110, 10], [1, -124, 8.5], [6, -140, 7], [1, -156, 5], [-3, -168, 3.2]]);
+  const branches = [
+    [[-15, -90, 7], [-28, -96, 5.2], [-42, -102, 3.6], [-52, -106, 2.4]],
+    [[-6, -116, 6.5], [10, -120, 5], [26, -124, 3.6], [38, -128, 2.4]],
+    [[4, -144, 4.6], [16, -150, 3.4], [28, -155, 2.2]],
+    [[1, -152, 3.8], [-12, -157, 2.8], [-24, -160, 1.8]],
+  ].map(limb);
+  // A lit strip down the left of the trunk, inside its outline.
+  const highlight = limb([[-4, -50, 4], [-6, -60, 3.6], [-13, -76, 3.4], [-18.5, -92, 3], [-14, -108, 2.6], [-3, -122, 2.2], [3, -138, 1.8], [-1, -152, 1.2]]);
+  const roots = `<path d="M-10 -46 Q-20 -48 -30 -47 Q-20 -51 -9 -52 Z M10 -46 Q22 -48 32 -46 Q22 -51 9 -52 Z" fill="#4d3524"/>`;
+  return `<g class="bonsai" transform="translate(${x} ${y}) scale(${k})">
     <ellipse cx="0" cy="2" rx="64" ry="6" fill="rgba(40,20,5,.28)"/>
-    <path d="M-6 -46 C-10 -70 -30 -78 -26 -100 C-23 -116 -6 -118 -10 -136 C-13 -150 6 -156 10 -168 M-12 -92 C-30 -94 -44 -104 -52 -116 M-16 -116 C-2 -122 18 -118 30 -128 M6 -150 C20 -152 32 -158 40 -168" fill="none" stroke="#4a3322" stroke-width="5" stroke-linecap="round"/>
-    <path d="M-12 -44 C-14 -60 -32 -74 -30 -98 C-28 -114 -12 -120 -14 -136 C-15 -150 2 -158 8 -170 L14 -168 C8 -154 -6 -148 -4 -134 C-2 -116 -20 -110 -20 -96 C-20 -78 -2 -64 4 -44 Z" fill="#5a3f2a"/>
-    <path d="M-9 -48 C-12 -64 -26 -76 -24 -98 M-10 -128 C-10 -140 0 -150 6 -162" fill="none" stroke="#8a6646" stroke-width="2" stroke-linecap="round" opacity=".8"/>
-    ${pad(-54, -122, 26, 15)}${pad(32, -132, 30, 16)}${pad(-2, -178, 30, 17)}${pad(44, -170, 18, 11)}
+    ${branches.map((b) => `<path d="${b.d}" fill="#53392a"/>`).join('')}
+    <path d="${trunk.d}" fill="#5a3f2a"/>${roots}
+    <path d="${highlight.d}" fill="#8a6646" opacity=".55"/>
+    ${pad(-52, -114, 26, 13)}${pad(40, -136, 28, 14)}${pad(30, -162, 19, 10)}${pad(-26, -167, 18, 9.5)}${pad(-2, -180, 26, 14)}
     <path d="M-60 -48 H60 L54 -14 H-54 Z" fill="#2f5d73"/>
     <path d="M-60 -48 H60 L59 -41 H-59 Z" fill="#4f86a0"/>
     <path d="M-54 -14 H54 L52 -8 H-52 Z" fill="#244a5c"/>
     <rect x="-48" y="-8" width="12" height="8" rx="2" fill="#244a5c"/><rect x="36" y="-8" width="12" height="8" rx="2" fill="#244a5c"/>
     <path d="M-54 -38 Q0 -30 54 -38" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="3"/>
     <ellipse cx="0" cy="-48" rx="58" ry="5" fill="#3b2a1b"/>
-    <ellipse cx="-20" cy="-49" rx="22" ry="3.6" fill="#5d8a35"/><ellipse cx="22" cy="-49" rx="18" ry="3.2" fill="#6f9b3f"/>
-    <circle cx="36" cy="-50" r="2.6" fill="#9a9488"/><circle cx="-38" cy="-50" r="2" fill="#9a9488"/>
+    <ellipse cx="-24" cy="-49" rx="20" ry="3.4" fill="#5d8a35"/><ellipse cx="26" cy="-49" rx="17" ry="3.1" fill="#6f9b3f"/>
+    <circle cx="38" cy="-50" r="2.6" fill="#9a9488"/><circle cx="-40" cy="-50" r="2" fill="#9a9488"/>
   </g>`;
 }
 
@@ -274,7 +307,7 @@ function bookcaseSVG(games) {
     }
     // A baseball at the left end of the bottom shelf, just above the drawer.
     if (shelf === 4) out += baseballSVG(items[4].length ? inR(y) - 40 : inL(y) + 40, y);
-    if (shelf === bonsaiShelf) out += bonsaiSVG(Math.min(inR(y) - 74, Math.max(x + 70, (inL(y) + inR(y)) / 2 + 40)), y);
+    if (shelf === bonsaiShelf) out += bonsaiSVG(Math.max(inR(y) - 58, x + 50), y);
     return out;
   };
   // The model canoe sits small on the top shelf, off to the right.
