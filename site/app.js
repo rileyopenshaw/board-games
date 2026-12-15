@@ -480,14 +480,15 @@ function jostle(tray, opening) {
       p.animate([
         { offset: 0, transform: at(0, 0) },
         { offset: 0.2, transform: at(0, 0) },
-        { offset: 0.4, transform: at(-6, 3.5) },
-        { offset: 0.62, transform: at(1.5, -1.2) },
+        { offset: 0.4, transform: at(-10, 6) },
+        { offset: 0.62, transform: at(3, -2.5) },
+        { offset: 0.8, transform: at(-0.8, 0.8) },
         { offset: 1, transform: at(0, 0) },
       ], { duration: 820 + i * 25, easing: 'ease-out' });
     } else {
       p.animate([
-        { transform: at(0, 0) }, { transform: at(-3, 5) }, { transform: at(1.5, -3) }, { transform: at(0, 0) },
-      ], { duration: 320, delay: i * 18, easing: 'ease-out' });
+        { transform: at(0, 0) }, { transform: at(-5, 7) }, { transform: at(2.5, -4) }, { transform: at(0, 0) },
+      ], { duration: 380, delay: i * 18, easing: 'ease-out' });
     }
   });
 }
