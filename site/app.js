@@ -923,6 +923,37 @@ function casualtyOf(v, l) {
 const isDeal = (l) => /^Round \d+ begins/.test(l.text);
 const isShuffle = (l) => /shuffled their discard pile into a new deck\.$/.test(l.text);
 const silentStep = (l) => isDeal(l) || isShuffle(l);
+const sameCard = (a, b) => a && b && a.type === b.type && (a.squad || null) === (b.squad || null) && (!a.side || !b.side || a.side === b.side);
+const cardKey = (c) => c.type + '-' + (c.squad || '');
+const isHunker = (l) => /hunkered down with .+ \(returned to supply\)\.$/.test(l.text);
+// Whether a log entry is where a card was played from the hand. One play can log a few entries
+// (a unit entering the board, then its action; a mortar shell hitting several units): only the first counts.
+function isPlayStart(l, i, all) {
+  if (!l.card || !l.side || l.reveal || silentStep(l) || isHunker(l) || / wins! /.test(l.text)) return false;
+  let j = i - 1;
+  while (j >= 0 && silentStep(all[j])) j--;
+  const p = j >= 0 ? all[j] : null;
+  if (p && p.side === l.side && sameCard(p.card, l.card) && (/ entered the board at /.test(p.text) || (l.kind === 'blast' && p.kind === 'blast' && p.att === l.att))) return false;
+  return true;
+}
+// The cards a replay entry plays from the hand, the inspiring card first when an Inspire is told with it.
+function playedCards(l, i, all) {
+  const out = [];
+  const ins = play.merged && play.merged[l.n];
+  if (ins && ins.card) out.push({ ...ins.card, side: ins.side });
+  if (isPlayStart(l, i, all)) out.push({ ...l.card, side: l.side });
+  return out;
+}
+// Cards in this side's play area that the replay is still to play this round.
+function pendingPlays(side) {
+  if (!play.active || !play.all || !current.view || side === current.view.you) return [];
+  const v = current.view, out = [];
+  play.all.forEach((l, i) => {
+    if (i < (play.start || 0) || l.side !== side || l.round !== v.round || (play.flown && play.flown.has(l.n))) return;
+    out.push(...playedCards(l, i, play.all));
+  });
+  return out;
+}
 const roundTrip = (l) => !!(l.card && l.ctx && Array.isArray(l.ctx.path) && l.ctx.path.length && l.ctx.from === l.ctx.to);
 const worthAnimating = (v, l) => roundTrip(l) || isTheirs(v, l) || !!l.dice || R.hasBoardFx(l) || !!fogMove(l);
 
@@ -1374,7 +1405,14 @@ function pile(kind, side, v) {
 }
 
 function playRow(cards, side) {
-  return `<div class="playrow" data-zone="${side}-play">${cards.length ? cards.map((c) => tinyCard(c)).join('') : '<span class="muted small">Nothing played yet</span>'}</div>`;
+  // During a replay, cards the replay hasn't reached yet are held back: each one flies in from the hand when played.
+  const wait = pendingPlays(side);
+  const hide = new Set();
+  for (const p of wait) {
+    for (let i = cards.length - 1; i >= 0; i--) if (!hide.has(i) && sameCard(cards[i], p)) { hide.add(i); break; }
+  }
+  const html = cards.map((c, i) => (hide.has(i) ? tinyCard(c).replace('class="card tiny', `data-pk="${cardKey(c)}" class="pendplay card tiny`) : tinyCard(c))).join('');
+  return `<div class="playrow" data-zone="${side}-play">${cards.length ? html : '<span class="muted small">Nothing played yet</span>'}</div>`;
 }
 
 // Inspire on the main screen: your play area, with the cards you may return glowing.
@@ -1645,7 +1683,7 @@ function captureCards() {
   document.querySelectorAll('#app [data-card]').forEach((el) => {
     if (el.closest('.revealov') || el.classList.contains('flying')) return;
     const r = el.getBoundingClientRect();
-    if (r.width && el.dataset.card) out.cards[el.dataset.card] = { r, z: czoom(el), html: el.outerHTML, fogSupply: !!el.closest('.supgrid') && el.classList.contains('fog') };
+    if (r.width && el.dataset.card) out.cards[el.dataset.card] = { r, dz: el.closest('[data-zone]')?.dataset.zone, z: czoom(el), html: el.outerHTML, fogSupply: !!el.closest('.supgrid') && el.classList.contains('fog') };
   });
   document.querySelectorAll('#app [data-zone]').forEach((el) => (out.zones[el.dataset.zone] = el.getBoundingClientRect()));
   // Where every known card was, so a card that appears can come from its real pile.
@@ -1864,7 +1902,8 @@ function animateCards(before) {
     if (!a && el.closest('.hand.opp')) { draws.push([el, E.other(v.you)]); continue; }
     if (!a && el.closest('.bolsterpick')) continue; // lined up for a bolster: it drops in on its own
     // A supply card still in the same supply only shifted with the page layout: nothing to show.
-    if (a && el.closest('.supgrid') && before.where && before.where[id] && before.where[id] === zoneOf(v, id)) continue;
+    // The same goes for a card still on the same pile or in the same play area: the page moved, not the card.
+    if (a && el.closest('.supgrid, .pile, .playrow') && before.cards[id].dz && before.cards[id].dz === el.closest('[data-zone]')?.dataset.zone) continue;
     if (!a) {
       // New on screen: it came from the pile it was in, or a deck or hidden hand.
       const z = (before.where && before.where[id]) || (id.startsWith(v.you) ? `${v.you}-deck` : `${E.other(v.you)}-hand`);
@@ -2158,7 +2197,7 @@ async function runPlayback(entries, recap, label, start) {
   if (!entries.length || start >= entries.length) { renderGame(); seen.points = { ...v.points }; return; }
   const token = ++play.token;
   const queue = entries.slice(start);
-  Object.assign(play, { active: true, recap, label, skip: false, all: entries, queue: queue.slice(), pos: start - 1, cur: -1, idx: entries.slice(0, start).filter((l) => !silentStep(l)).length, total: entries.filter((l) => !silentStep(l)).length, lastN: entries[entries.length - 1].n });
+  Object.assign(play, { active: true, recap, label, skip: false, all: entries, start, flown: new Set(), queue: queue.slice(), pos: start - 1, cur: -1, idx: entries.slice(0, start).filter((l) => !silentStep(l)).length, total: entries.filter((l) => !silentStep(l)).length, lastN: entries[entries.length - 1].n });
   play.pendingTheirBid = !recap && queue.some((l) => l.side === E.other(v.you) && /initiative card\.$/.test(l.text));
   play.board = R.boardBefore(v, queue[0].n);
   play.round = queue[0].round;
@@ -2443,6 +2482,14 @@ async function playEntry(l) {
     setCaption({ side: l.side, text: `${SIDE_LABEL[l.side]} ${/changed/.test(l.text) ? 'switched their' : /took back/.test(l.text) ? 'took back their' : 'placed an'} initiative bid${/took back/.test(l.text) ? '' : ', face down'}.` });
     return wait(2200);
   }
+  if (!mine && !play.skip) {
+    const i = play.all ? play.all.indexOf(l) : -1;
+    const cards = i >= 0 ? playedCards(l, i, play.all) : [];
+    if (cards.length) {
+      if (captions) setCaption({ side: l.side, text: l.dice ? text.split(' (needed')[0] + '.' : text });
+      await flyToPlay(l, cards);
+    }
+  }
   if (/^Round \d+ begins/.test(l.text) && play.hold) {
     if (captions) setCaption({ side: null, text: `Round ${l.round} begins. Both sides draw 4 cards.` });
     play.hold = null;
@@ -2480,6 +2527,14 @@ async function playEntry(l) {
     if (captions) setCaption({ side: l.side, text });
     await flyFog(fog.side, fog.n);
     if (captions) await readPause(500);
+    return;
+  }
+  if (!mine && !play.skip && (isHunker(l) || / bolstered: (?!nothing\.)/.test(l.text))) {
+    if (captions) setCaption({ side: l.side, text });
+    const t0 = performance.now();
+    if (isHunker(l)) await flyHunker(l);
+    else await flyTheirBolster(l);
+    if (captions) await readPause(Math.max(600, readTime(text) - (performance.now() - t0)));
     return;
   }
   if (!captions) return;
@@ -2676,6 +2731,124 @@ async function flyBolster() {
   Object.assign(tag.style, { left: dst.left + dst.width / 2 + 'px', top: dst.top - 6 + 'px' });
   setTimeout(() => { document.body.appendChild(tag); setTimeout(() => tag.remove(), 1400); }, 700 + (cards.length - 1) * 220);
   await wait(1000 + (cards.length - 1) * 220);
+}
+
+// ------------------------------------------------------------------ replayed card moves
+// A card named in the log ("Rifleman A") as a card object, for drawing it in flight.
+function labelCard(side, label) {
+  const m = label.trim().match(/^(.*?)(?: ([ABC]))?$/);
+  const type = Object.keys(E.CARD_TYPES).find((k) => E.CARD_TYPES[k].name === m[1]);
+  return type ? { side, type, squad: m[2] || null, id: '' } : null;
+}
+// One card flies from one spot to another on a gentle arc, landing at the target's size.
+function flyCard(card, from, to, { delay = 0, dur = 700, lift = 40 } = {}) {
+  const g = document.createElement('div');
+  g.innerHTML = tinyCard({ ...card, id: '' });
+  const el = g.firstElementChild;
+  el.classList.add('flying', 'playfly');
+  Object.assign(el.style, { position: 'fixed', left: from.left + 'px', top: from.top + 'px', margin: 0, zIndex: 65, pointerEvents: 'none', transformOrigin: 'top left', opacity: 0 });
+  document.body.appendChild(el);
+  const s0 = Math.max(0.5, from.width / 70), s1 = Math.max(0.5, to.width / 70);
+  const dx = to.left - from.left, dy = to.top - from.top;
+  return new Promise((res) => {
+    el.animate([
+      { transform: `translate(0,0) rotate(0) scale(${s0})`, opacity: 1, offset: 0 },
+      { transform: `translate(${dx * 0.15}px,${dy * 0.15 - lift}px) rotate(-6deg) scale(${s0 * 1.08})`, opacity: 1, offset: 0.3 },
+      { transform: `translate(${dx * 0.7}px,${dy * 0.7 - lift * 0.6}px) rotate(4deg) scale(${(s0 + s1) / 2})`, opacity: 1, offset: 0.7 },
+      { transform: `translate(${dx}px,${dy}px) rotate(0) scale(${s1})`, opacity: 1, offset: 1 },
+    ], { duration: dur, delay, easing: 'ease-in-out', fill: 'forwards' }).onfinish = () => { el.remove(); res(); };
+  });
+}
+const pop = (el) => { if (!el) return; el.classList.remove('cardland'); void el.offsetWidth; el.classList.add('cardland'); };
+// Where cards leave a hand from: the face-down hand, or its last card when it is face up.
+function handSpot(side) {
+  const h = document.querySelector(`#app [data-zone="${side}-hand"]`);
+  if (!h) return null;
+  const cs = h.querySelectorAll('.cardback, .card');
+  const r = (cs.length ? cs[cs.length - 1] : h).getBoundingClientRect();
+  return { left: r.left, top: r.top, width: Math.min(r.width, 90), height: r.height };
+}
+// The stack in a supply that holds cards like this one, or failing that the squad's row.
+function supplySpot(side, card) {
+  const z = document.querySelector(`#app [data-zone="${side}-supply"]`);
+  if (!z) return null;
+  const v = current.view;
+  const list = side === v.you ? v.me.supply : v.them.supply;
+  let el = null;
+  for (const c of z.querySelectorAll('.card[data-card]')) {
+    const k = list.find((x) => x.id === c.dataset.card);
+    if (k && sameCard(k, card)) { el = c.closest('.stack') || c; break; }
+  }
+  el ||= z.querySelector(card.squad ? `.suprow.sq${card.squad} .supstacks` : '.suprow.plt .supstacks') || z;
+  const r = el.getBoundingClientRect();
+  return { left: r.left, top: r.top, width: Math.min(r.width, 70), height: r.height, el };
+}
+// The opponent plays a card: it leaves their hand face up and lands in their play area.
+async function flyToPlay(l, cards) {
+  if (reduceMotion()) { cards.forEach(() => play.flown.add(l.n)); revealPlayed(l.side, cards); return; }
+  const row = document.querySelector(`#app [data-zone="${l.side}-play"]`);
+  const src = handSpot(l.side);
+  if (!row || !src) { play.flown.add(l.n); return; }
+  const rr = row.getBoundingClientRect();
+  await bringIntoView(Math.min(src.top, rr.top), Math.max(src.top + src.height, rr.bottom), 70);
+  const from = handSpot(l.side);
+  const jobs = cards.map((c, k) => {
+    const slot = row.querySelector(`.pendplay[data-pk="${cardKey(c)}"]:not(.claimed)`);
+    if (slot) slot.classList.add('claimed');
+    const rowR = row.getBoundingClientRect();
+    const to = slot ? slot.getBoundingClientRect() : { left: rowR.right - 70, top: rowR.top, width: 70 };
+    return flyCard(c, from, to, { delay: k * 380, dur: 680 }).then(() => {
+      if (slot) { slot.classList.remove('pendplay', 'claimed'); slot.removeAttribute('data-pk'); pop(slot); }
+    });
+  });
+  await Promise.all(jobs);
+  play.flown.add(l.n);
+  await wait(150);
+}
+function revealPlayed(side, cards) {
+  const row = document.querySelector(`#app [data-zone="${side}-play"]`);
+  if (!row) return;
+  for (const c of cards) row.querySelector(`.pendplay[data-pk="${cardKey(c)}"]`)?.classList.remove('pendplay');
+}
+// Hunker down: the card goes from their hand back into their supply.
+async function flyHunker(l) {
+  const m = l.text.match(/hunkered down with (.+) \(returned to supply\)\.$/);
+  const card = (l.card && { ...l.card, side: l.side }) || (m && labelCard(l.side, m[1]));
+  if (!card || reduceMotion()) return;
+  const back = scrollAnchor();
+  let src = handSpot(l.side), dst = supplySpot(l.side, card);
+  if (!src || !dst) return;
+  await bringIntoView(Math.min(src.top, dst.top), Math.max(src.top + src.height, dst.top + dst.height), 70);
+  src = handSpot(l.side); dst = supplySpot(l.side, card);
+  await flyCard(card, src, dst, { dur: 760, lift: 30 });
+  pop(dst.el);
+  await wait(350);
+  await returnTo(back);
+}
+// Bolster: the named cards lift off their supply one after another and land on their discard pile.
+async function flyTheirBolster(l) {
+  const m = l.text.match(/ bolstered: (.+)\.$/);
+  const cards = m ? m[1].split(', ').map((x) => labelCard(l.side, x)).filter(Boolean) : [];
+  const pileEl = document.querySelector(`#app [data-zone="${l.side}-discard"]`);
+  if (!cards.length || !pileEl || reduceMotion()) return;
+  const back = scrollAnchor();
+  const s0 = supplySpot(l.side, cards[0]);
+  if (!s0) return;
+  const pr = pileEl.getBoundingClientRect();
+  await bringIntoView(Math.min(s0.top, pr.top), Math.max(s0.top + s0.height, pr.bottom), 70);
+  const dst = pileEl.getBoundingClientRect();
+  const to = { left: dst.left, top: dst.top, width: Math.min(dst.width, 70) };
+  await Promise.all(cards.map((c, i) => flyCard(c, supplySpot(l.side, c), to, { delay: i * 240, dur: 820, lift: 50 }).then(() => {
+    pileEl.classList.remove('fogland'); void pileEl.offsetWidth; pileEl.classList.add('fogland');
+  })));
+  const tag = document.createElement('div');
+  tag.className = 'fogtag';
+  tag.textContent = `+${cards.length} bolstered`;
+  Object.assign(tag.style, { left: dst.left + dst.width / 2 + 'px', top: dst.top - 6 + 'px' });
+  document.body.appendChild(tag);
+  setTimeout(() => tag.remove(), 1400);
+  await wait(700);
+  await returnTo(back);
 }
 
 // A Fog of War card lifts off a supply and lands face up on that side's discard pile.
