@@ -161,8 +161,7 @@ function bonsaiSVG(x, y, k = 0.82) {
   </g>`;
 }
 
-// A model aluminium canoe on two little wooden cradles: silver hull, the inside and thwarts
-// showing, yellow, red and blue stripes along the side and rivets on the gunwale.
+// A model aluminium canoe on two little wooden cradles, seen side on: silver hull, one blue stripe, rivets and ribs.
 function canoeSVG(cx, y, k = 1) {
   // Seen exactly side on: no inside showing. The gunwale dips to the middle and sweeps up at both
   // ends into curved stems; the bottom has a little rocker.
@@ -188,7 +187,7 @@ function canoeSVG(cx, y, k = 1) {
     <path d="M${pts(keel, -92, 92).join(' L')}" fill="none" stroke="#7d858c" stroke-width="1.8" transform="translate(0 -.8)"/>
     <path d="M108 -37 C109 -27 103 -18 94 -13.5 M-108 -37 C-109 -27 -103 -18 -94 -13.5" fill="none" stroke="#9aa1a8" stroke-width="1.1"/>
     <path d="M116 -40.5 L100 -35 L102 -32 Z M-116 -40.5 L-100 -35 L-102 -32 Z" fill="#a6adb3"/>
-    ${stripe(0, '#e3a83a')}${stripe(2.2, '#c9393a')}${stripe(4.4, '#2f5fb3')}
+    ${stripe(2.2, '#2f5fb3')}
     ${detail}
     <path d="M-72 1 L-68 -7 Q-57 -3 -46 -6 L-42 1 Z M42 1 L46 -6 Q57 -3 68 -7 L72 1 Z" fill="#7a4a24"/>
     <path d="M-72 1 H-44 M44 1 H72" stroke="#5a3417" stroke-width="2"/>
