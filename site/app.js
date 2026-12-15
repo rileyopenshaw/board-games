@@ -1036,6 +1036,7 @@ async function playMoves(moves) {
 // where it goes.
 async function flyMoves(g) {
   const { s, f, t } = g[0];
+  const slow = f === 'deck' ? 1 : REPLAY_SLOW; // cards dealt or drawn off the deck keep their normal pace
   await showEls(zoneEl(s, f) || cardSpot(g[0], f, moveCard(g[0])), zoneEl(s, t));
   const from = g.map((m) => cardSpot(m, f, moveCard(m))?.getBoundingClientRect());
   const back = g.map(faceDownMove);
@@ -1053,12 +1054,12 @@ async function flyMoves(g) {
     const to = el ? el.getBoundingClientRect() : r0 ? { left: r0.left, top: r0.top - 90, width: r0.width } : null;
     const src = r0 || to;
     if (!src || !to) return Promise.resolve();
-    return flyCard(moveCard(m), src, to, { delay: i * 160 * REPLAY_SLOW, dur: 640 * REPLAY_SLOW, back: back[i], fade: !el }).then(() => {
+    return flyCard(moveCard(m), src, to, { delay: i * 160 * slow, dur: 640 * slow, back: back[i], fade: !el }).then(() => {
       if (el && hidden.has(el)) { el.style.visibility = ''; hidden.delete(el); pop(el); }
     });
   }));
   hidden.forEach((el) => (el.style.visibility = ''));
-  await wait(120 * REPLAY_SLOW);
+  await wait(120 * slow);
 }
 
 const roundTrip = (l) => !!(l.card && l.ctx && Array.isArray(l.ctx.path) && l.ctx.path.length && l.ctx.from === l.ctx.to);
@@ -2697,7 +2698,7 @@ async function playEntry(l) {
   const fog = !play.table && fogMove(l);
   if (R.hasBoardFx(l) || roundTrip(l)) {
     await showBoard(entryTiles(l));
-    await animateFx(l, mine && !play.recap ? 750 : 1100 * REPLAY_SLOW);
+    await animateFx(l, mine && !play.recap ? 750 : 1500);
     if (fog) await flyFog(fog.side, fog.n);
   } else if (fog) await flyFog(fog.side, fog.n);
   await playMoves(moves);
