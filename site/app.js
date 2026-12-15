@@ -1243,7 +1243,7 @@ function objectiveBar(v, side) {
 
 // ------------------------------------------------------------------ render game
 function statusLine(v) {
-  const opp = E.SIDE_NAME[E.other(v.you)];
+  const opp = SIDE_LABEL[E.other(v.you)];
   if (v.winner) return { cls: 'over', text: v.winner === v.you ? `Victory! ${v.winReason}` : `Defeat. ${v.winReason}` };
   if (v.phase === 'bid') {
     if (!v.bids.mineDone) return { cls: 'mine bidding', text: 'Initiative bidding: pick a card from your hand' };
@@ -1273,7 +1273,7 @@ function bidTray(v) {
   return `<div class="bidtray">
     <div class="bidslot ${v.you}" id="bidmine">${mine ? `<div class="cardwrap">${A.cardFace(mine, 'traycard' + (ui.bidPick === mine.id ? ' raised' : '') + (ui.flyingBid === mine.id ? ' landing' : ''))}${ui.bidPick === mine.id ? `<button class="cardact remove" data-bidact="remove" data-id="${mine.id}">Remove bid</button>` : ''}</div>` : '<div class="slotempty">Tap a card<br>to bid</div>'}<span>Your bid</span></div>
     <div class="bidvs">VS</div>
-    <div class="bidslot ${opp}" id="bidtheirs">${theirs ? cardBack(opp, 'full' + (fresh ? ' drop' : '')) : '<div class="slotempty wait">Thinking…</div>'}<span>${E.SIDE_NAME[opp]}</span></div>
+    <div class="bidslot ${opp}" id="bidtheirs">${theirs ? cardBack(opp, 'full' + (fresh ? ' drop' : '')) : '<div class="slotempty wait">Thinking…</div>'}<span>${SIDE_LABEL[opp]}</span></div>
   </div>`;
 }
 
@@ -1286,7 +1286,7 @@ function cardBack(side, cls = '') {
 function soloBar(v) {
   const s = current.solo;
   const needs = (sd) => !s[sd].winner && ((s[sd].phase === 'bid' && !s[sd].bids.mineDone) || (s[sd].phase === 'turn' && s[sd].active === sd));
-  return `<div class="solobar"><span>Test game. You are playing</span>${E.SIDES.map((sd) => `<button class="btn small ${v.you === sd ? (sd === 'US' ? 'us' : 'de') : 'ghost'} ${needs(sd) && v.you !== sd ? 'needs' : ''}" data-solo="${sd}">${E.SIDE_NAME[sd]}${needs(sd) && v.you !== sd ? '<i>their move</i>' : ''}</button>`).join('')}<small>Switching sides is like handing over the device: the other side catches up on what it missed.</small></div>`;
+  return `<div class="solobar"><span>Test game. You are playing</span>${E.SIDES.map((sd) => `<button class="btn small ${v.you === sd ? (sd === 'US' ? 'us' : 'de') : 'ghost'} ${needs(sd) && v.you !== sd ? 'needs' : ''}" data-solo="${sd}">${SIDE_LABEL[sd]}${needs(sd) && v.you !== sd ? '<i>their move</i>' : ''}</button>`).join('')}<small>Switching sides is like handing over the device: the other side catches up on what it missed.</small></div>`;
 }
 
 // One side's cards, laid out as on a table: supply, piles and hand, play area.
@@ -1358,12 +1358,12 @@ const pendingCas = (side) => (play.active && play.pendingCas ? play.pendingCas.f
 function oppZone(v) {
   const opp = E.other(v.you);
   const g = current.game;
-  const name = (opp === 'US' ? g.us_name : g.de_name) || E.SIDE_NAME[opp];
+  const name = (opp === 'US' ? g.us_name : g.de_name) || SIDE_LABEL[opp];
   const extra = pendingCas(opp);
   const n = ui.dealing ? 0 : (v.them.hand ? v.them.hand.length : Math.max(0, v.them.handCount - (play.active && play.hold ? play.hold.opp : 0))) + extra.length;
   // Mirrors your side: supply on the outside, then piles, hand, and the play area nearest the map.
   return `<section class="zone them ${opp}">
-    <div class="zonehead"><b>${E.SIDE_NAME[opp]}</b><span>${esc(name)}</span></div>
+    <div class="zonehead"><b>${SIDE_LABEL[opp]}</b><span>${esc(name)}</span></div>
     <div class="zrow"><div class="zlabel">Supply</div><div data-zone="${opp}-supply">${clusters(v.them.supply)}</div></div>
     ${casualtyRow(v.them.removed, 'Casualties')}
     <div class="zrow piles">${pile('deck', opp, v)}${pile('discard', opp, v)}</div>
@@ -1468,7 +1468,7 @@ function logRounds(v) {
     const rev = ls.find((l) => l.reveal);
     const acts = ls.filter((l) => l.card && !/entered the board/.test(l.text)).length;
     const isOpen = open[r] ?? (r === current.view.round); // the current round starts open
-    const sub = r ? [rev ? `${E.SIDE_NAME[rev.reveal.init]} initiative` : r === v.round && v.phase === 'bid' ? 'Bidding' : '', acts ? `${acts} action${acts === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') : '';
+    const sub = r ? [rev ? `${SIDE_LABEL[rev.reveal.init]} initiative` : r === v.round && v.phase === 'bid' ? 'Bidding' : '', acts ? `${acts} action${acts === 1 ? '' : 's'}` : ''].filter(Boolean).join(', ') : '';
     return `<details class="loground" data-round="${r}" ${isOpen ? 'open' : ''}><summary><b>${r ? `Round ${r}` : 'Setup'}</b><span>${sub}</span></summary><div class="log">${ls.map(line).join('')}</div></details>`;
   }).join('')}</div>`;
 }
@@ -1481,7 +1481,7 @@ function renderGame() {
   const before = captureCards();
   const sideScroll = SIDE_SCROLLERS.map((q) => document.querySelector('#app ' + q)?.scrollLeft || 0);
   const boardTop = document.querySelector('#app #board')?.scrollTop || 0;
-  const st = play.active && (play.recap || play.side !== v.you) ? { cls: 'wait replay', text: play.recap ? 'Catching you up' : `${E.SIDE_NAME[E.other(v.you)]} is taking their turn` } : statusLine(v);
+  const st = play.active && (play.recap || play.side !== v.you) ? { cls: 'wait replay', text: play.recap ? 'Catching you up' : `${SIDE_LABEL[E.other(v.you)]} is taking their turn` } : statusLine(v);
   const canReplay = !play.active && replayRange(v0);
   const lastLog = v.log.slice().reverse();
   const bidding = v.phase === 'bid' && !v.winner && !play.active;
@@ -1495,6 +1495,12 @@ function renderGame() {
     return `<div class="cardwrap">${A.cardFace(c, handCls(c))}<button class="cardact ${act[0]}" data-bidact="${act[0]}" data-id="${c.id}">${act[1]}</button></div>`;
   };
   const me = v.you, opp = E.other(me);
+  // The map is most of the page. When its drawing has not changed (tapping a card, arming End turn,
+  // opening the log) the map already on screen is kept instead of being rebuilt, so taps stay quick.
+  // It is rebuilt whenever a replay is playing or anything has drawn on it since (see svgEl).
+  const boardStr = boardSVG(v);
+  const oldSvg = document.querySelector('#app #board svg.board');
+  const keepBoard = !play.active && oldSvg && !oldSvg.__touched && oldSvg.__str === boardStr;
   const handList = ui.dealing ? [] : v.me.hand.filter((c) => !(bidding && c.id === v.bids.mine) && !(play.active && play.hold && play.hold.mine.includes(c.id))).concat(pendingCas(me).map((c) => c.card));
   $app.innerHTML = `
   <div class="table ${ui.mode && !ui.mode.noBar ? 'hasmode' : ''}">
@@ -1502,7 +1508,7 @@ function renderGame() {
     <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}<span>Round ${v.round}</span></span></div>
     ${oppZone(v)}
     <div class="objectives one">${objectiveBar(v, opp)}</div>
-    <div class="boardbox"><div class="mapbar"><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="rotbtn" id="zoomin" title="Zoom in" aria-label="Zoom in" ${(ui.zoom || 1) >= ZOOMS[ZOOMS.length - 1] ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><button class="rotbtn" id="zoomout" title="Show the whole map" aria-label="Zoom out" ${(ui.zoom || 1) <= 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20"><path d="M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div><div class="board-wrap ${ui.zoom > 1 ? 'zoomed' : 'fit'}" id="board" style="--z:${ui.zoom || 1}">${boardSVG(v)}</div></div>
+    <div class="boardbox"><div class="mapbar"><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="rotbtn" id="zoomin" title="Zoom in" aria-label="Zoom in" ${(ui.zoom || 1) >= ZOOMS[ZOOMS.length - 1] ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><button class="rotbtn" id="zoomout" title="Show the whole map" aria-label="Zoom out" ${(ui.zoom || 1) <= 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20"><path d="M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div><div class="board-wrap ${ui.zoom > 1 ? 'zoomed' : 'fit'}" id="board" style="--z:${ui.zoom || 1}">${keepBoard ? '' : boardStr}</div></div>
     <div class="objectives one">${objectiveBar(v, me)}</div>
     ${ui.mode && !ui.mode.noBar ? `<div class="actionbar"><div class="msg">${ui.mode.msg}</div>${ui.mode.confirm ? (ui.mode.confirmLabel === 'Fire'
       ? `<button class="firebtn${ui.mode.fireShown ? '' : ' first'}" id="mconfirm"><svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><circle cx="12" cy="12" r="8" fill="none" stroke="currentColor" stroke-width="2.4"/><circle cx="12" cy="12" r="2.2" fill="currentColor"/><path d="M12 1v6M12 17v6M1 12h6M17 12h6" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/></svg><span>Fire</span></button>`
@@ -1516,7 +1522,7 @@ function renderGame() {
       ${myTurn() && !ui.focus && !ui.mode ? '<div class="hint">Tap a card to see what it can do.</div>' : ''}
       <div class="hand ${bidding ? 'bidhand' : ''} ${ui.focus ? 'focushand' : ''} ${myTurn() || (bidding && !v.bids.mineDone) ? 'yourmove' : ''}" id="hand" data-zone="${me}-hand">${handList.map(handCard).join('') || '<p class="muted">No cards in hand.</p>'}</div>
       <div class="zrow piles">${pile('deck', me, v)}${pile('discard', me, v)}</div>
-      ${bidding ? `<div class="bidhead"><b>Initiative bidding</b><span>Bid one card. The higher number goes first this round${v.initiative ? `, and a tie stays with ${v.initiative === v.you ? 'you' : E.SIDE_NAME[v.initiative]}` : ''}. Your bid card is discarded. ${v.bids.mineDone ? 'Tap a card in your hand to swap it in, or tap your bid card to take it back.' : 'Tap a card to raise it, then tap Bid.'}</span></div>` : ''}
+      ${bidding ? `<div class="bidhead"><b>Initiative bidding</b><span>Bid one card. The higher number goes first this round${v.initiative ? `, and a tie stays with ${v.initiative === v.you ? 'you' : SIDE_LABEL[v.initiative]}` : ''}. Your bid card is discarded. ${v.bids.mineDone ? 'Tap a card in your hand to swap it in, or tap your bid card to take it back.' : 'Tap a card to raise it, then tap Bid.'}</span></div>` : ''}
       ${ui.mode && ui.mode.inspire ? inspirePicker(v) : `<div class="zrow"><div class="zlabel">Your play area</div>${playRow(v.me.play, me)}</div>`}
       ${ui.mode && ui.mode.bolster ? bolsterPicker(v) : `<div class="zrow"><div class="zlabel">Your supply</div><div data-zone="${me}-supply">${clusters(v.me.supply)}</div></div>`}
       ${casualtyRow(v.me.removed, 'Your casualties')}
@@ -1524,6 +1530,9 @@ function renderGame() {
     <details class="panel logpanel" ${ui.logOpen ? 'open' : ''}><summary>Battle log</summary>${logRounds(v)}</details>
     <div class="row footrow"><span class="muted small">Scenario ${v.scenario}. ${esc(v.scenarioName)}</span><a class="btn ghost small" href="#undaunted">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}<button class="btn ghost small" id="forces">Starting forces</button>${v.winner ? '<button class="btn ghost small" id="seewin">Victory screen</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
   </div>`;
+  const nb = document.getElementById('board');
+  if (keepBoard) nb.appendChild(oldSvg);
+  else { const s = nb.querySelector('svg.board'); if (s) s.__str = boardStr; }
   wireGame();
   // Rows that scroll sideways keep their place when the screen redraws.
   SIDE_SCROLLERS.forEach((q, i) => { const el = document.querySelector('#app ' + q); if (el && sideScroll[i]) el.scrollLeft = sideScroll[i]; });
@@ -2169,12 +2178,12 @@ function showVictory() {
         <path class="star" d="M60 40 L65.3 52.7 L79 53.4 L68.4 62 L72 75.3 L60 67.8 L48 75.3 L51.6 62 L41 53.4 L54.7 52.7 Z"/>
         <path class="ribbon" d="M44 84 L36 112 L48 106 L54 116 L58 88 Z M76 84 L84 112 L72 106 L66 116 L62 88 Z"/></svg>
       <div class="vtitle">${letters}</div>
-      <div class="vsub">${esc(E.SIDE_NAME[w])} ${won && !current.solo ? '(you) ' : ''}takes ${esc(v.scenarioName)}</div>
+      <div class="vsub">${esc(SIDE_LABEL[w])} ${won && !current.solo ? '(you) ' : ''}takes ${esc(v.scenarioName)}</div>
       <div class="vreason">${esc(v.winReason || '')}</div>
       <div class="vstats">
-        <div class="vstat ${w}"><b>${v.points[w]}</b><span>${esc(E.SIDE_NAME[w])} points</span></div>
+        <div class="vstat ${w}"><b>${v.points[w]}</b><span>${esc(SIDE_LABEL[w])} points</span></div>
         <div class="vstat"><b>${v.round}</b><span>Round${v.round > 1 ? 's' : ''} fought</span></div>
-        <div class="vstat ${l}"><b>${v.points[l]}</b><span>${esc(E.SIDE_NAME[l])} points</span></div>
+        <div class="vstat ${l}"><b>${v.points[l]}</b><span>${esc(SIDE_LABEL[l])} points</span></div>
       </div>
       <div class="vbtns"><button class="btn vfield">See the battlefield</button><a class="btn ghost vhome" href="#undaunted">All games</a></div>
     </div>`;
@@ -2243,7 +2252,8 @@ function refreshBoard(opts = {}) {
   seen.points = { ...bv.points };
 }
 
-const svgEl = () => document.querySelector('#board svg.board');
+// Anything that reaches for the map to draw on it marks it, so the next redraw builds a fresh one.
+const svgEl = () => { const s = document.querySelector('#board svg.board'); if (s) s.__touched = true; return s; };
 function unitPos(el) {
   const m = /translate\(([-\d.]+),\s*([-\d.]+)\)/.exec(el.getAttribute('transform') || '');
   return m ? { x: +m[1], y: +m[2] } : { x: 0, y: 0 };
@@ -2361,7 +2371,7 @@ async function playEntry(l) {
   if (/initiative card\.$/.test(l.text)) {
     if (mine) return;
     dropTheirBid(l);
-    setCaption({ side: l.side, text: `${E.SIDE_NAME[l.side]} ${/changed/.test(l.text) ? 'switched their' : /took back/.test(l.text) ? 'took back their' : 'placed an'} initiative bid${/took back/.test(l.text) ? '' : ', face down'}.` });
+    setCaption({ side: l.side, text: `${SIDE_LABEL[l.side]} ${/changed/.test(l.text) ? 'switched their' : /took back/.test(l.text) ? 'took back their' : 'placed an'} initiative bid${/took back/.test(l.text) ? '' : ', face down'}.` });
     return wait(2200);
   }
   if (/^Round \d+ begins/.test(l.text) && play.hold) {
@@ -2404,7 +2414,7 @@ async function playEntry(l) {
     return;
   }
   if (!captions) return;
-  if (/ ended their turn\.$/.test(l.text) && l.side !== v.you) setCaption({ side: l.side, text: `${E.SIDE_NAME[l.side]} ended their turn.` });
+  if (/ ended their turn\.$/.test(l.text) && l.side !== v.you) setCaption({ side: l.side, text: `${SIDE_LABEL[l.side]} ended their turn.` });
   else setCaption({ side: l.side, text });
   if (l.card && !mine) {
     const bar = document.querySelector('.recapbar .rbtext');
@@ -2422,7 +2432,7 @@ function dropTheirBid(l) {
   const took = /took back/.test(l.text);
   const slot = document.getElementById('bidtheirs');
   if (slot) {
-    slot.innerHTML = `${took ? '<div class="slotempty wait">Thinking…</div>' : cardBack(l.side, 'full drop')}<span>${E.SIDE_NAME[l.side]}</span>`;
+    slot.innerHTML = `${took ? '<div class="slotempty wait">Thinking…</div>' : cardBack(l.side, 'full drop')}<span>${SIDE_LABEL[l.side]}</span>`;
     slot.scrollIntoView({ block: 'nearest', behavior: 'smooth' });
     return;
   }
@@ -2434,7 +2444,7 @@ function dropTheirBid(l) {
   head.insertAdjacentHTML('beforebegin', `<div class="bidtray temp">
     <div class="bidslot ${v.you}">${myBid ? A.cardFace(myBid, 'traycard') : '<div class="slotempty">No bid</div>'}<span>Your bid</span></div>
     <div class="bidvs">VS</div>
-    <div class="bidslot ${l.side}">${cardBack(l.side, 'full drop')}<span>${E.SIDE_NAME[l.side]}</span></div></div>`);
+    <div class="bidslot ${l.side}">${cardBack(l.side, 'full drop')}<span>${SIDE_LABEL[l.side]}</span></div></div>`);
   document.querySelector('.bidtray.temp').scrollIntoView({ block: 'nearest', behavior: 'smooth' });
 }
 
@@ -2837,7 +2847,7 @@ function bar() {
 function setCaption({ side, text, extra = '', done = false }) {
   const b = bar();
   const opp = current.view ? E.other(current.view.you) : null;
-  const head = play.label || `${E.SIDE_NAME[opp]} is playing`;
+  const head = play.label || `${SIDE_LABEL[opp]} is playing`;
   b.className = 'recapbar show ' + (side || 'neutral');
   const last = done || (play.recap && play.idx >= play.total);
   const back = play.recap && play.idx > 1;
@@ -2936,7 +2946,7 @@ function showReveal(l) {
     const val = (sd) => (r[sd] ? E.CARD_TYPES[r[sd].type].init : 0);
     const tie = val('US') === val('DE');
     const changed = winner !== r.prev;
-    const name = (sd) => (sd === me ? 'You' : E.SIDE_NAME[sd]);
+    const name = (sd) => (sd === me ? 'You' : SIDE_LABEL[sd]);
     const cardName = (sd) => (r[sd] ? E.cardLabel(r[sd]) : 'No card');
     const face = (c) => (c ? A.cardFace(c, 'revface') : '<div class="nocard">No card</div>');
     const slot = (sd) => `<div class="revcard ${sd}" data-side="${sd}"><div class="flip"><div class="back">${cardBack(sd, 'full')}</div><div class="front">${face(r[sd])}</div></div><div class="who">${name(sd)}</div></div>`;
@@ -2995,7 +3005,7 @@ function showReveal(l) {
       res.textContent = tie ? `Tie at ${val(winner)}` : `${val(winner)} beats ${val(loser)}`;
       res.className = 'diceres show ' + (winner === me ? 'hit' : 'miss');
       $('.revnote').textContent = tie
-        ? `Both bid ${val(winner)}. Ties stay with whoever already holds the initiative: ${name(winner).toLowerCase() === 'you' ? 'you' : E.SIDE_NAME[winner]}.`
+        ? `Both bid ${val(winner)}. Ties stay with whoever already holds the initiative: ${name(winner).toLowerCase() === 'you' ? 'you' : SIDE_LABEL[winner]}.`
         : `${cardName(winner)} (${val(winner)}) beats ${cardName(loser)} (${val(loser)}).`;
     });
     // 4. The losing card slides under the winner and disappears.
@@ -3064,7 +3074,7 @@ function markerFlourish(winner, changed, fromRect, me) {
   if (!pill || !bar) return;
   const label = document.createElement('div');
   label.className = 'initburst';
-  label.textContent = changed ? (winner === me ? 'You take the initiative!' : `${E.SIDE_NAME[winner]} takes the initiative!`) : (winner === me ? 'You keep the initiative' : `${E.SIDE_NAME[winner]} keeps the initiative`);
+  label.textContent = changed ? (winner === me ? 'You take the initiative!' : `${SIDE_LABEL[winner]} takes the initiative!`) : (winner === me ? 'You keep the initiative' : `${SIDE_LABEL[winner]} keeps the initiative`);
   bar.appendChild(label);
   setTimeout(() => label.remove(), 2200);
   if (changed && fromRect) {
@@ -3174,6 +3184,8 @@ function actionBlocked(card, unit, a) {
   if (unit && !t) return 'This unit has no way onto the board.';
   switch (a.k) {
     case 'recon': return v.me.hand.some((c) => c.type === 'FogOfWar') ? null : 'No Fog of War card in your hand.';
+    // Moving needs your marker on the tile you step onto; with none next door the button is greyed out.
+    case 'move': return E.neighbours(v, t).some((n) => v.control[n] && v.control[n][v.you]) ? null : 'No tile next to it has your marker yet. Scout ahead first.';
     case 'control': return !v.tiles.find((x) => x.id === t)?.obj ? 'This tile is worth no objective points.' : Object.values(v.units).some((u) => u.side === opp && u.tile === t) ? 'An enemy unit is on this tile.' : v.control[t][v.you] === 'controlled' && !(v.radio === t && v.you === 'US') ? 'You already control this tile.' : null;
     case 'attack': case 'suppress': return Object.values(v.units).some((u) => u.side === opp && u.tile) ? null : 'No enemy units on the board.';
     case 'blast': return v.targets[v.you] ? null : 'Your mortar has no target yet.';
@@ -3336,6 +3348,8 @@ function glideToken(key, was) {
   const num = (t) => (t || '').match(/-?[\d.]+/g)?.map(Number);
   const a = num(was), b = num(now);
   if (!el || !a || !b || (a[0] === b[0] && a[1] === b[1]) || reduceMotion()) return;
+  const host = el.closest('svg');
+  if (host) host.__touched = true;
   const t0 = performance.now(), dur = 650;
   el.classList.add('moving');
   const step = (t) => {
