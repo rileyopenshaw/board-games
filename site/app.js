@@ -448,10 +448,9 @@ async function shelfBadges() {
 // The settings live in the bookcase drawer: a wooden tray seen from above, with the settings on a
 // card and spare pieces from old games rattling around it. They jostle as the drawer slides open,
 // and again when you tap the tray.
-const DRAWER_PARTS = [ // [kind, colour, left %, top px, rotation, size]
-  ['meeple', '#c8392e', 4, 14, -18, 34], ['die', '#f7f3ea', 20, 22, 14, 30], ['cube', '#2f6fd6', 35, 12, 8, 22], ['disc', '#e8c35a', 47, 30, 0, 28],
-  ['meeple', '#3f9b45', 60, 10, 22, 30], ['die', '#c8392e', 74, 26, -12, 28], ['pawn', '#8d6ad6', 87, 8, 0, 34], ['cube', '#f4b223', 12, 58, -24, 20],
-  ['card', '#4a5a3a', 27, 60, -9, 40], ['disc', '#1c98a0', 66, 62, 0, 24], ['hex', '#b98a4e', 80, 56, 10, 34], ['meeple', '#f4b223', 52, 60, -30, 26],
+const DRAWER_PARTS = [ // [kind, colour, right px, top px, rotation, size]: a small heap in the back right corner
+  ['meeple', '#c8392e', 14, 10, -18, 34], ['die', '#f7f3ea', 46, 8, 14, 28], ['disc', '#e8c35a', 30, 38, 0, 26],
+  ['cube', '#2f6fd6', 66, 30, 8, 20], ['meeple', '#3f9b45', 6, 48, 24, 28], ['die', '#c8392e', 52, 50, -12, 24], ['pawn', '#8d6ad6', 84, 10, 0, 28],
 ];
 function drawerPart([kind, col, , , , size]) {
   const dk = `rgba(0,0,0,.28)`;
@@ -469,21 +468,27 @@ function drawerPart([kind, col, , , , size]) {
   }
   return '';
 }
+// The pieces slosh like water in a tray: the heap lags behind the drawer's movement, runs out
+// of the corner, swings back against the walls and settles, each piece a little behind the last.
 function jostle(tray, strong) {
   if (reduceMotion()) return;
+  const amp = strong ? 1 : 0.55;
   tray.querySelectorAll('.dpart').forEach((p, i) => {
-    const r = +p.dataset.r, s = strong ? 1 : 0.45;
-    const kx = (((i * 7) % 5) - 2) * 3 * s, ky = (strong ? 16 : 6) + (i % 3) * 3;
+    const r = +p.dataset.r, lag = i * 0.035;
+    const sx = (strong ? -46 : -26) * amp - i * 3, sy = (strong ? 54 : 22) * amp + (i % 3) * 5; // flung out of the corner
+    const f = (k, x, y, rot) => ({ offset: k, transform: `translate(${(sx * x).toFixed(1)}px, ${(sy * y).toFixed(1)}px) rotate(${(r + rot * amp).toFixed(1)}deg)` });
     p.animate([
-      { transform: `translate(${kx}px, ${ky}px) rotate(${r - 14 * s}deg)` },
-      { transform: `translate(${-kx * 0.5}px, ${-ky * 0.35}px) rotate(${r + 8 * s}deg)`, offset: 0.45 },
-      { transform: `translate(${kx * 0.2}px, ${ky * 0.12}px) rotate(${r - 3 * s}deg)`, offset: 0.72 },
-      { transform: `translate(0, 0) rotate(${r}deg)` },
-    ], { duration: 620 + (i % 4) * 90, delay: (strong ? 120 : 0) + i * 22, easing: 'cubic-bezier(.3,.7,.3,1)' });
+      f(0, 1, 1, -26),
+      f(0.22, -0.32, -0.28, 14),
+      f(0.42, 0.22, 0.16, -9),
+      f(0.6, -0.1, -0.08, 5),
+      f(0.78, 0.04, 0.03, -2),
+      f(1, 0, 0, 0),
+    ], { duration: strong ? 1500 : 1100, delay: (strong ? 160 : 0) + lag * 1000, easing: 'cubic-bezier(.33,.0,.25,1)', fill: 'backwards' });
   });
 }
 function openSettings() {
-  const parts = DRAWER_PARTS.map((d) => `<span class="dpart" data-r="${d[4]}" style="left:${d[2]}%;top:${d[3]}px;transform:rotate(${d[4]}deg)">${drawerPart(d)}</span>`).join('');
+  const parts = DRAWER_PARTS.map((d) => `<span class="dpart" data-r="${d[4]}" style="right:${d[2]}px;top:${d[3]}px;transform:rotate(${d[4]}deg)">${drawerPart(d)}</span>`).join('');
   $sheet.classList.add('drawersheet');
   openSheet(`<div class="dtray"><div class="dparts" aria-hidden="true">${parts}</div>
     <div class="dnote settings"><h2>Settings</h2>

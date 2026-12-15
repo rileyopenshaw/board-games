@@ -296,21 +296,20 @@ body.inacq main { padding: 0; max-width: none; }
 .acqlobby .foldhead.acqfold .fold-ic { background: rgba(43,20,73,.14); }
 .acqlobby .foldbody .anew { margin-top: 0; }
 
-/* the lobby skyline at night */
-.acqlobby .ahero { background: radial-gradient(ellipse at 70% 110%, #6b3aa8 0%, transparent 55%), linear-gradient(180deg, #120624 0%, #2a1050 55%, #4a2577 100%); }
-.acqlobby .ahero h1 { top: calc(58px + env(safe-area-inset-top)); }
-.acqlobby .ahero .skyline { display: block; left: 0; right: 0; bottom: 0; padding: 0; height: 205px; }
-.acqlobby .hsky { display: block; width: 100%; height: 100%; overflow: visible; }
+/* the lobby skyline at sunrise, after the 2023 box art */
+.acqlobby .ahero { background: linear-gradient(180deg, #2e7d86 0%, #79a99a 26%, #f2c66d 58%, #f39a4f 82%, #e0705a 100%); }
+.acqlobby .ahero h1 { top: calc(56px + env(safe-area-inset-top)); color: #fffaf0; text-shadow: 0 2px 0 rgba(150,70,40,.35), 0 6px 18px rgba(120,50,30,.35); letter-spacing: .1em; font-size: 44px; }
+.acqlobby .ahero h1 small { color: #fff3dd; text-shadow: 0 1px 4px rgba(120,50,30,.4); }
+.acqlobby .ahero .sun { position: absolute; right: 22%; bottom: 70px; width: 150px; height: 150px; border-radius: 50%; background: radial-gradient(circle, rgba(255,247,214,.95) 0%, rgba(255,226,150,.65) 30%, rgba(255,200,110,0) 70%); }
+.acqlobby .ahero .clouds i { position: absolute; height: 46px; border-radius: 50%; opacity: var(--o);
+  background: radial-gradient(ellipse at 30% 60%, #fff1d6 0%, rgba(255,226,180,.8) 35%, rgba(255,200,140,0) 70%), radial-gradient(ellipse at 70% 45%, #ffe2b4 0%, rgba(255,190,120,0) 65%);
+  animation: drift 18s ease-in-out infinite alternate; animation-delay: calc(var(--d) * -1); }
+@keyframes drift { to { transform: translateX(26px); } }
+.acqlobby .ahero .far { position: absolute; left: 0; right: 0; bottom: 18px; height: 130px; }
+.acqlobby .ahero .far .farcity { display: block; width: 100%; height: 100%; }
+.acqlobby .ahero .skyline { display: block; left: 14%; right: 1%; bottom: 0; padding: 0; height: 238px; }
+.acqlobby .hsky { display: block; width: 100%; height: 100%; overflow: visible; filter: drop-shadow(0 6px 10px rgba(80,30,40,.35)); }
 .acqlobby .hsky .htw { transform-box: fill-box; transform-origin: 50% 100%; animation: hrise .9s cubic-bezier(.25,.9,.3,1.15) both; animation-delay: calc(.15s + var(--i) * 110ms); }
 @keyframes hrise { from { transform: scaleY(0); } }
-.acqlobby .hsky .win { fill: #ffe39a; }
-.acqlobby .hsky .win.tw { animation: wtw 3.2s ease-in-out infinite; animation-delay: var(--d); }
-@keyframes wtw { 0%, 100% { fill: #ffe39a; } 50% { fill: #6b4f8a; } }
-.acqlobby .hsky .wdark { fill: rgba(25, 10, 45, .55); }
-.acqlobby .hsky .beam { transform-box: view-box; animation: sweep var(--t) ease-in-out infinite alternate; animation-delay: var(--del); opacity: .8; }
-@keyframes sweep { from { transform: rotate(calc(var(--r) * -1)); } to { transform: rotate(var(--r)); } }
-.acqlobby .ahero .stars i { position: absolute; width: var(--s); height: var(--s); border-radius: 50%; background: #fff; opacity: .7; animation: star 3s ease-in-out infinite; animation-delay: var(--d); }
-@keyframes star { 50% { opacity: .2; } }
-.acqlobby .ahero .moon { position: absolute; right: 26px; top: calc(22px + env(safe-area-inset-top)); width: 34px; height: 34px; border-radius: 50%; background: radial-gradient(circle at 35% 35%, #fff9e6, #f1dda0 70%); box-shadow: 0 0 24px 6px rgba(255,240,200,.25); }
-.acqlobby .ahero .stars { position: absolute; inset: 0 0 40% 0; }
-@media (prefers-reduced-motion: reduce) { .acqlobby .hsky .htw, .acqlobby .hsky .beam, .acqlobby .hsky .win.tw, .acqlobby .ahero .stars i { animation: none; } }
+.acqlobby .hsky .slit { fill: #fff3d0; opacity: .55; }
+@media (prefers-reduced-motion: reduce) { .acqlobby .hsky .htw, .acqlobby .ahero .clouds i { animation: none; } }
