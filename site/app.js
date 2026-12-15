@@ -931,6 +931,8 @@ const isHunker = (l) => /hunkered down with .+ \(returned to supply\)\.$/.test(l
 // table as it is now and undoes those moves backwards to get the table as it stood before any entry,
 // then plays each entry's moves forward, one animation per move. Older entries without moves fall
 // back to showing the cards where they are now.
+// Replayed moves play at half speed, so they are easy to follow.
+const REPLAY_SLOW = 2;
 const ZONES = ['hand', 'play', 'discard', 'supply', 'removed', 'deck'];
 const moveCard = (m) => ({ id: m.c, side: m.s, type: m.ty, squad: m.q || null });
 function tableNow(v) {
@@ -1051,12 +1053,12 @@ async function flyMoves(g) {
     const to = el ? el.getBoundingClientRect() : r0 ? { left: r0.left, top: r0.top - 90, width: r0.width } : null;
     const src = r0 || to;
     if (!src || !to) return Promise.resolve();
-    return flyCard(moveCard(m), src, to, { delay: i * 160, dur: 640, back: back[i], fade: !el }).then(() => {
+    return flyCard(moveCard(m), src, to, { delay: i * 160 * REPLAY_SLOW, dur: 640 * REPLAY_SLOW, back: back[i], fade: !el }).then(() => {
       if (el && hidden.has(el)) { el.style.visibility = ''; hidden.delete(el); pop(el); }
     });
   }));
   hidden.forEach((el) => (el.style.visibility = ''));
-  await wait(120);
+  await wait(120 * REPLAY_SLOW);
 }
 
 const roundTrip = (l) => !!(l.card && l.ctx && Array.isArray(l.ctx.path) && l.ctx.path.length && l.ctx.from === l.ctx.to);
@@ -2695,7 +2697,7 @@ async function playEntry(l) {
   const fog = !play.table && fogMove(l);
   if (R.hasBoardFx(l) || roundTrip(l)) {
     await showBoard(entryTiles(l));
-    await animateFx(l, mine && !play.recap ? 750 : 1100);
+    await animateFx(l, mine && !play.recap ? 750 : 1100 * REPLAY_SLOW);
     if (fog) await flyFog(fog.side, fog.n);
   } else if (fog) await flyFog(fog.side, fog.n);
   await playMoves(moves);
