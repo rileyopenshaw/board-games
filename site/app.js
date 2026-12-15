@@ -1413,40 +1413,45 @@ function showDiscard() {
 // Hands shrink so four cards (or more, if you hold more) fit in one row without scrolling.
 // Cards are shrunk with the standard scale property plus negative margins (not CSS zoom, which
 // iPhone Safari handles differently), so every browser measures and animates them the same way.
-function shrink(el, z) {
-  el.style.scale = '';
-  el.style.marginRight = el.style.marginBottom = '';
-  if (z >= 0.999) return;
-  const w = el.offsetWidth, h = el.offsetHeight;
-  el.style.transformOrigin = 'top left';
-  el.style.scale = z.toFixed(3);
-  el.style.marginRight = (-(1 - z) * w).toFixed(1) + 'px';
-  el.style.marginBottom = (-(1 - z) * h).toFixed(1) + 'px';
-}
 function fitHands() {
-  document.querySelectorAll('#app .hand').forEach((h) => {
-    const items = [...h.children].filter((c) => c.matches('.card, .ohc, .cardback, .cardwrap'));
-    if (!items.length) return;
-    // In a card with a Bid button, only the card shrinks; the button keeps its size.
-    const cardOf = (it) => (it.matches('.cardwrap') ? it.querySelector('.card') || it : it);
-    items.forEach((it) => shrink(cardOf(it), 1));
-    const gap = 6, natural = Math.max(...items.map((it) => cardOf(it).offsetWidth || 132)) || 132;
-    const focus = items.find((it) => cardOf(it).classList.contains('focus'));
-    const cs = getComputedStyle(h), n = Math.max(4, items.length), width = h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
-    if (!focus) {
-      const z = Math.min(1, (width - gap * (n - 1)) / (n * natural));
-      items.forEach((it) => shrink(cardOf(it), z));
-      return;
+  // Reset every card, measure them all in one go, then size them. Reading a width straight after
+  // changing a card's style makes the browser lay the page out again, once per card, so the reads
+  // and writes are kept in separate passes.
+  const cardOf = (it) => (it.matches('.cardwrap') ? it.querySelector('.card') || it : it); // with a Bid button, only the card shrinks
+  const rows = [...document.querySelectorAll('#app .hand')]
+    .map((h) => ({ h, els: [...h.children].filter((c) => c.matches('.card, .ohc, .cardback, .cardwrap')).map(cardOf) }))
+    .filter((r) => r.els.length);
+  for (const r of rows) for (const el of r.els) { el.style.scale = ''; el.style.marginRight = el.style.marginBottom = ''; }
+  for (const r of rows) {
+    r.w = r.els.map((el) => el.offsetWidth);
+    r.hh = r.els.map((el) => el.offsetHeight);
+    const cs = getComputedStyle(r.h);
+    r.width = r.h.clientWidth - parseFloat(cs.paddingLeft) - parseFloat(cs.paddingRight) - 2;
+  }
+  const size = (el, z, w, h) => {
+    if (z >= 0.999) return;
+    el.style.transformOrigin = 'top left';
+    el.style.scale = z.toFixed(3);
+    el.style.marginRight = (-(1 - z) * w).toFixed(1) + 'px';
+    el.style.marginBottom = (-(1 - z) * h).toFixed(1) + 'px';
+  };
+  for (const r of rows) {
+    const gap = 6, n = Math.max(4, r.els.length);
+    const natural = Math.max(...r.w.map((w) => w || 132)) || 132;
+    const fi = r.els.findIndex((el) => el.classList.contains('focus'));
+    if (fi < 0) {
+      const z = Math.min(1, (r.width - gap * (n - 1)) / (n * natural));
+      r.els.forEach((el, i) => size(el, z, r.w[i], r.hh[i]));
+      continue;
     }
     // The opened card takes most of the row; the rest shrink beside it so nothing is pushed off.
-    const fw = cardOf(focus).offsetWidth, others = items.filter((it) => it !== focus);
-    const avail = width - gap * (items.length - 1);
-    const fz = Math.min(1, (others.length ? avail * 0.62 : avail) / fw);
-    const ow = others.length ? Math.max(...others.map((it) => cardOf(it).offsetWidth)) : natural;
-    const oz = others.length ? Math.min(1, (avail - fw * fz) / (others.length * ow)) : 1;
-    shrink(cardOf(focus), fz);
-    others.forEach((it) => shrink(cardOf(it), oz));
-  });
+    const fw = r.w[fi], others = r.els.length - 1;
+    const avail = r.width - gap * (r.els.length - 1);
+    const fz = Math.min(1, (others ? avail * 0.62 : avail) / fw);
+    const ow = others ? Math.max(...r.w.filter((_, i) => i !== fi)) : natural;
+    const oz = others ? Math.min(1, (avail - fw * fz) / (others * ow)) : 1;
+    r.els.forEach((el, i) => size(el, i === fi ? fz : oz, r.w[i], r.hh[i]));
+  }
 }
 addEventListener('resize', () => fitHands());
 
