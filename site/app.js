@@ -104,7 +104,7 @@ const SHELF_GAMES = [
 // A bonsai in a glazed pot: gnarled trunk, cloud-shaped foliage pads, moss on the soil.
 // A bonsai in a glazed pot. The trunk and every branch are one tapered shape, so each limb grows
 // out of the trunk and ends under its pad of foliage. k scales the whole tree.
-function bonsaiSVG(x, y, k = 0.7) {
+function bonsaiSVG(x, y, k = 0.82) {
   // A smooth tapered limb through points [x, y, width].
   const limb = (pts) => {
     const cr = (p0, p1, p2, p3, t) => { const t2 = t * t, t3 = t2 * t; return 0.5 * (2 * p1 + (-p0 + p2) * t + (2 * p0 - 5 * p1 + 4 * p2 - p3) * t2 + (-p0 + 3 * p1 - 3 * p2 + p3) * t3); };
@@ -146,10 +146,10 @@ function bonsaiSVG(x, y, k = 0.7) {
   const roots = `<path d="M-10 -46 Q-20 -48 -30 -47 Q-20 -51 -9 -52 Z M10 -46 Q22 -48 32 -46 Q22 -51 9 -52 Z" fill="#4d3524"/>`;
   return `<g class="bonsai" transform="translate(${x} ${y}) scale(${k})">
     <ellipse cx="0" cy="2" rx="64" ry="6" fill="rgba(40,20,5,.28)"/>
-    ${branches.map((b) => `<path d="${b.d}" fill="#53392a"/>`).join('')}
+    <g class="btree">${branches.map((b) => `<path d="${b.d}" fill="#53392a"/>`).join('')}
     <path d="${trunk.d}" fill="#5a3f2a"/>${roots}
     <path d="${highlight.d}" fill="#8a6646" opacity=".55"/>
-    ${pad(-52, -114, 26, 13)}${pad(40, -136, 28, 14)}${pad(30, -162, 19, 10)}${pad(-26, -167, 18, 9.5)}${pad(-2, -180, 26, 14)}
+    ${pad(-52, -114, 26, 13)}${pad(40, -136, 28, 14)}${pad(30, -162, 19, 10)}${pad(-26, -167, 18, 9.5)}${pad(-2, -180, 26, 14)}</g>
     <path d="M-60 -48 H60 L54 -14 H-54 Z" fill="#2f5d73"/>
     <path d="M-60 -48 H60 L59 -41 H-59 Z" fill="#4f86a0"/>
     <path d="M-54 -14 H54 L52 -8 H-52 Z" fill="#244a5c"/>
@@ -307,7 +307,7 @@ function bookcaseSVG(games) {
     }
     // A baseball at the left end of the bottom shelf, just above the drawer.
     if (shelf === 4) out += baseballSVG(items[4].length ? inR(y) - 40 : inL(y) + 40, y);
-    if (shelf === bonsaiShelf) out += bonsaiSVG(Math.max(inR(y) - 58, x + 50), y);
+    if (shelf === bonsaiShelf) out += bonsaiSVG(Math.max(inR(y) - 64, x + 58), y);
     return out;
   };
   // The model canoe sits small on the top shelf, off to the right.
@@ -358,6 +358,14 @@ function renderShelf() {
     const g = SHELF_GAMES.find((x) => x.href === a.getAttribute('href'));
     pullFromShelf(a, g);
   }));
+  // Tap the bonsai and it shakes a little, like brushing past it.
+  const tree = document.querySelector('svg.bookcase .bonsai');
+  if (tree) tree.onclick = () => {
+    if (reduceMotion()) return;
+    const t = tree.querySelector('.btree');
+    t.getAnimations().forEach((x) => x.cancel());
+    t.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-3.2deg)' }, { transform: 'rotate(2.6deg)' }, { transform: 'rotate(-1.8deg)' }, { transform: 'rotate(1deg)' }, { transform: 'rotate(-.4deg)' }, { transform: 'rotate(0)' }], { duration: 900, easing: 'ease-out' });
+  };
   const d = document.getElementById('drawer');
   const open = () => {
     d.classList.remove('opening'); void d.getBoundingClientRect(); d.classList.add('opening');

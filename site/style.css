@@ -886,3 +886,6 @@ svg.bookcase .drawerbtn.opening { transform: translateY(10px) scale(1.05); filte
 .past .games { background: #faf6ec; border-radius: 14px; padding: 4px 12px; margin: 6px 0 0; }
 
 body.inlobby header.top { display: none; }
+
+svg.bookcase .bonsai { cursor: pointer; -webkit-tap-highlight-color: transparent; }
+svg.bookcase .btree { transform-box: fill-box; transform-origin: 50% 100%; }
