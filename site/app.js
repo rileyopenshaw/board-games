@@ -1478,24 +1478,39 @@ function oppZone(v) {
 // Their hand, at the same size as yours: face down, or face up while they are taking their turn.
 function oppHand(v, opp, n) {
   if (v.them.hand) {
+    // The hand turns face up once per turn: every card is a two-sided card that flips over in place.
+    // The flip's progress is kept, so a redraw partway through carries on instead of starting over.
     const key = current.game.id + '-' + v.round + '-' + v.active;
-    const fresh = ui.oppHandOpen !== key;
-    ui.oppHandOpen = key;
-    return `<div class="hand opp open ${fresh ? 'fresh' : ''} ${fresh && ui.holdOppFlip ? 'hold' : ''}" data-zone="${opp}-hand">${v.them.hand.concat(pendingCas(opp).map((c) => c.card)).map((c, i) => `<div class="ohc" style="--i:${i}">${A.cardFace(c)}</div>`).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
+    if (!ui.oppFlip || ui.oppFlip.key !== key) ui.oppFlip = { key, state: ui.holdOppFlip ? 'hold' : 'go', t0: performance.now() };
+    const f = ui.oppFlip;
+    const gone = performance.now() - f.t0;
+    const cls = f.state === 'hold' ? 'flipback' : f.state === 'go' && gone < 2000 && !reduceMotion() ? 'flipping' : '';
+    if (f.state === 'go' && gone >= 2000) f.state = 'done';
+    const cards = v.them.hand.concat(pendingCas(opp).map((c) => c.card));
+    return `<div class="hand opp open ${cls}" style="--off:${cls === 'flipping' ? -Math.round(gone) : 0}ms" data-zone="${opp}-hand">${cards.map((c, i) => `<div class="ohc" style="--i:${i}"><div class="flip">${A.cardFace(c)}${cardBack(opp, 'full ohback')}</div></div>`).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
   }
   return `<div class="hand opp" data-zone="${opp}-hand">${Array.from({ length: n }, () => cardBack(opp, 'full')).join('') || '<p class="muted">No cards in hand.</p>'}</div>`;
 }
 
 // You went first and ended your turn: glide down to your opponent's hand and turn it face up there.
 async function showOppHandFlip() {
-  const h = document.querySelector('#app .hand.opp.hold');
   ui.holdOppFlip = false;
-  if (!h) return;
-  if (reduceMotion()) { h.classList.remove('hold'); return; }
+  const f = ui.oppFlip;
+  if (!f || f.state !== 'hold') return;
+  const go = () => {
+    f.state = 'go'; f.t0 = performance.now();
+    const h = document.querySelector('#app .hand.opp');
+    if (!h) return;
+    h.classList.remove('flipback');
+    if (reduceMotion()) return;
+    h.style.setProperty('--off', '0ms');
+    h.classList.add('flipping');
+  };
+  if (reduceMotion()) return go();
   await sleep(450); // your played cards head to the discard pile first
-  const r = h.getBoundingClientRect();
-  await bringIntoView(r.top - 40, r.bottom, 90);
-  h.classList.remove('hold');
+  const h = document.querySelector('#app .hand.opp');
+  if (h) { const r = h.getBoundingClientRect(); await bringIntoView(r.top - 30, r.bottom + 10); }
+  go();
 }
 
 // Your discard pile, laid out so you can see every card in it.
@@ -1729,8 +1744,7 @@ async function deckShuffleFx(side) {
   const disc = document.querySelector(`#app [data-zone="${side}-discard"]`);
   if (!deck || reduceMotion()) return;
   const back = scrollAnchor();
-  const r0 = deck.getBoundingClientRect();
-  if (r0.top < 110 || r0.bottom > innerHeight - 20) { deck.scrollIntoView({ behavior: 'smooth', block: 'center' }); await sleep(600); }
+  await showEls(deck, disc);
   const d = deck.getBoundingClientRect();
   const s0 = disc ? disc.getBoundingClientRect() : d;
   const N = 7;
@@ -1872,12 +1886,42 @@ async function drawCardsFx(draws, delay) {
 
 // Bring a vertical band of the page (screen coordinates) into view and wait until scrolling has
 // really stopped, so animations measure positions that won't move under them.
-async function bringIntoView(top, bottom, margin = 100) {
-  if (top >= margin && bottom <= innerHeight - 10) return false;
-  window.scrollBy({ top: (top + bottom) / 2 - innerHeight / 2, behavior: reduceMotion() ? 'auto' : 'smooth' });
-  let last = -1, still = 0;
-  for (let i = 0; i < 30 && still < 3; i++) { await sleep(50); still = window.scrollY === last ? still + 1 : 0; last = window.scrollY; }
+// The part of the screen that isn't covered: below the sticky header and status line, above the
+// caption bar or action bar at the bottom.
+function clearArea() {
+  let top = 0, bottom = innerHeight;
+  for (const q of ['.top', '.table .status']) {
+    const el = document.querySelector(q);
+    if (!el) continue;
+    const r = el.getBoundingClientRect();
+    if (r.height && r.top < 140) top = Math.max(top, r.bottom);
+  }
+  for (const q of ['.recapbar.show', '.actionbar']) {
+    const el = document.querySelector(q);
+    if (el && el.offsetHeight) bottom = Math.min(bottom, innerHeight - el.offsetHeight - 14);
+  }
+  return { top: top + 8, bottom: bottom - 8 };
+}
+// Scroll so the stretch of page from top to bottom (screen coordinates) sits in the clear area, and
+// wait until the scroll has finished, so nothing starts moving while the page is still gliding.
+async function bringIntoView(top, bottom) {
+  const c = clearArea();
+  if (top >= c.top && bottom <= c.bottom) return false;
+  const room = c.bottom - c.top;
+  const dy = bottom - top <= room ? (top + bottom) / 2 - (c.top + c.bottom) / 2 : top - c.top;
+  if (Math.abs(dy) < 4) return false;
+  window.scrollBy({ top: dy, behavior: reduceMotion() ? 'auto' : 'smooth' });
+  await settleScroll();
   return true;
+}
+const rectOf = (els) => {
+  const rs = els.filter(Boolean).map((e) => e.getBoundingClientRect()).filter((r) => r.width || r.height);
+  if (!rs.length) return null;
+  return { top: Math.min(...rs.map((r) => r.top)), bottom: Math.max(...rs.map((r) => r.bottom)), left: Math.min(...rs.map((r) => r.left)), right: Math.max(...rs.map((r) => r.right)) };
+};
+async function showEls(...els) {
+  const r = rectOf(els);
+  if (r) await bringIntoView(r.top, r.bottom);
 }
 
 // How much an element is shrunk by CSS zoom (hand and supply cards are). Transforms on a zoomed
@@ -1899,7 +1943,12 @@ function animateCards(before) {
     const b = el.getBoundingClientRect();
     let a = before.cards[id] ? before.cards[id].r : null;
     if (!a && el.closest('#hand')) { draws.push([el, v.you]); continue; }
-    if (!a && el.closest('.hand.opp')) { draws.push([el, E.other(v.you)]); continue; }
+    if (!a && el.closest('.hand.opp')) {
+      // Their hand turning face up isn't a draw: only cards beyond what they held come off the deck.
+      const faces = [...document.querySelectorAll('#app .hand.opp .ohc .flip > .card')];
+      if (faces.indexOf(el) >= before.oppHand) draws.push([el, E.other(v.you)]);
+      continue;
+    }
     if (!a && el.closest('.bolsterpick')) continue; // lined up for a bolster: it drops in on its own
     // A supply card still in the same supply only shifted with the page layout: nothing to show.
     // The same goes for a card still on the same pile or in the same play area: the page moved, not the card.
@@ -2503,7 +2552,7 @@ async function playEntry(l) {
   }
   if (l.dice) {
     if (captions) setCaption({ side: l.side, text: text.split(' (needed')[0] + '.' });
-    showBoard();
+    await showBoard(entryTiles(l));
     play.attacker = l.att || null;
     refreshBoard({ bars: false });
     await tracer(l);
@@ -2521,7 +2570,7 @@ async function playEntry(l) {
   const fog = fogMove(l);
   if (R.hasBoardFx(l) || roundTrip(l)) {
     if (captions) setCaption({ side: l.side, text });
-    showBoard();
+    await showBoard(entryTiles(l));
     const t0 = performance.now();
     await animateFx(l, mine && !play.recap ? 750 : 1100);
     if (fog) await flyFog(fog.side, fog.n);
@@ -2591,8 +2640,7 @@ async function casualtyFx(c) {
     const own = c.side === me;
     const handEl = document.querySelector(`#app [data-zone="${c.side}-hand"]`);
     if (!handEl) return;
-    handEl.scrollIntoView({ behavior: 'smooth', block: 'center' });
-    await wait(600);
+    await showEls(handEl);
     const el = own ? handEl.querySelector(`[data-card="${c.card.id}"]`) : (handEl.querySelector(`[data-card="${c.card.id}"]`) || [...handEl.querySelectorAll('.cardback')].pop());
     if (!el) return;
     src = el.getBoundingClientRect();
@@ -2603,8 +2651,7 @@ async function casualtyFx(c) {
   } else {
     const pileEl = document.querySelector(`#app [data-zone="${c.side}-${c.zone}"]`);
     if (!pileEl) return;
-    const r = pileEl.getBoundingClientRect();
-    if (r.top < 70 || r.bottom > innerHeight - 20) { pileEl.scrollIntoView({ behavior: 'smooth', block: 'center' }); await wait(600); }
+    await showEls(pileEl);
     src = pileEl.getBoundingClientRect();
     src = { left: src.left, top: src.top, width: 70, height: 98 };
     html = tinyCard(c.card);
@@ -2859,7 +2906,6 @@ async function flyHunker(l) {
   await flyCard(card, src, dst, { dur: 760, lift: 30 });
   pop(dst.el);
   await wait(350);
-  await returnTo(back);
 }
 // Bolster: the named cards lift off their supply one after another and land on their discard pile.
 async function flyTheirBolster(l) {
@@ -2884,7 +2930,6 @@ async function flyTheirBolster(l) {
   document.body.appendChild(tag);
   setTimeout(() => tag.remove(), 1400);
   await wait(700);
-  await returnTo(back);
 }
 
 // A Fog of War card lifts off a supply and lands face up on that side's discard pile.
@@ -2893,12 +2938,7 @@ async function flyFog(side, n = 1) {
   const supEl = document.querySelector(`#app [data-zone="${side}-supply"]`);
   if (!pileEl || !supEl || reduceMotion()) return;
   const back = scrollAnchor();
-  const zone = pileEl.closest('.zone');
-  const zr = zone.getBoundingClientRect();
-  if (zr.top < 60 || zr.bottom > innerHeight) {
-    (side === current.view.you ? pileEl : supEl).scrollIntoView({ behavior: 'smooth', block: 'center' });
-    await wait(550);
-  }
+  await showEls(supEl.querySelector('.fogstack') || supEl, pileEl);
   const src = (supEl.querySelector('.fogstack') || supEl).getBoundingClientRect();
   const dst = pileEl.getBoundingClientRect();
   const fogCard = tinyCard({ side, type: 'FogOfWar', squad: null, id: '' });
@@ -2929,11 +2969,38 @@ async function flyFog(side, n = 1) {
   await returnTo(back);
 }
 
-function showBoard() {
-  const b = document.getElementById('board');
-  if (!b) return;
-  const r = b.getBoundingClientRect();
-  if (r.bottom < 120 || r.top > innerHeight * 0.55) b.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'start' });
+// The map tiles a log entry involves: where units moved from and to (and the path between), the
+// shooter and the target, tiles that changed hands, mortar targets.
+function entryTiles(l) {
+  const t = new Set();
+  const add = (x) => { if (x) t.add(x); };
+  for (const f of l.fx || []) {
+    if (f.t) { add(f.t[0]); add(f.t[1]); }
+    add(f.c);
+    if (f.tg) { add(f.a); add(f.b); }
+  }
+  if (l.ctx) { add(l.ctx.from); add(l.ctx.to); add(l.ctx.tile); (Array.isArray(l.ctx.path) ? l.ctx.path : []).forEach(add); }
+  const units = (play.board && play.board.units) || current.view.units || {};
+  for (const k of [l.att, l.tgt]) if (k && units[k]) add(units[k].tile);
+  return [...t];
+}
+// Bring the map, and the tiles this step happens on, fully on screen before anything moves.
+async function showBoard(tiles = []) {
+  const wrap = document.getElementById('board');
+  const svg = svgEl();
+  if (!wrap || !svg || play.skip) return;
+  const els = tiles.map((x) => svg.querySelector(`[data-tile="${x}"]`)).filter(Boolean);
+  // A zoomed map scrolls sideways inside its box: centre the tiles there first.
+  if (els.length && wrap.scrollWidth > wrap.clientWidth + 4) {
+    const r = rectOf(els), w = wrap.getBoundingClientRect();
+    const dx = (r.left + r.right) / 2 - (w.left + w.right) / 2;
+    if (r.left < w.left + 10 || r.right > w.right - 10) {
+      wrap.scrollBy({ left: dx, behavior: reduceMotion() ? 'auto' : 'smooth' });
+      await settleScroll(wrap);
+    }
+  }
+  const r = els.length ? rectOf(els) : wrap.getBoundingClientRect();
+  await bringIntoView(r.top - 10, r.bottom + 10);
 }
 
 // Apply an entry's board changes with effects: hits flash, removed units fade, captures pop.
@@ -3075,17 +3142,15 @@ async function animateFx(l, perStep) {
 
 // Bring a map tile on screen (and its column into the map's own scroll) and wait until scrolling stops.
 async function tileIntoView(tile) {
-  const tileEl = svgEl()?.querySelector(`[data-tile="${tile}"]`);
-  if (!tileEl || play.skip) return;
-  const r = tileEl.getBoundingClientRect();
-  if (r.top < 110 || r.bottom > innerHeight - 30) {
-    tileEl.scrollIntoView({ behavior: reduceMotion() ? 'auto' : 'smooth', block: 'center', inline: 'center' });
-    await settleScroll();
-  }
+  await showBoard([tile]);
 }
-async function settleScroll() {
+async function settleScroll(box) {
   let last = -1, still = 0;
-  for (let i = 0; i < 40 && still < 3; i++) { await sleep(50); still = window.scrollY === last ? still + 1 : 0; last = window.scrollY; }
+  for (let i = 0; i < 40 && still < 3; i++) {
+    await sleep(50);
+    const at = window.scrollY + (box ? box.scrollLeft * 7 + box.scrollTop * 13 : 0);
+    still = at === last ? still + 1 : 0; last = at;
+  }
 }
 
 // A shot travels from the attacker to the target before the dice roll.
