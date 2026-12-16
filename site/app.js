@@ -1626,10 +1626,11 @@ function showDiscard() {
   const ov = document.createElement('div');
   ov.className = 'discardview';
   const cards = v.me.discard.slice().reverse();
-  ov.innerHTML = `<div class="dvhead"><b>Your discard pile (${cards.length})</b><button class="fclose" aria-label="Close">✕</button></div><p class="muted small">Newest first.</p><div class="dvgrid">${cards.map((c) => A.cardFace(c)).join('')}</div>`;
+  ov.innerHTML = `<div class="dvhead"><b>Your discard pile (${cards.length})</b></div><p class="muted small">Newest first. Tap anywhere outside the cards to close.</p><div class="dvgrid">${cards.map((c) => A.cardFace(c)).join('')}</div><button class="dvclose">Close</button>`;
   ov.querySelectorAll('[data-card]').forEach((el) => el.removeAttribute('data-card'));
   const close = () => ov.remove();
-  ov.onclick = (e) => { if (e.target === ov || e.target.closest('.fclose')) close(); };
+  // Close sits at the bottom, under your thumb; tapping the background closes it too.
+  ov.onclick = (e) => { if (!e.target.closest('.card') || e.target.closest('.dvclose')) close(); };
   document.body.appendChild(ov);
 }
 

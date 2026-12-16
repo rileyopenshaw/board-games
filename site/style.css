@@ -405,7 +405,8 @@ svg.tilepick .unit { pointer-events: none; }
 .pile.pilebtn { background: none; border: 0; padding: 0; cursor: pointer; font: inherit; color: inherit; }
 .pile.pilebtn:disabled { cursor: default; }
 .pile.pilebtn:not(:disabled):active { transform: scale(.96); }
-.discardview { position: fixed; inset: 0; z-index: 80; background: rgba(20,24,16,.94); backdrop-filter: blur(3px); overflow-y: auto; padding: 16px 12px 40px; animation: fadein .2s ease; }
+.discardview { position: fixed; inset: 0; z-index: 80; background: rgba(20,24,16,.94); backdrop-filter: blur(3px); overflow-y: auto; padding: 16px 12px calc(96px + env(safe-area-inset-bottom)); animation: fadein .2s ease; }
+.discardview .dvclose { position: fixed; left: 50%; bottom: calc(18px + env(safe-area-inset-bottom)); transform: translateX(-50%); min-width: 200px; padding: 14px 28px; border: 0; border-radius: 999px; background: #f3eedf; color: #2b2a24; font-family: 'Oswald'; font-size: 18px; letter-spacing: .06em; text-transform: uppercase; box-shadow: 0 6px 18px rgba(0,0,0,.45); cursor: pointer; }
 .discardview .dvhead { display: flex; align-items: center; justify-content: space-between; color: #fff; font-family: 'Oswald'; font-size: 20px; text-transform: uppercase; position: sticky; top: -16px; padding: 8px 0; }
 .discardview .dvhead .fclose { position: static; }
 .discardview > p { color: #d8d4c4; margin: 0 0 10px; }
