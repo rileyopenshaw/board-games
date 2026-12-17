@@ -406,7 +406,7 @@ function log(state, side, text, extra) {
   const fx = takeFx(state) || {};
   state.log.push({ n: state.logSeq, round: state.round, side, text, q: state.seq, mv: state.moves || [], ...fx, ...(extra || {}) });
   state.moves = [];
-  if (state.log.length > 400) state.log.splice(0, state.log.length - 400);
+  if (state.log.length > 3000) state.log.splice(0, state.log.length - 3000); // the whole battle, for its replay
 }
 
 function drawCards(state, side, count, rng) {

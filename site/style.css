@@ -966,3 +966,8 @@ svg.bookcase .btree { transform-box: fill-box; transform-origin: 50% 100%; }
 /* Battery: when nobody has touched the screen for a while, every looping glow and pulse rests
    where it is. Any touch wakes them. (Replays and card flights are not affected.) */
 html.idle *, html.idle *::before, html.idle *::after { animation-play-state: paused !important; }
+
+/* Watching a whole battle: the caption bar's buttons become playback controls. */
+.recapbar .rbbtns.watch { display: flex; gap: 8px; }
+.recapbar .rbbtns.watch button { flex: 1; white-space: nowrap; }
+.victory .vbtns { flex-wrap: wrap; }

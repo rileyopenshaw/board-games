@@ -746,7 +746,7 @@ async function renderLobby() {
   <div class="deployhint" id="dhint"></div>
   </div></div>
   ${Object.keys(record).length ? `<h2>Service record</h2><div class="record">${Object.entries(record).map(([o, [w, l]]) => `<div class="rrow">${avatar(o)}<span>vs ${esc(o)}</span><span class="os">${w} – ${l}</span><span class="medals">${'🎖️'.repeat(Math.min(w, 5))}</span></div>`).join('')}</div>` : ''}
-  ${done.length ? `<details class="past"><summary class="os">Past battles (${done.length})</summary><ul class="games">${done.map((g) => { const solo = g.us_player === g.de_player; return `<li><div><b>${g.scenario}. ${esc(E.SCENARIOS[g.scenario]?.name || '')}</b><br><span class="muted">${solo ? 'Test game' : `vs ${esc(oppName(g))} · ${g.winner === mySide(g) ? 'Victory' : 'Defeat'}`}</span></div><div class="row" style="flex:0 0 auto"><button class="btn small ghost" data-del="${g.id}">Delete</button><a class="btn small" href="#game/${g.id}">Open</a></div></li>`; }).join('')}</ul></details>` : ''}
+  ${done.length ? `<details class="past"><summary class="os">Past battles (${done.length})</summary><ul class="games">${done.map((g) => { const solo = g.us_player === g.de_player; return `<li><div><b>${g.scenario}. ${esc(E.SCENARIOS[g.scenario]?.name || '')}</b><br><span class="muted">${solo ? 'Test game' : `vs ${esc(oppName(g))} · ${g.winner === mySide(g) ? 'Victory' : 'Defeat'}`}</span></div><div class="row" style="flex:0 0 auto"><button class="btn small ghost" data-del="${g.id}">Delete</button><a class="btn small ghost" href="#game/${g.id}" data-watch="${g.id}">Watch</a><a class="btn small" href="#game/${g.id}">Open</a></div></li>`; }).join('')}</ul></details>` : ''}
   </div>`;
 
   // Keep the chosen mission in view in the carousel.
@@ -1077,7 +1077,7 @@ async function flyMoves(g) {
     const to = el ? el.getBoundingClientRect() : r0 ? { left: r0.left, top: r0.top - 90, width: r0.width } : null;
     const src = r0 || to;
     if (!src || !to) return Promise.resolve();
-    return flyCard(moveCard(m), src, to, { delay: i * 160 * slow, dur: 640 * slow, back: back[i], fade: !el }).then(() => {
+    return flyCard(moveCard(m), src, to, { delay: (i * 160 * slow) / watchSpeed(), dur: (640 * slow) / watchSpeed(), back: back[i], fade: !el }).then(() => {
       if (el && hidden.has(el)) { el.style.visibility = ''; hidden.delete(el); pop(el); }
     });
   }));
@@ -1110,6 +1110,8 @@ function applyView(v) {
     }
     v = v[side];
   } else current.solo = null;
+  // A finished battle being watched keeps its whole log.
+  if (current.fullLog && current.fullLog.gid === current.game.id && v.winner) v = { ...v, log: current.fullLog.log };
   if (current.view && v.seq < current.view.seq) return; // stale realtime message
   if (!ui.forceRender && current.view && v.seq === current.view.seq && v.you === current.view.you && maxLogN(v) === maxLogN(current.view)) return; // nothing new
   const gid = current.game.id;
@@ -1196,6 +1198,30 @@ function replayRange(v) {
   if (r.from < minN - 1) return null;
   return v.log.some((l) => l.n > r.from && l.n <= r.to) ? r : null;
 }
+
+// ------------------------------------------------------------------ watch the whole battle
+// A finished battle can be watched again from the first move: the server sends its whole log, the
+// board and cards rewind to the start, and it plays on its own with both hands shown. The caption
+// bar becomes the controls: pause, speed, next round, close.
+async function startWatch() {
+  const v = current.view;
+  if (!v || !v.winner || play.active) return;
+  document.querySelector('.victory')?.remove();
+  let log = current.fullLog && current.fullLog.gid === current.game.id ? current.fullLog.log : null;
+  if (!log) {
+    try { log = (await call({ op: 'history', gameId: current.game.id, side: current.solo ? soloSide() : undefined })).log; }
+    catch (e) { toast(e.message); return; }
+    current.fullLog = { gid: current.game.id, log };
+  }
+  current.view = { ...current.view, log };
+  const entries = log.filter((l) => !/^Scenario \d+:/.test(l.text)).sort((x, y) => x.n - y.n);
+  if (!entries.length) return;
+  Object.assign(play, { watch: true, speed: play.speed || 1, paused: false, ff: null });
+  window.scrollTo({ top: 0 });
+  startPlayback(entries, true, 'Battle replay');
+}
+document.addEventListener('click', (e) => { const w = e.target.closest('[data-watch]'); if (w) ui.watchNext = w.dataset.watch; }, true);
+const watchSpeed = () => (play.watch ? play.speed || 1 : 1);
 
 function startReplay() {
   const v = current.view;
@@ -1734,7 +1760,7 @@ function renderGame() {
   const before = captureCards();
   const sideScroll = SIDE_SCROLLERS.map((q) => document.querySelector('#app ' + q)?.scrollLeft || 0);
   const boardTop = document.querySelector('#app #board')?.scrollTop || 0;
-  const st = play.active && (play.recap || play.side !== v.you) ? { cls: 'wait replay', text: play.recap ? 'Catching you up' : `${SIDE_LABEL[E.other(v.you)]} is taking their turn` } : statusLine(v);
+  const st = play.active && (play.recap || play.side !== v.you) ? { cls: 'wait replay', text: play.watch ? 'Battle replay' : play.recap ? 'Catching you up' : `${SIDE_LABEL[E.other(v.you)]} is taking their turn` } : statusLine(v);
   const canReplay = !play.active && replayRange(v0);
   const lastLog = v.log.slice().reverse();
   const bidding = v.phase === 'bid' && !v.winner && !play.active;
@@ -1758,7 +1784,7 @@ function renderGame() {
   $app.innerHTML = `
   <div class="table ${ui.mode && !ui.mode.noBar ? 'hasmode' : ''}">
     ${current.solo ? soloBar(v) : ''}
-    <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}<span>Round ${v.round}</span></span></div>
+    <div class="status ${st.cls}"><span>${esc(st.text)}</span><span class="statright">${canReplay ? '<button class="replaybtn" id="replay" title="Replay what your opponent did">Replay</button>' : ''}${v.winner && !play.active ? '<button class="replaybtn" id="watchall" title="Watch the whole battle from the start">Watch battle</button>' : ''}<span>Round ${v.round}</span></span></div>
     ${oppZone(v)}
     <div class="objectives one">${objectiveBar(v, opp)}</div>
     <div class="boardbox"><div class="mapbar"><button class="rotbtn" id="rotate" title="Rotate map" aria-label="Rotate map"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M20 12a8 8 0 1 1-2.3-5.6M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="rotbtn" id="zoomin" title="Zoom in" aria-label="Zoom in" ${(ui.zoom || 1) >= ZOOMS[ZOOMS.length - 1] ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20"><path d="M12 5v14M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button><button class="rotbtn" id="zoomout" title="Show the whole map" aria-label="Zoom out" ${(ui.zoom || 1) <= 1 ? 'disabled' : ''}><svg viewBox="0 0 24 24" width="20" height="20"><path d="M5 12h14" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/></svg></button></div><div class="board-wrap ${ui.zoom > 1 ? 'zoomed' : 'fit'}" id="board" style="--z:${ui.zoom || 1}">${keepBoard ? '' : boardStr}</div></div>
@@ -2152,6 +2178,9 @@ function wireGame() {
   if (md) md.onclick = () => { if (!play.active) showDiscard(); };
   const rp = document.getElementById('replay');
   if (rp) rp.onclick = () => startReplay();
+  const wa = document.getElementById('watchall');
+  if (wa) wa.onclick = () => startWatch();
+  if (ui.watchNext && current.game && ui.watchNext === current.game.id && current.view && current.view.winner && !play.active) { ui.watchNext = null; setTimeout(startWatch, 400); }
   const et = document.getElementById('endturn');
   if (et) et.onclick = () => {
     if (play.active) return;
@@ -2311,7 +2340,7 @@ function wait(ms) {
   if (play.skip) return Promise.resolve();
   return new Promise((res) => {
     const done = () => { clearTimeout(t); if (play.wake === done) play.wake = null; res(); };
-    const t = setTimeout(done, ms);
+    const t = setTimeout(done, ms / watchSpeed());
     play.wake = done;
   });
 }
@@ -2347,6 +2376,7 @@ function cancelPlayback() {
   play.pendingCas = [];
   play.hold = null;
   play.table = null;
+  play.watch = false; play.paused = false; play.ff = null;
 }
 
 function startPlayback(entries, recap, label, start = 0) {
@@ -2413,6 +2443,8 @@ async function runPlayback(entries, recap, label, start) {
     const l = play.queue.shift();
     play.pos++;
     if (!current.view.log.some((x) => x.n === l.n)) continue; // taken back with Undo
+    // Watching: Next round skips ahead without animating until the next round starts.
+    if (play.ff) { if (l.round < play.ff) { play.round = l.round; continue; } play.ff = null; }
     if (silentStep(l)) {
       if (play.skip) { if (isDeal(l)) play.hold = null; continue; }
       if (play.table) { try { await playEntry(l); } catch (e) { console.error(e); } continue; }
@@ -2431,7 +2463,11 @@ async function runPlayback(entries, recap, label, start) {
     const next = play.queue.find((x) => current.view.log.some((y) => y.n === x.n) && !silentStep(x));
     const sameOrder = play.table && next && l.q != null && next.q === l.q && next.side === l.side;
     const routine = play.table && / ended their turn\.$/.test(l.text);
-    if (play.recap && !l.reveal && !sameOrder && !routine && token === play.token && !play.skip && document.querySelector('.recapbar.show')) await gate();
+    if (play.watch) {
+      // Watching a whole battle: a short beat between orders, then on to the next.
+      if (!sameOrder && token === play.token && !play.skip && !play.ff) await wait(routine ? 500 : 1400);
+      while (play.paused && !play.skip && token === play.token) await sleep(150);
+    } else if (play.recap && !l.reveal && !sameOrder && !routine && token === play.token && !play.skip && document.querySelector('.recapbar.show')) await gate();
     // Only silent steps left (a deal or a shuffle): put the caption away so they play on a clear screen.
     if (play.recap && play.queue.length && play.queue.every(silentStep)) hideBar();
   }
@@ -2443,6 +2479,7 @@ async function runPlayback(entries, recap, label, start) {
   play.hold = null;
   play.table = null;
   play.oppOpen = false;
+  play.watch = false; play.paused = false; play.ff = null;
   dropLinger();
   if (token !== play.token) return;
   play.skip = false; // later animations outside a replay run in full
@@ -2513,11 +2550,12 @@ function showVictory() {
         <div class="vstat ${l}"><b>${v.points[l]}</b><span>${esc(SIDE_LABEL[l])} points</span></div>
       </div>
       ${diceReport(v)}
-      <div class="vbtns"><button class="btn vfield">See the battlefield</button><a class="btn ghost vhome" href="#undaunted">All games</a></div>
+      <div class="vbtns"><button class="btn vwatch">Watch the whole battle</button><button class="btn vfield">See the battlefield</button><a class="btn ghost vhome" href="#undaunted">All games</a></div>
     </div>`;
   document.body.appendChild(ov);
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 400); stop = true; };
   ov.querySelector('.vfield').onclick = close;
+  ov.querySelector('.vwatch').onclick = () => { close(); startWatch(); };
   ov.querySelector('.vhome').onclick = () => { stop = true; ov.remove(); };
 
   // Fireworks for a win, drifting ash for a loss.
@@ -2692,7 +2730,7 @@ async function playEntry(l) {
   play.instant = mine && !play.recap;
   if (play.table) {
     // Their hand is face up while they are taking their turn, face down for a reveal or a deal.
-    if (!isShuffle(l)) play.oppOpen = l.side === E.other(v.you) && !l.reveal && !isDeal(l);
+    if (!isShuffle(l)) play.oppOpen = play.watch || (l.side === E.other(v.you) && !l.reveal && !isDeal(l));
     play.table = tableAt(v, l.n);
     renderGame();
   }
@@ -2753,7 +2791,7 @@ async function playEntry(l) {
   const fog = !play.table && fogMove(l);
   if (R.hasBoardFx(l) || roundTrip(l)) {
     await showBoard(entryTiles(l));
-    await animateFx(l, mine && !play.recap ? 750 : 1500);
+    await animateFx(l, mine && !play.recap ? 750 : 1500 / watchSpeed());
     if (fog) await flyFog(fog.side, fog.n);
   } else if (fog) await flyFog(fog.side, fog.n);
   await playMoves(moves);
@@ -3262,6 +3300,15 @@ function setCaption({ side, text, extra = '', done = false }) {
   b.innerHTML = `<div class="rbhead"><span>${esc(head)}${play.total > 1 && !done ? ` <small>${Math.min(play.idx, play.total)} of ${play.total}</small>` : ''}</span>${done || last ? '' : '<button class="rbskip">Skip</button>'}</div>
     <div class="rbtext">${extra}<span>${esc(text)}</span></div>
     <div class="rbbtns">${back ? '<button class="rbback">Back</button>' : ''}<button class="rbnext">${last ? 'Done' : 'Next'}</button></div>`;
+  if (play.watch && !done) {
+    b.querySelector('.rbhead').innerHTML = `<span>Battle replay <small>Round ${play.round || 1}</small></span><button class="rbskip">Close</button>`;
+    b.querySelector('.rbbtns').outerHTML = `<div class="rbbtns watch"><button class="rbpause">${play.paused ? 'Play' : 'Pause'}</button><button class="rbspeed">${play.speed}x speed</button><button class="rbround">Next round</button></div>`;
+    b.querySelector('.rbpause').onclick = (e) => { play.paused = !play.paused; e.target.textContent = play.paused ? 'Play' : 'Pause'; };
+    b.querySelector('.rbspeed').onclick = (e) => { play.speed = play.speed === 1 ? 2 : play.speed === 2 ? 4 : 1; e.target.textContent = `${play.speed}x speed`; };
+    b.querySelector('.rbround').onclick = () => { play.ff = (play.round || 1) + 1; play.paused = false; if (play.wake) play.wake(); };
+    b.querySelector('.rbskip').onclick = skipPlayback;
+    return;
+  }
   b.querySelector('.rbnext').onclick = () => play.wake && play.wake();
   const bk = b.querySelector('.rbback');
   if (bk) bk.onclick = playBack;
@@ -3394,6 +3441,7 @@ function showReveal(l) {
       const b = $('.revgo');
       b.hidden = false;
       b.onclick = (e) => { e.stopPropagation(); proceed(); };
+      if (play.watch) timers.push(setTimeout(proceed, 1600 / watchSpeed()));
     });
     const rest = () => {
     const at = (ms, fn) => timers.push(setTimeout(fn, fast ? 0 : ms - 1800));

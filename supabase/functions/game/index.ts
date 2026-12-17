@@ -279,6 +279,16 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    if (op === 'history') {
+      // The whole battle log of a finished game, for watching it again from the start.
+      const { data: game } = await admin.from('games').select('*').eq('id', body.gameId).maybeSingle();
+      if (!game) return json({ error: 'Game not found.' }, 404);
+      if (game.us_player !== user.id && game.de_player !== user.id) return json({ error: 'You are not in this game.' }, 403);
+      const { data: gs } = await admin.from('game_state').select('state').eq('game_id', game.id).single();
+      if (!gs || !gs.state.winner) return json({ error: 'The battle is still going.' }, 400);
+      return json({ log: gs.state.log });
+    }
+
     if (op === 'testpush') {
       const { count } = await admin.from('push_subs').select('endpoint', { count: 'exact', head: true }).eq('user_id', user.id);
       if (!count) return json({ error: 'This account has no devices with alerts on.' }, 400);
