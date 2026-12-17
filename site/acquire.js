@@ -405,7 +405,7 @@ function renderMarket(flash) {
   if (!el) return;
   const m = st.model;
   const buying = myMove() && cur().phase === 'buy';
-  const left = buying ? st.pub.money[waiting()] - st.cart.reduce((a, c) => a + A.price(c, A.chainSize(m.board, c)), 0) : 0;
+  const left = buying ? cur().money[waiting()] - st.cart.reduce((a, c) => a + A.price(c, A.chainSize(m.board, c)), 0) : 0;
   el.innerHTML = A.CORPS.map((c) => {
     const live = m.hq[c.id] != null, size = A.chainSize(m.board, c.id), p = A.price(c.id, size);
     const bank = m.bank[c.id] - (buying ? st.cart.filter((x) => x === c.id).length : 0);
