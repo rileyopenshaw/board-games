@@ -826,6 +826,20 @@ async function openGame(id) {
   await loadView();
 }
 
+// Battery: looping animations rest after 30 seconds without a touch, unless something is playing
+// out on screen (a replay, your move on its way). Any touch, scroll or key wakes them.
+let idleT = null;
+function wake() {
+  document.documentElement.classList.remove('idle');
+  clearTimeout(idleT);
+  idleT = setTimeout(function rest() {
+    if (play.active || ui.sending || document.querySelector('.dwrap.rolling, .victory')) { idleT = setTimeout(rest, 5000); return; }
+    document.documentElement.classList.add('idle');
+  }, 30000);
+}
+for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(ev, wake, { passive: true, capture: true });
+wake();
+
 // Live updates: a short debounce so a burst of changes is fetched once, plus a slow poll while
 // you are waiting on your opponent, in case the live feed drops.
 let liveT = null;
@@ -1712,6 +1726,7 @@ function logRounds(v) {
 }
 
 function renderGame() {
+  wake(); // anything new on screen wakes the looping animations
   const v0 = current.view;
   if (!v0) return;
   const v = boardView();
