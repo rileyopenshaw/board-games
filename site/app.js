@@ -1214,8 +1214,9 @@ async function startWatch() {
     current.fullLog = { gid: current.game.id, log };
   }
   current.view = { ...current.view, log };
-  const entries = log.filter((l) => !/^Scenario \d+:/.test(l.text)).sort((x, y) => x.n - y.n);
-  if (!entries.length) return;
+  // Only what happens on the map: units moving, shooting, taking ground. No cards, deals or bids.
+  const entries = log.filter((l) => l.dice || R.hasBoardFx(l) || roundTrip(l)).sort((x, y) => x.n - y.n);
+  if (!entries.length) { toast('Nothing happened on the map in this battle.'); return; }
   Object.assign(play, { watch: true, speed: play.speed || 1, paused: false, ff: null });
   window.scrollTo({ top: 0 });
   startPlayback(entries, true, 'Battle replay');
@@ -2399,7 +2400,7 @@ async function runPlayback(entries, recap, label, start) {
   // Your own bid choices play no step of their own, so they don't count toward the step numbers.
   entries = entries.filter((l) => !(l.side === v.you && /initiative card\.$/.test(l.text)));
   // When every entry records its card moves, the cards are replayed too (see tableAt).
-  const tableOk = entries.length > 0 && tableReplayable(v, entries[0].n);
+  const tableOk = !play.watch && entries.length > 0 && tableReplayable(v, entries[0].n);
   // A catch-up skips the bidding back-and-forth and any orders that were taken back. The end of a
   // turn stays when cards are replayed: that is when the played and unplayed cards are discarded.
   if (recap) entries = entries.filter((l) => !/initiative card\.$/.test(l.text) && !/took back their last action\.$/.test(l.text) && (tableOk || !/ ended their turn\.$/.test(l.text)));
@@ -2430,7 +2431,7 @@ async function runPlayback(entries, recap, label, start) {
   // Cards lost from a hand stay in view until their hit is shown, so the dice aren't spoiled.
   // Older games: cards lost from a hand stay in view until their hit is shown, and a new round's
   // hands are held back until it is dealt. (With replayed cards the table already shows both.)
-  play.pendingCas = tableOk ? [] : queue.map((l) => casualtyOf(v, l)).filter((c) => c && c.zone === 'hand');
+  play.pendingCas = tableOk || play.watch ? [] : queue.map((l) => casualtyOf(v, l)).filter((c) => c && c.zone === 'hand');
   play.hold = !tableOk && queue.some((l) => /^Round \d+ begins/.test(l.text)) ? { mine: v.me.hand.map((c) => c.id), opp: v.them.handCount } : null;
   seen.points = { ...boardView().points };
   ui.mode = null; ui.sel = null; ui.cardSel = null;
@@ -2783,12 +2784,12 @@ async function playEntry(l) {
     if (captions) setCaption({ side: l.side, text: say.replace(/ \(needed [^)]*\)/, '') });
     if (play.table) await playMoves(moves); // a lost card is destroyed in front of you
     else {
-      const cas = casualtyOf(v, l);
+      const cas = !play.watch && casualtyOf(v, l);
       if (cas && !play.skip) await casualtyFx(cas);
     }
     return captions ? readPause(700) : null;
   }
-  const fog = !play.table && fogMove(l);
+  const fog = !play.table && !play.watch && fogMove(l);
   if (R.hasBoardFx(l) || roundTrip(l)) {
     await showBoard(entryTiles(l));
     await animateFx(l, mine && !play.recap ? 750 : 1500 / watchSpeed());
