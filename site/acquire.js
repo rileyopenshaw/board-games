@@ -318,13 +318,18 @@ function renderShell() {
   document.getElementById('acqcard').onclick = infoCard;
   renderAll();
 }
+// Battery: the shared idle rest (see app.js) pauses looping glows after 30 seconds without a touch.
+// Anything new on screen wakes them, and a turn replaying keeps them awake.
+window.acqBusy = () => !!(st && (st.busy || st.sending));
 function renderAll(flash) {
+  window.bgWake?.();
   renderBoard(); renderSeats(flash); renderMarket(flash); renderMine(); setCap(statusLine(), myMove() ? 'you' : '');
   const p = document.getElementById('acqpile');
   if (p) p.textContent = `${st.pub.bagCount} tiles left`;
 }
 
 function renderBoard(opts = {}) {
+  window.bgWake?.();
   const el = document.getElementById('acqboard');
   if (!el) return;
   const ghost = opts.ghost !== undefined ? opts.ghost : myMove() && cur().phase === 'place' ? st.sel : null;
@@ -437,6 +442,7 @@ function describe(t) {
 }
 
 function renderMine() {
+  window.bgWake?.();
   const el = document.getElementById('myact');
   if (!el || !st) return;
   renderSeats();

@@ -833,12 +833,15 @@ function wake() {
   document.documentElement.classList.remove('idle');
   clearTimeout(idleT);
   idleT = setTimeout(function rest() {
-    if (play.active || ui.sending || document.querySelector('.dwrap.rolling, .victory')) { idleT = setTimeout(rest, 5000); return; }
+    // Something playing out on screen (an Undaunted replay or move on its way, an Acquire turn
+    // replaying) keeps everything moving.
+    if (play.active || ui.sending || window.acqBusy?.() || document.querySelector('.dwrap.rolling, .victory')) { idleT = setTimeout(rest, 5000); return; }
     document.documentElement.classList.add('idle');
   }, 30000);
 }
 for (const ev of ['pointerdown', 'keydown', 'wheel', 'touchmove']) addEventListener(ev, wake, { passive: true, capture: true });
 wake();
+window.bgWake = wake; // Acquire wakes the animations when its screen changes
 
 // Live updates: a short debounce so a burst of changes is fetched once, plus a slow poll while
 // you are waiting on your opponent, in case the live feed drops.

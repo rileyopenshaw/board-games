@@ -28,7 +28,7 @@ body.inacq main { padding: 0; max-width: none; }
 .acqcap.merge { background: #fff4d6; }
 .acqcap.you { background: #fff8e1; font-weight: 600; }
 .acqcap .dot { display: inline-block; width: 9px; height: 9px; border-radius: 50%; background: #e0a21c; margin-right: 7px; box-shadow: 0 0 0 0 rgba(224,162,28,.6); animation: dotp 1.4s infinite; }
-@keyframes dotp { 70% { box-shadow: 0 0 0 8px rgba(224,162,28,0); } 100% { box-shadow: 0 0 0 0 rgba(224,162,28,0); } }
+@keyframes dotp { 50% { opacity: .35; } }
 
 /* panel: your tiles and decisions */
 :is(.acq, .acqlobby, .acqinfo, .acqfly) .myact { padding: 4px 12px 12px; min-height: 60px; }
