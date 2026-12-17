@@ -952,3 +952,11 @@ svg.bookcase .btree { transform-box: fill-box; transform-origin: 50% 100%; }
 .fact.unsupp { background: #b23a2e; text-align: center; padding: 14px 10px; box-shadow: 0 4px 0 #7e261d; }
 .fact.unsupp b { font-size: 24px; letter-spacing: .06em; }
 .fact.unsupp:active { transform: translateY(2px); box-shadow: 0 2px 0 #7e261d; }
+
+/* End of game: each side's average die roll. */
+.victory .vdice { margin: 14px auto 4px; max-width: 320px; opacity: 0; animation: vstat .5s cubic-bezier(.2,1.4,.4,1) 2.9s forwards; }
+.victory .vdlabel { font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .08em; font-size: 13px; opacity: .8; margin-bottom: 6px; }
+.victory .vdrow { display: flex; gap: 10px; justify-content: center; }
+.victory .vdie { flex: 1; background: rgba(255,255,255,.1); border-radius: 10px; padding: 8px 6px; }
+.victory .vdie b { display: block; font-family: 'Oswald'; font-size: 26px; line-height: 1.1; }
+.victory .vdie span { font-size: 12px; opacity: .85; }

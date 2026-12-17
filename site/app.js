@@ -1009,8 +1009,17 @@ const faceDownMove = (m) => m.f === 'deck' || m.t === 'deck' || (m.t === 'hand' 
 // of a turn) go together, one card after another.
 async function playMoves(moves) {
   if (!play.table || !moves.length) return;
-  // Your own moves, watched live, already moved on your screen as you made them.
-  if (play.skip || reduceMotion() || play.instant) { moves.forEach((m) => applyMove(play.table, m)); renderGame(); return; }
+  if (play.skip || reduceMotion()) { moves.forEach((m) => applyMove(play.table, m)); renderGame(); return; }
+  // Your own order watched live: the card you played already left your hand on your screen, so
+  // that settles at once. Everything it caused (a card your hit destroys, cards drawn, Fog of War)
+  // still plays out.
+  if (play.instant) {
+    const you = current.view.you;
+    const quick = moves.filter((m) => m.s === you && m.f === 'hand');
+    if (quick.length) { quick.forEach((m) => applyMove(play.table, m)); renderGame(); }
+    moves = moves.filter((m) => !quick.includes(m));
+    if (!moves.length) return;
+  }
   const groups = [];
   for (const m of moves) {
     const g = groups[groups.length - 1];
@@ -2439,6 +2448,23 @@ function maybeVictory() {
   showVictory();
 }
 
+// Average of every die rolled by each side (a 0 on the ten-sided die counts as 10). Newer games keep
+// a running tally; older ones are counted from the battle log.
+function diceAverages(v) {
+  const t = { US: { n: 0, sum: 0 }, DE: { n: 0, sum: 0 } };
+  if (v.dice) {
+    for (const s of ['US', 'DE']) if (v.dice[s]) t[s] = { ...v.dice[s] };
+    return t;
+  }
+  for (const l of v.log) if (l.dice && t[l.side]) { t[l.side].n += l.dice.length; t[l.side].sum += l.dice.reduce((s, r) => s + (r === 0 ? 10 : r), 0); }
+  return t;
+}
+function diceReport(v) {
+  const t = diceAverages(v);
+  const cell = (s) => `<div class="vdie ${s}"><b>${t[s].n ? (t[s].sum / t[s].n).toFixed(1) : 'none'}</b><span>${esc(SIDE_LABEL[s])}, ${t[s].n} ${t[s].n === 1 ? 'die' : 'dice'}</span></div>`;
+  return `<div class="vdice"><div class="vdlabel">Average die roll</div><div class="vdrow">${cell('US')}${cell('DE')}</div></div>`;
+}
+
 function showVictory() {
   const v = current.view;
   if (!v || !v.winner) return;
@@ -2471,6 +2497,7 @@ function showVictory() {
         <div class="vstat"><b>${v.round}</b><span>Round${v.round > 1 ? 's' : ''} fought</span></div>
         <div class="vstat ${l}"><b>${v.points[l]}</b><span>${esc(SIDE_LABEL[l])} points</span></div>
       </div>
+      ${diceReport(v)}
       <div class="vbtns"><button class="btn vfield">See the battlefield</button><a class="btn ghost vhome" href="#undaunted">All games</a></div>
     </div>`;
   document.body.appendChild(ov);

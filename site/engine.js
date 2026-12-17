@@ -575,6 +575,15 @@ function resolveAttack(state, side, kind, dice, attacker, target, rng) {
   const isBlast = kind === 'blast';
   const def = defenceValue(state, attacker, target, isBlast);
   const rolls = Array.from({ length: dice }, () => Math.floor(rng() * 10));
+  // Running tally of every die each side rolls, for the end of game report (a 0 reads as 10).
+  if (!state.dice) {
+    // A game started before the tally: count what it has rolled so far from its log.
+    state.dice = { US: { n: 0, sum: 0 }, DE: { n: 0, sum: 0 } };
+    for (const l of state.log) if (l.dice && state.dice[l.side]) { state.dice[l.side].n += l.dice.length; state.dice[l.side].sum += l.dice.reduce((s, r) => s + (r === 0 ? 10 : r), 0); }
+  }
+  const tally = (state.dice[side] ||= { n: 0, sum: 0 });
+  tally.n += rolls.length;
+  tally.sum += rolls.reduce((s, r) => s + (r === 0 ? 10 : r), 0);
   const hit = rolls.some((r) => r === 0 || r >= def);
   const m = tileMap(state);
   const ctx = { from: attacker.tile, to: target.tile, range: isBlast ? null : distance(m[attacker.tile], m[target.tile]), cover: coverFor(m[target.tile], attacker.tile ? m[attacker.tile] : null, isBlast) };
@@ -875,6 +884,7 @@ export function viewFor(state, side) {
       ? { round: state.lastReveal.round, US: state.lastReveal.US ? state.cards[state.lastReveal.US] : null, DE: state.lastReveal.DE ? state.cards[state.lastReveal.DE] : null }
       : null,
     points: { US: objectivePoints(state, 'US'), DE: objectivePoints(state, 'DE') },
+    dice: state.dice || null,
     me: {
       hand: pub(me.hand),
       play: pub(me.play),
