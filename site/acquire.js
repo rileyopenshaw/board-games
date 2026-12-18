@@ -150,7 +150,7 @@ function towerParts(corp) {
       [box(3.7, 6.3, 3.7, 6.3, 16, 20), m],
       [box(4.7, 5.3, 4.7, 5.3, 20, 25.5), d],
     ];
-    case 'phoenix': return [{ mesh: kingdomMesh(c) }]; // after the Kingdom Centre: see kingdomMesh
+    case 'phoenix': return [{ mesh: true }]; // after the Kingdom Centre: see kingdomMesh
   }
   return [];
 }
@@ -246,13 +246,19 @@ function towerSVG(cam, corp, X, Y, Z, sw = 0.9) {
   // A dark socket on the tile, then the piece standing in it.
   let s = `<path d="${path(cam, [[X + 1.2, Y + 1.2, Z + 0.02], [X + 8.8, Y + 1.2, Z + 0.02], [X + 8.8, Y + 8.8, Z + 0.02], [X + 1.2, Y + 8.8, Z + 0.02]])}" fill="${shadeHex(c.dark, 0.7)}"/>`;
   for (const part of towerParts(corp)) {
-    if (part.mesh) { s += meshSVG(cam, part.mesh, X, Y, Z, { c: shadeHex(c.dark, 0.55), w: sw }); continue; }
+    if (part.mesh) {
+      // Turn Phoenix to face whichever camera sees it the same way, so its arch reads alike on the board
+      // and in the icons.
+      const az = (Math.atan2(cam.pos[1] - (Y + 5), cam.pos[0] - (X + 5)) * 180) / Math.PI;
+      const mesh = kingdomMesh(c, { ...KINGDOM, turn: KINGDOM.turn + az - ICON_AZ });
+      s += meshSVG(cam, mesh, X, Y, Z, { c: shadeHex(c.dark, 0.55), w: sw }); continue; }
     const [faces, col] = part;
     s += solid(cam, moveFaces(faces, X, Y, Z), col === c.color ? shadeHex(c.color, 1.22).replace(/rgb\((\d+),(\d+),(\d+)\)/, (_, r, g, b) => '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('')) : col, '', line);
   }
   return s;
 }
 
+const ICON_AZ = (Math.atan2(-44, 26) * 180) / Math.PI; // where the icon camera stands, seen from the piece
 // A tower on its own little tile, for buttons and lists. Same camera for all, so heights compare.
 const ICAM = camera([5 + 26, 5 - 44, 36], [5, 5, 9], 1000);
 const ICON_VB = (() => {
