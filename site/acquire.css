@@ -19,6 +19,11 @@ body.inacq main { padding: 0; max-width: none; }
 .acqsvg .sq.hot { fill: #ffe9a3; animation: hotsq 1.1s ease-in-out infinite alternate; }
 @keyframes hotsq { to { fill: #ffd257; } }
 .acqsvg .ghost { animation: hover 1.2s ease-in-out infinite alternate; opacity: .92; }
+.acqsvg .ghost[data-gt] { cursor: pointer; }
+.acqsvg .ghost.dim { opacity: .45; animation-duration: 1.8s; }
+.acqsvg .ghost.sel { opacity: 1; filter: drop-shadow(0 3px 3px rgba(60,30,90,.35)); }
+.acqsvg .sq.warm { fill: #f6efd9; }
+.acqsvg .sq[data-gt] { cursor: pointer; }
 @keyframes hover { from { transform: translateY(-5px); } to { transform: translateY(-9px); } }
 .acqsvg .tile, .acqsvg .tw { transform-box: fill-box; transform-origin: 50% 100%; }
 
@@ -313,3 +318,6 @@ body.inacq main { padding: 0; max-width: none; }
 @keyframes hrise { from { transform: scaleY(0); } }
 .acqlobby .hsky .slit { fill: #fff3d0; opacity: .55; }
 @media (prefers-reduced-motion: reduce) { .acqlobby .hsky .htw, .acqlobby .ahero .clouds i { animation: none; } }
+
+/* No double-tap zoom anywhere in Acquire, so quick taps (buying shares) never zoom the page. */
+body.inacq, body.inacq * { touch-action: manipulation; }

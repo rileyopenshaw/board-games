@@ -191,20 +191,28 @@ export function boardSVG(m, opts = {}) {
   let s = `<svg class="acqsvg" viewBox="${fmt(BVB.x)} ${fmt(BVB.y)} ${fmt(BVB.w)} ${fmt(BVB.h)}" xmlns="http://www.w3.org/2000/svg">`;
   s += solid(BCAM, box(-62, 62, -2, 92, -3, 0), '#3b2463');
   s += `<path d="${path(BCAM, [[-60.6, -0.6, 0], [60.6, -0.6, 0], [60.6, 90.6, 0], [-60.6, 90.6, 0]])}" fill="#d9d2e6"/>`;
+  // Ghosts: tiles hovering over their squares. opts.ghost is a single tile (a move playing out);
+  // opts.ghosts is your whole hand on your turn, with opts.sel the one you picked.
+  const ghosts = new Set(opts.ghosts || (opts.ghost != null ? [opts.ghost] : []));
+  const sel = opts.ghosts ? opts.sel : opts.ghost;
   for (let t = 0; t < A.NTILES; t++) {
     const { X, Y } = cellXY(t);
-    const hot = opts.ghost === t;
-    s += `<path d="${path(BCAM, [[X + 0.4, Y + 0.4, 0], [X + 9.6, Y + 0.4, 0], [X + 9.6, Y + 9.6, 0], [X + 0.4, Y + 9.6, 0]])}" class="sq${hot ? ' hot' : ''}" fill="#ece7f3"/>`;
-    if (m.board[t] == null && !hot) s += labelAt(X, Y, 0, 9.5, 'slab', A.tileName(t));
+    const g = ghosts.has(t);
+    s += `<path d="${path(BCAM, [[X + 0.4, Y + 0.4, 0], [X + 9.6, Y + 0.4, 0], [X + 9.6, Y + 9.6, 0], [X + 0.4, Y + 9.6, 0]])}" class="sq${sel === t ? ' hot' : g ? ' warm' : ''}"${g && opts.ghosts ? ` data-gt="${t}"` : ''} fill="#ece7f3"/>`;
+    if (m.board[t] == null && !g) s += labelAt(X, Y, 0, 9.5, 'slab', A.tileName(t));
   }
   const hqAt = {};
   for (const [c, t] of Object.entries(m.hq)) if (t != null) hqAt[t] = c;
-  const order = [...Array(A.NTILES).keys()].filter((t) => m.board[t] != null || opts.ghost === t)
+  const order = [...Array(A.NTILES).keys()].filter((t) => m.board[t] != null || ghosts.has(t))
     .sort((a, b) => cellXY(b).Y - cellXY(a).Y || Math.abs(cellXY(b).X + 5) - Math.abs(cellXY(a).X + 5));
   for (const t of order) {
     const { X, Y } = cellXY(t), x = m.board[t];
     const tile = box(X + IN, X + 10 - IN, Y + IN, Y + 10 - IN, 0, TH);
-    if (x == null) { s += `<g class="ghost">${solid(BCAM, moveFaces(tile, 0, 0, 0), '#fff4d4')}${labelAt(X, Y, TH, 11, 'tlab', A.tileName(t))}</g>`; continue; }
+    if (x == null) {
+      const k = !opts.ghosts ? '' : t === sel ? ' sel' : sel != null ? ' dim' : '';
+      s += `<g class="ghost${k}"${opts.ghosts ? ` data-gt="${t}"` : ''}>${solid(BCAM, moveFaces(tile, 0, 0, 0), opts.ghosts ? '#ffd45c' : '#fff4d4')}${labelAt(X, Y, TH, 11, 'tlab', A.tileName(t))}</g>`;
+      continue;
+    }
     const col = x ? A.CORP[x].color : '#efe6cf';
     s += `<g class="tile" data-t="${t}">${solid(BCAM, tile, col)}${labelAt(X, Y, TH, 8.5, x ? 'tlab on' : 'tlab', A.tileName(t))}</g>`;
     if (hqAt[t]) s += `<g class="twr" data-corp="${hqAt[t]}">${towerSVG(BCAM, hqAt[t], X, Y, TH)}</g>`;
@@ -332,8 +340,16 @@ function renderBoard(opts = {}) {
   window.bgWake?.();
   const el = document.getElementById('acqboard');
   if (!el) return;
-  const ghost = opts.ghost !== undefined ? opts.ghost : myMove() && cur().phase === 'place' ? st.sel : null;
-  el.innerHTML = boardSVG(st.model, { ghost });
+  // Your turn to place: every tile you can lay hovers over its square. Tap one to pick it (it lifts
+  // and the rest fade), tap it again to lay it.
+  if (opts.ghost === undefined && myMove() && cur().phase === 'place') {
+    const hand = ((st.draft ? st.draft.game.hands[homeSeat()] : st.hands[homeSeat()]) || []).filter((t) => A.playable(cur(), t));
+    el.innerHTML = boardSVG(st.model, { ghosts: hand, sel: hand.includes(st.sel) ? st.sel : null });
+    el.onclick = (ev) => { const g = ev.target.closest('[data-gt]'); if (g) tapTile(+g.dataset.gt); };
+    return;
+  }
+  el.onclick = null;
+  el.innerHTML = boardSVG(st.model, { ghost: opts.ghost !== undefined ? opts.ghost : null });
 }
 function setCap(html, kind = '') {
   const el = document.getElementById('acqcap');
@@ -425,6 +441,15 @@ async function addToCart(c) {
   flyShare(c, `[data-mkt="${c}"]`, target, 420);
   await sleep(380);
   renderSeats({ [`[data-pile="${homeSeat()}-${c}"]`]: 'pulse' }); renderMarket(); renderMine();
+  keepMarketClear();
+}
+// Your area is pinned to the bottom of the screen. When it grows (a share in your cart), the page
+// moves up just enough that it doesn't cover the market buttons.
+function keepMarketClear() {
+  const mk = document.getElementById('market'), mine = document.getElementById('mine');
+  if (!mk || !mine) return;
+  const over = mk.getBoundingClientRect().bottom - mine.getBoundingClientRect().top + 8;
+  if (over > 0) window.scrollBy({ top: over, behavior: reduce() ? 'auto' : 'smooth' });
 }
 
 // ---------------------------------------------------------------- your area: tiles and decisions
@@ -455,7 +480,7 @@ function renderMine() {
   }
   if (pub.phase === 'over') { el.innerHTML = resultsHTML(); return; }
   const seat = homeSeat(), act = myMove(), ph = pub.phase;
-  const hand = (st.draft ? st.draft.game.hands[seat] : st.hands[seat]) || [];
+  const hand = ((st.draft ? st.draft.game.hands[seat] : st.hands[seat]) || []).filter((t) => A.placement(pub, t).kind !== 'dead');
   const handHTML = (pickable) => `<div class="hand">${[...hand].sort((a, b) => a - b).map((t) => {
     const bad = A.placement(pub, t).kind === 'dead';
     return `<button class="htile${st.sel === t ? ' sel' : ''}${bad ? ' bad' : ''}" data-t="${t}" ${pickable ? '' : 'disabled'}><b>${A.tileName(t)}</b></button>`;
@@ -470,7 +495,7 @@ function renderMine() {
     h += handHTML(true);
     if (st.sel != null && hand.includes(st.sel)) h += `<div class="pdesc"><b>${A.tileName(st.sel)}</b> ${describe(st.sel)} ${A.playable(pub, st.sel) ? '<span class="again">Tap it again to place it.</span>' : ''}</div>`;
     else if (!any) h += `<div class="pdesc">None of your tiles can be played.</div><button class="acqbtn" id="pass">Skip placing and buy shares</button>`;
-    else h += `<div class="pdesc muted">Tap a tile to see where it goes. Tap it again to place it.</div>`;
+    else h += `<div class="pdesc muted">Your tiles are hovering over the board. Tap one to pick it, then tap it again to lay it.</div>`;
     h += over;
   } else if (act && ph === 'found') {
     h += `<div class="ptitle">Name your new corporation</div><div class="corpick">${A.CORPS.filter((c) => pub.hq[c.id] == null).map((c) => `<button class="cpk" data-found="${c.id}" style="--c:${c.color};--d:${c.dark}">${towerIcon(c.id, 46)}<b>${c.name}</b><small>${['Low', 'Middle', 'High'][c.tier]} price · ${pub.bank[c.id]} left</small></button>`).join('')}</div>${over}`;
@@ -583,7 +608,10 @@ async function commit(extra) {
   if (!st || st.sending) return;
   const cmds = [...(st.draft ? st.draft.cmds : []), ...extra];
   if (!cmds.length) return;
-  const localSeq = st.draft ? st.draft.game.pub.seq : st.pub.seq;
+  // How much of the turn you already watched: count your screen's own events, leaving out tiles set
+  // aside (the server also sets aside other players' dead tiles, which your screen never knew about).
+  const startSeq = st.pub.seq;
+  const watched = st.draft ? st.draft.game.pub.log.filter((e) => e.n > startSeq && !e.swap).length : 0;
   st.sending = true; renderMine();
   try {
     await call('act', { gameId: st.id, cmds });
@@ -594,7 +622,9 @@ async function commit(extra) {
     st.draft = null; st.cart = []; st.sel = null;
     if (data) { st.pub = data.pub; st.row = data; }
     // You already watched your own moves; only what follows them plays (your buys, the draw, the next turn).
-    st.shown = Math.min(localSeq, st.pub.seq);
+    let shown = startSeq, k = watched;
+    for (const e of st.pub.log) { if (e.n <= startSeq) continue; if (!k) break; shown = e.n; if (!e.swap) k--; }
+    st.shown = Math.min(shown, st.pub.seq);
     st.model = A.modelAt(st.pub, st.shown);
     play();
   } catch (e) {
@@ -751,8 +781,7 @@ async function animate(e, own) {
     }
     case 'draw': {
       A.applyEvent(m, e);
-      if (e.dead.length) { setCap(`${name(e.seat)} swapped out ${e.dead.map(A.tileName).join(', ')}: ${e.dead.length > 1 ? 'they' : 'it'} would merge two safe corporations.`); await sleep(1500 * k); }
-      return;
+      return; // dead tiles are set aside without a word: nobody ever sees one
     }
     case 'turn': {
       renderSeats();

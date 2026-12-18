@@ -210,7 +210,8 @@ export function act(game, seat, cmd) {
   const handler = { place, pass, found, survivor, defunct, dispose, buy }[cmd.t];
   if (!handler) fail('Unknown move.');
   handler(game, seat, cmd);
-  pub.handCount = game.hands.map((h) => h.length);
+  if (pub.phase !== 'over') purgeDead(game);
+  pub.handCount = game.hands.map((h) => (h ? h.length : 0));
   pub.bagCount = game.bag.length;
   return game;
 }
@@ -359,20 +360,46 @@ function buy(game, seat, { corps = [], end = false }) {
   endTurn(game, seat);
 }
 
+// A dead tile (one that would merge two safe corporations) can never be played, so nobody ever holds
+// one: it is never drawn, and a tile in a hand that becomes dead is set aside at once and replaced.
+const isDead = (pub, t) => placement(pub, t).kind === 'dead';
+function drawLive(game, dead) {
+  while (game.bag.length) {
+    const t = game.bag.pop();
+    if (!isDead(game.pub, t)) return t;
+    dead.push(t);
+  }
+  return null;
+}
+function purgeDead(game) {
+  const { pub } = game;
+  game.hands.forEach((hand, s) => {
+    if (!hand) return; // on a player's own screen only their hands are known
+    const out = hand.filter((t) => isDead(pub, t));
+    if (!out.length) return;
+    const dead = [...out];
+    let drew = 0;
+    for (const t of out) {
+      hand.splice(hand.indexOf(t), 1);
+      const n = drawLive(game, dead);
+      if (n != null) { hand.push(n); drew++; }
+    }
+    log(pub, { t: 'draw', seat: s, n: drew, dead, swap: true });
+  });
+}
+
 function endTurn(game, seat) {
   const { pub } = game;
   const hand = game.hands[seat];
-  // Draw a tile, then swap out any tile that can never be played (it would merge two safe corporations).
+  // Draw a tile. Dead tiles are set aside rather than drawn.
+  const dead = [];
   let drew = 0;
-  if (game.bag.length) { hand.push(game.bag.pop()); drew++; }
-  const dead = hand.filter((t) => placement(pub, t).kind === 'dead');
-  for (const t of dead) {
-    hand.splice(hand.indexOf(t), 1);
-    if (game.bag.length) { hand.push(game.bag.pop()); drew++; }
-  }
+  const t = drawLive(game, dead);
+  if (t != null) { hand.push(t); drew++; }
   log(pub, { t: 'draw', seat, n: drew, dead });
+  purgeDead(game);
   // If no one can ever place again, the game ends by itself.
-  if (!game.bag.length && game.hands.every((h) => !h.some((t) => playable(pub, t)))) {
+  if (!game.bag.length && game.hands.every((h) => !h || !h.some((t) => playable(pub, t)))) {
     log(pub, { t: 'endcall', seat: null, reason: 'tiles' });
     return finishGame(pub);
   }
