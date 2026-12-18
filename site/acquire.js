@@ -69,7 +69,7 @@ function solid(cam, faces, color, cls = '', stroke = '') {
     if (dot(n, sub(cam.pos, fc)) <= 0) continue;
     const k = 0.58 + 0.5 * Math.max(0, dot(n, LIGHT));
     const fill = shadeHex(color, k);
-    s += `<path d="${path(cam, f)}" fill="${fill}"${stroke === 'self' ? ` stroke="${fill}" stroke-width=".9" stroke-linejoin="round"` : stroke}/>`;
+    s += `<path d="${path(cam, f)}" fill="${fill}"${stroke === 'self' ? ` stroke="${fill}" stroke-width=".3" stroke-linejoin="round"` : stroke}/>`;
   }
   return cls ? `<g class="${cls}">${s}</g>` : s;
 }
@@ -140,8 +140,8 @@ function towerParts(corp) {
       [box(3.9, 6.1, 1.9, 2.2, 0.9, 3.8), d],
     ];
     case 'hydra': return [ // a square tower that twists a quarter turn as it rises
-      ...twist(20, 0, 11.6, 3.1, 2.8, 90, 0.9).map((f) => [f, m, 'soft']),
-      [loft(rsq(2.8, 90, 0.9), rsq(2.6, 90, 0.7), 11.6, 12), d],
+      ...twist(20, 0, 11.6, 2.95, 2.75, 90, 2.0).map((f) => [f, m, 'soft']),
+      [loft(rsq(2.75, 90, 2.0), rsq(2.55, 90, 1.8), 11.6, 12), d, 'soft'],
     ];
     case 'fusion': return [ // a block with a drum on top
       [box(1.6, 8.4, 1.6, 8.4, 0, 9.4), m],
@@ -197,15 +197,21 @@ function kingdomMesh(c, o = KINGDOM) {
     for (const [za, zb] of pairs(legZ)) {
       const ta = legRing(za, side, k), tb = legRing(zb, side, k);
       for (let i = 0; i < k; i++) quad([P(ta[i], za), P(ta[i + 1], za), P(tb[i + 1], zb), P(tb[i], zb)], N((ta[i] + ta[i + 1] + tb[i] + tb[i + 1]) / 4), glass);
-      // The inside of the arch: soft glass, with a thin bright rim on its front edge as on the real tower.
+      // The inside of the arch, from its front edge back to the glass panel in the middle: a thin bright
+      // rim, then soft glass. Tipped a little toward the front so it shows when seen straight on.
       let a0p = P(ta[0], za), a1p = P(ta[k], za), b0p = P(tb[0], zb), b1p = P(tb[k], zb);
       if (a0p[1] > a1p[1]) [a0p, a1p, b0p, b1p] = [a1p, a0p, b1p, b0p]; // front (nearer the viewer) first
+      a1p = [a0p[0], 5, za]; b1p = [b0p[0], 5, zb];
       const mix = (p, q, f) => p.map((v, i) => v + (q[i] - v) * f);
-      const a2 = mix(a0p, a1p, 0.16), b2 = mix(b0p, b1p, 0.16);
-      quad([a0p, a2, b2, b0p], [-side, 0, 0], edge, true);
-      quad([a2, a1p, b1p, b2], [-side, 0, 0], c.light);
+      const a2 = mix(a0p, a1p, 0.3), b2 = mix(b0p, b1p, 0.3), nIn = [-side * 0.4, -1, 0];
+      quad([a0p, a2, b2, b0p], nIn, edge, true);
+      quad([a2, a1p, b1p, b2], nIn, c.light);
     }
   }
+  // A pane of glowing glass across the middle of the arch, so the opening reads as lit glass
+  // rather than a hole showing the board behind.
+  const zp = legZ, lhs = zp.map((z) => [5 - W(z), 5, z]), rhs = zp.map((z) => [5 + W(z), 5, z]);
+  quad([...rhs, ...lhs.reverse()], [0, -1, 0], '#ebe2fd', true);
   // The bridge across the top, and the roof.
   for (let i = 0; i < o.n; i++) {
     const t0 = (i / o.n) * 2 * Math.PI, t1 = ((i + 1) / o.n) * 2 * Math.PI;
@@ -235,7 +241,7 @@ function meshSVG(cam, faces, dx, dy, dz, line) {
     vis.push({ p, d: Math.hypot(...sub(cen, cam.pos)), fill: shadeHex(f.c, k), glow: f.glow });
   }
   vis.sort((a, b) => b.d - a.d);
-  const faces2 = vis.map((v) => `<path d="${path(cam, v.p)}" fill="${v.fill}" stroke="${v.fill}" stroke-width=".8" stroke-linejoin="round"/>`).join('');
+  const faces2 = vis.map((v) => `<path d="${path(cam, v.p)}" fill="${v.fill}" stroke="${v.fill}" stroke-width=".3" stroke-linejoin="round"/>`).join('');
   // A crisp outline round the whole piece, like the other towers.
   const hull = convexHull(pts);
   // Drawn first, under the faces, so only its outer half shows: the same weight as the other towers' outlines.
