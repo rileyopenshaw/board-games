@@ -709,6 +709,13 @@ function renderMine() {
   on('takeback', takeBack);
 }
 
+// A tap anywhere but a tile lets go of a picked tile, so all of them hover again.
+document.addEventListener('click', (ev) => {
+  if (!st || st.sel == null || ev.target.closest('[data-gt], .htile[data-t]')) return;
+  st.sel = null;
+  renderBoard(); renderMine();
+});
+
 // First tap shows where a tile goes; a second tap on the same tile places it.
 function tapTile(t) {
   if (!myMove() || cur().phase !== 'place') return;
