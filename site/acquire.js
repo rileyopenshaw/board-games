@@ -397,7 +397,9 @@ export async function acqGame(ctx, id) {
   renderShell();
   st.ch = C.sb.channel('acq-' + id)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'acq_games', filter: `id=eq.${id}` }, (p) => {
-      if (st && st.id === id && !st.sending && p.new.pub && p.new.pub.seq > st.pub.seq) { st.pub = p.new.pub; st.row = p.new; play(); }
+      if (!st || st.id !== id || st.sending || !p.new.pub) return;
+      if (p.new.pub.seq > st.pub.seq) { st.pub = p.new.pub; st.row = p.new; play(); }
+      else if (p.new.pub.seq < st.pub.seq && p.new.version > st.row.version) rewound(p.new); // a merger was taken back
     })
     .on('postgres_changes', { event: '*', schema: 'public', table: 'acq_hands', filter: `game_id=eq.${id}` }, (p) => { if (st && p.new && !st.draft) { st.hands[p.new.seat] = p.new.tiles; if (!st.busy) renderMine(); } })
     .subscribe();
@@ -607,7 +609,7 @@ function renderMine() {
   const over = st.draft ? `<button class="redo" id="redo">Start turn over</button>` : '';
   let h = '';
   if (needLock()) {
-    h += `<div class="ptitle">Merger: others decide next</div><div class="pdesc">${esc(seatName(waiting()))} and anyone else holding ${corpName(pub.merge.current.corp)} shares choose what to do with them now. Your turn so far is locked in when you send it, then you finish with buying.</div>
+    h += `<div class="ptitle">Merger: others decide next</div><div class="pdesc">${esc(seatName(waiting()))} and anyone else holding ${corpName(pub.merge.current.corp)} shares choose what to do with them now. Send it so they can decide. You can still take it back until they do, then you finish with buying.</div>
       <button class="acqbtn" id="lock">Send the merger</button>${over}`;
   } else if (act && ph === 'place') {
     const any = hand.some((t) => A.playable(pub, t));
@@ -657,6 +659,7 @@ function renderMine() {
   } else {
     h += hand.length ? handHTML(false) : '';
     h += `<div class="pdesc muted">${statusLine()}</div>`;
+    if (canTakeBack()) h += `<button class="redo" id="takeback">Take back my turn</button><div class="pdesc muted small">You can take it back until ${esc(seatName(waiting()))} decides.</div>`;
   }
   el.innerHTML = h;
   // A merger decision scrolls into view when it comes up (once, not on every tap).
@@ -688,6 +691,7 @@ function renderMine() {
   });
   on('lock', () => commit([]));
   on('redo', startOver);
+  on('takeback', takeBack);
 }
 
 // First tap shows where a tile goes; a second tap on the same tile places it.
@@ -720,6 +724,38 @@ function startOver() {
   st.draft = null; st.cart = []; st.sel = null; st.disp = { sell: 0, trade: 0 };
   st.model = A.modelAt(st.pub, st.pub.seq);
   renderAll();
+}
+
+// A sent merger can be taken back until one of the other shareholders moves.
+const canTakeBack = () => st && !st.busy && !st.sending && st.pub.undoBy != null && mySeats(st.pub).includes(st.pub.undoBy)
+  && st.shown === st.pub.seq && !mySeats(st.pub).includes(waiting());
+async function takeBack() {
+  if (!canTakeBack()) return;
+  st.sending = true; renderMine();
+  try {
+    await call('takeback', { gameId: st.id });
+    const { data } = await C.sb.from('acq_games').select('*').eq('id', st.id).single();
+    st.sending = false;
+    if (data) await rewound(data, true);
+  } catch (e) {
+    st.sending = false;
+    C.toast(e.message);
+    renderMine();
+  }
+}
+// The table went back to an earlier point: start again from there, with nothing left over on this screen.
+async function rewound(row, mine = false) {
+  if (!st) return;
+  const who = seatName(row.pub.turn);
+  st.pub = row.pub; st.row = row;
+  st.draft = null; st.cart = []; st.sel = null; st.disp = { sell: 0, trade: 0 }; st.endArm = false;
+  st.shown = st.pub.seq;
+  st.model = A.modelAt(st.pub, st.shown);
+  await loadHands();
+  if (!st) return;
+  st.busy = false;
+  finish();
+  if (!mine) C.toast(`${who} took back their merger.`);
 }
 
 // Send the turn: everything played on your screen, plus the final purchase.

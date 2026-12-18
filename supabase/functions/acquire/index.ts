@@ -159,13 +159,14 @@ Deno.serve(async (req) => {
       for (let attempt = 0; attempt < 4; attempt++) {
         const { data: cur } = await admin.from('acq_games').select('*').eq('id', g.id).single();
         const [{ data: sec }, { data: hrows }] = await Promise.all([
-          admin.from('acq_secret').select('bag').eq('game_id', g.id).single(),
+          admin.from('acq_secret').select('bag, undo').eq('game_id', g.id).single(),
           admin.from('acq_hands').select('seat, tiles').eq('game_id', g.id),
         ]);
         const hands: number[][] = [];
         for (const h of hrows || []) hands[h.seat] = h.tiles;
         const pub = structuredClone(cur.pub), before = cur.pub;
-        const game = { pub, hands, bag: [...sec!.bag] };
+        delete pub.undoBy; // any new move ends the chance to take back the last one
+        const game = { pub, hands: hands.map((h) => [...(h || [])]), bag: [...sec!.bag] };
         // A whole turn arrives at once (nothing is shown to the others until it is locked in).
         const cmds = Array.isArray(body.cmds) ? body.cmds : [body.cmd || {}];
         if (!cmds.length || cmds.length > 40) return json({ error: 'Nothing to play.' }, 400);
@@ -180,19 +181,44 @@ Deno.serve(async (req) => {
           throw e;
         }
         const w = waitingOn(pub);
+        // Sending a merger mid turn hands it to other shareholders. Keep the table as it stood before, so the
+        // sender can take it back until one of them makes their move.
+        const turnSeat = pub.turn, actor = pub.seats[turnSeat];
+        const lock = pub.phase !== 'over' && w != null && pub.seats[w].pid !== me.id && actor && actor.pid === me.id;
+        if (lock) pub.undoBy = turnSeat;
+        const undo = lock ? { pid: me.id, version: cur.version + 1, pub: before, hands, bag: sec!.bag } : null;
         const { data: saved } = await admin.from('acq_games').update({
           pub, status: pub.phase === 'over' ? 'over' : 'active', waiting_pid: w == null ? null : pub.seats[w].pid,
           version: cur.version + 1, updated_at: new Date().toISOString(),
         }).eq('id', g.id).eq('version', cur.version).select('id');
         if (!saved || !saved.length) continue; // someone else saved first: try again on the new state
         await Promise.all([
-          admin.from('acq_secret').update({ bag: game.bag }).eq('game_id', g.id),
+          admin.from('acq_secret').update({ bag: game.bag, undo }).eq('game_id', g.id),
           admin.from('acq_hands').upsert(game.hands.map((tiles, s) => ({ game_id: g.id, seat: s, pid: pub.seats[s].pid, tiles, updated_at: new Date().toISOString() }))),
         ]);
         alerts(cur, before, pub, me.id);
         return json({ ok: true, seq: pub.seq });
       }
       return json({ error: 'The table was busy. Try again.' }, 409);
+    }
+
+    if (op === 'takeback') {
+      // Undo a sent merger, as long as nobody has moved since.
+      const { data: sec } = await admin.from('acq_secret').select('undo').eq('game_id', g.id).single();
+      const u = sec?.undo;
+      if (!u || u.pid !== me.id || u.version !== g.version) return json({ error: 'Too late to take that back: someone has already moved.' }, 409);
+      const pub = structuredClone(u.pub);
+      delete pub.undoBy;
+      const w = waitingOn(pub);
+      const { data: saved } = await admin.from('acq_games').update({
+        pub, status: 'active', waiting_pid: w == null ? null : pub.seats[w].pid, version: g.version + 1, updated_at: new Date().toISOString(),
+      }).eq('id', g.id).eq('version', g.version).select('id');
+      if (!saved || !saved.length) return json({ error: 'Too late to take that back: someone has already moved.' }, 409);
+      await Promise.all([
+        admin.from('acq_secret').update({ bag: u.bag, undo: null }).eq('game_id', g.id),
+        admin.from('acq_hands').upsert(u.hands.map((tiles: number[], s: number) => ({ game_id: g.id, seat: s, pid: pub.seats[s].pid, tiles, updated_at: new Date().toISOString() }))),
+      ]);
+      return json({ ok: true, seq: pub.seq });
     }
 
     return json({ error: 'Unknown request.' }, 400);

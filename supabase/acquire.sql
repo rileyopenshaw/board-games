@@ -34,3 +34,6 @@ alter table public.acq_secret enable row level security;
 create policy "anyone can see acquire games" on public.acq_games for select to anon, authenticated using (true);
 create policy "anyone can see acquire hands" on public.acq_hands for select to anon, authenticated using (true);
 alter publication supabase_realtime add table public.acq_games, public.acq_hands;
+
+-- The table as it stood before a sent merger, so its sender can take it back until someone else moves.
+alter table public.acq_secret add column if not exists undo jsonb;
