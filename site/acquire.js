@@ -97,7 +97,7 @@ function prismX(prof, x0, x1) {
   return f;
 }
 const circle = (cx, cy, r, n = 14) => [...Array(n)].map((_, i) => [cx + r * Math.cos((i / n) * 2 * Math.PI), cy + r * Math.sin((i / n) * 2 * Math.PI)]);
-const arch = (c, r, base, n = 10) => [...Array(n + 1)].map((_, i) => [c + r * Math.cos((i / n) * Math.PI), base + r * Math.sin((i / n) * Math.PI)]);
+const arch = (c, r, base, n = 10, ry = r) => [...Array(n + 1)].map((_, i) => [c + r * Math.cos((i / n) * Math.PI), base + ry * Math.sin((i / n) * Math.PI)]);
 function pyramid(x0, x1, y0, y1, z0, z1) {
   const a = [(x0 + x1) / 2, (y0 + y1) / 2, z1];
   return [[[x0, y0, z0], [x1, y0, z0], a], [[x1, y0, z0], [x1, y1, z0], a], [[x1, y1, z0], [x0, y1, z0], a], [[x0, y1, z0], [x0, y0, z0], a], [[x0, y0, z0], [x0, y1, z0], [x1, y1, z0], [x1, y0, z0]]];
@@ -111,14 +111,15 @@ function towerParts(corp) {
   const c = A.CORP[corp], m = c.color, d = c.dark, l = c.light;
   switch (corp) {
     case 'sackson': return [ // a house with a gable roof
-      [box(2.2, 7.8, 2.4, 7.6, 0, 4.2), m],
-      [prismY([[1.6, 4.2], [8.4, 4.2], [5, 7.8]], 1.9, 8.1), d],
-      [box(5.9, 6.9, 5.2, 6.2, 5, 8.2), m],
+      [box(2.2, 7.8, 2.4, 7.6, 0, 3.6), m],
+      [prismY([[1.6, 3.6], [8.4, 3.6], [5, 6.0]], 1.9, 8.1), d],
+      [box(5.9, 6.9, 5.2, 6.2, 4.4, 6.5), m],
     ];
     case 'zeta': return [ // a quonset hut on a slab
       [box(1.4, 8.6, 1.6, 8.4, 0, 0.9), m],
-      [prismY(arch(5, 3.3, 0.9), 2.2, 7.8), m],
-      [box(3.9, 6.1, 1.9, 2.2, 0.9, 3.2), d],
+      [box(1.7, 8.3, 2.2, 7.8, 0.9, 2.2), m],
+      [prismY(arch(5, 3.3, 2.2, 10, 4.3), 2.2, 7.8), m],
+      [box(3.9, 6.1, 1.9, 2.2, 0.9, 3.8), d],
     ];
     case 'hydra': return [ // a tall block with a steep roof
       [box(2.4, 7.6, 2.4, 7.6, 0, 8.2), m],
@@ -126,13 +127,13 @@ function towerParts(corp) {
     ];
     case 'fusion': return [ // a stepped block with a drum on top
       [box(1.6, 8.4, 1.6, 8.4, 0, 2.2), m],
-      [box(2.5, 7.5, 2.5, 7.5, 2.2, 8), m],
-      [prismX(arch(5, 2.6, 8), 2.7, 7.3), l],
+      [box(2.5, 7.5, 2.5, 7.5, 2.2, 10.2), m],
+      [prismX(arch(5, 2.6, 10.2), 2.7, 7.3), l],
     ];
     case 'america': return [ // a works with tanks and stacks
       [box(1.6, 8.4, 1.8, 8.2, 0, 7), m],
       [prismZ(circle(3.3, 6.4, 1.3), 7, 9.8), l],
-      [prismZ(circle(6.4, 6.1, 1.0), 7, 12.4), l],
+      [prismZ(circle(6.4, 6.1, 1.0), 7, 12.8), l],
       [prismZ(circle(4.6, 3.6, 1.5), 7, 9.2), l],
     ];
     case 'quantum': return [ // a stepped skyscraper with an antenna
