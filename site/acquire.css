@@ -325,3 +325,9 @@ body.inacq, body.inacq * { touch-action: manipulation; }
 /* The picked tile: charcoal with a gold name, over a glowing gold square. */
 .acqsvg .tlab.pick { fill: #ffd45c; }
 .acqsvg .ghost.sel { filter: drop-shadow(0 0 4px rgba(255,212,92,.9)) drop-shadow(0 3px 3px rgba(60,30,90,.4)); }
+
+/* Show my tiles, during a merger */
+.peek { display: block; margin: 8px auto 4px; padding: 7px 16px; border-radius: 999px; border: 1.5px solid rgba(255, 212, 92, .7); background: rgba(255, 212, 92, .12); color: inherit; font: 600 14px/1 system-ui, sans-serif; }
+.peek.open { background: rgba(255, 212, 92, .28); }
+.peekhand { margin: 6px 0 10px; }
+.peekhand .htile[disabled] { opacity: 1; }

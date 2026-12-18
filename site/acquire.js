@@ -615,9 +615,16 @@ function renderMine() {
     return `<button class="htile${st.sel === t ? ' sel' : ''}${bad ? ' bad' : ''}" data-t="${t}" ${pickable ? '' : 'disabled'}><b>${A.tileName(t)}</b></button>`;
   }).join('')}</div>`;
   const over = st.draft ? `<button class="redo" id="redo">Start turn over</button>` : '';
+  // During a merger your tiles are tucked away, a tap brings them up to look at (for deciding what to keep).
+  const peek = (s) => {
+    const tiles = ((st.draft ? st.draft.game.hands[s] : st.hands[s]) || []).filter((t) => A.placement(pub, t).kind !== 'dead').sort((a, b) => a - b);
+    if (!tiles.length) return '';
+    return `<button class="peek${st.peek ? ' open' : ''}" id="peek">${st.peek ? 'Hide my tiles' : 'Show my tiles'}</button>`
+      + (st.peek ? `<div class="hand peekhand">${tiles.map((t) => `<button class="htile" disabled><b>${A.tileName(t)}</b></button>`).join('')}</div>` : '');
+  };
   let h = '';
   if (needLock()) {
-    h += `<div class="ptitle">Merger: others decide next</div><div class="pdesc">${esc(seatName(waiting()))} and anyone else holding ${corpName(pub.merge.current.corp)} shares choose what to do with them now. Send it so they can decide. You can still take it back until they do, then you finish with buying.</div>
+    h += `<div class="ptitle">Merger: others decide next</div><div class="pdesc">${esc(seatName(waiting()))} and anyone else holding ${corpName(pub.merge.current.corp)} shares choose what to do with them now. Send it so they can decide. You can still take it back until they do, then you finish with buying.</div>${peek(seat)}
       <button class="acqbtn" id="lock">Send the merger</button>${over}`;
   } else if (act && ph === 'place') {
     const any = hand.some((t) => A.playable(pub, t));
@@ -631,7 +638,7 @@ function renderMine() {
   } else if (act && (ph === 'survivor' || ph === 'defunct')) {
     const list = ph === 'survivor' ? pub.merge.sizes : pub.merge.left;
     const top = list.filter((x) => x.size === list[0].size);
-    h += `<div class="ptitle">${ph === 'survivor' ? 'Tied for largest. Which one survives?' : 'Tied. Which is acquired first?'}</div><div class="corpick">${top.map((x) => `<button class="cpk" data-${ph}="${x.corp}" style="--c:${A.CORP[x.corp].color};--d:${A.CORP[x.corp].dark}">${towerIcon(x.corp, 46)}<b>${corpName(x.corp)}</b><small>${x.size} tiles</small></button>`).join('')}</div>${over}`;
+    h += `<div class="ptitle">${ph === 'survivor' ? 'Tied for largest. Which one survives?' : 'Tied. Which is acquired first?'}</div><div class="corpick">${top.map((x) => `<button class="cpk" data-${ph}="${x.corp}" style="--c:${A.CORP[x.corp].color};--d:${A.CORP[x.corp].dark}">${towerIcon(x.corp, 46)}<b>${corpName(x.corp)}</b><small>${x.size} tiles</small></button>`).join('')}</div>${peek(seat)}${over}`;
   } else if (act && ph === 'dispose') {
     const w = waiting(), d = pub.merge.current, sv = pub.merge.survivor;
     const have = pub.stock[w][d.corp], pr = A.price(d.corp, d.size);
@@ -648,6 +655,7 @@ function renderMine() {
     const row = (k, label, sub, n, canUp) => `<div class="drow"><div><b>${label}</b><small>${sub}</small></div><div class="step"><button data-d="${k}" data-v="-1" ${n ? '' : 'disabled'}>-</button><span>${n}</span><button data-d="${k}" data-v="1" ${canUp ? '' : 'disabled'}>+</button></div></div>`;
     h += `<div class="ptitle">${corpName(d.corp)} was acquired by ${corpName(sv)}</div>
       <div class="pdesc">${mySeats(st.pub).length > 1 ? `${esc(seatName(w))} holds` : 'You hold'} <b class="big">${have}</b> ${corpName(d.corp)} share${have === 1 ? '' : 's'}.</div>
+      ${peek(w)}
       <div class="fan" style="--n:${have}">${fan}</div>
       <div class="dispose">${row('sell', 'Sell', `${money(pr)} each`, D.sell, D.sell + D.trade < have)}${row('trade', 'Trade', `2 for 1 ${corpName(sv)} · ${pub.bank[sv]} left`, D.trade, D.sell + D.trade + 2 <= have && D.trade / 2 < pub.bank[sv])}</div>
       <div class="youget"><span class="yl">You get</span>
@@ -699,6 +707,7 @@ function renderMine() {
   });
   on('lock', () => commit([]));
   on('redo', startOver);
+  on('peek', () => { st.peek = !st.peek; renderMine(); });
   on('takeback', takeBack);
 }
 
