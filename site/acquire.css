@@ -321,3 +321,7 @@ body.inacq main { padding: 0; max-width: none; }
 
 /* No double-tap zoom anywhere in Acquire, so quick taps (buying shares) never zoom the page. */
 body.inacq, body.inacq * { touch-action: manipulation; }
+
+/* The picked tile: purple with a gold name, over a glowing gold square. */
+.acqsvg .tlab.pick { fill: #ffd45c; }
+.acqsvg .ghost.sel { filter: drop-shadow(0 0 4px rgba(255,212,92,.9)) drop-shadow(0 3px 3px rgba(60,30,90,.4)); }

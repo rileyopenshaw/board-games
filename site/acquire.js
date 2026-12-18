@@ -210,7 +210,9 @@ export function boardSVG(m, opts = {}) {
     const tile = box(X + IN, X + 10 - IN, Y + IN, Y + 10 - IN, 0, TH);
     if (x == null) {
       const k = !opts.ghosts ? '' : t === sel ? ' sel' : sel != null ? ' dim' : '';
-      s += `<g class="ghost${k}"${opts.ghosts ? ` data-gt="${t}"` : ''}>${solid(BCAM, moveFaces(tile, 0, 0, 0), opts.ghosts ? '#ffd45c' : '#fff4d4')}${labelAt(X, Y, TH, 11, 'tlab', A.tileName(t))}</g>`;
+      // The tile you picked turns royal purple, ready for the confirming tap; the rest stay gold.
+      const picked = opts.ghosts && t === sel;
+      s += `<g class="ghost${k}"${opts.ghosts ? ` data-gt="${t}"` : ''}>${solid(BCAM, moveFaces(tile, 0, 0, 0), picked ? '#7a48c8' : opts.ghosts ? '#ffd45c' : '#fff4d4')}${labelAt(X, Y, TH, 11, picked ? 'tlab pick' : 'tlab', A.tileName(t))}</g>`;
       continue;
     }
     const col = x ? A.CORP[x].color : '#efe6cf';
