@@ -326,8 +326,7 @@ body.inacq, body.inacq * { touch-action: manipulation; }
 .acqsvg .tlab.pick { fill: #ffd45c; }
 .acqsvg .ghost.sel { filter: drop-shadow(0 0 4px rgba(255,212,92,.9)) drop-shadow(0 3px 3px rgba(60,30,90,.4)); }
 
-/* Show my tiles, during a merger */
-.peek { display: block; margin: 8px auto 4px; padding: 7px 16px; border-radius: 999px; border: 1.5px solid rgba(255, 212, 92, .7); background: rgba(255, 212, 92, .12); color: inherit; font: 600 14px/1 system-ui, sans-serif; }
-.peek.open { background: rgba(255, 212, 92, .28); }
-.peekhand { margin: 6px 0 10px; }
-.peekhand .htile[disabled] { opacity: 1; }
+/* Your tiles, always in view when the full hand is not */
+.mystrip { display: flex; align-items: center; gap: 5px; margin: 0 0 10px; padding: 6px 8px; border-radius: 10px; background: rgba(0, 0, 0, .22); overflow-x: auto; }
+.mystrip span { font: 600 11px/1 system-ui, sans-serif; letter-spacing: .06em; text-transform: uppercase; opacity: .75; margin-right: 3px; white-space: nowrap; }
+.mystrip b { flex: none; min-width: 34px; padding: 5px 6px; border-radius: 6px; background: #f3ead3; color: #3b2f1c; font: 600 15px/1 Oswald, sans-serif; text-align: center; box-shadow: 0 2px 0 #b8a782; }
