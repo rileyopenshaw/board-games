@@ -141,22 +141,106 @@ function towerParts(corp) {
       [box(3.7, 6.3, 3.7, 6.3, 16, 20), m],
       [box(4.7, 5.3, 4.7, 5.3, 20, 25.5), d],
     ];
-    case 'phoenix': return [ // the tallest: setbacks and a spire
-      [box(1.8, 8.2, 1.8, 8.2, 0, 9), m],
-      [box(2.6, 7.4, 2.6, 7.4, 9, 15), m],
-      [box(3.4, 6.6, 3.4, 6.6, 15, 19.5), m],
-      [pyramid(3.9, 6.1, 3.9, 6.1, 19.5, 27.5), d],
-    ];
+    case 'phoenix': return [{ mesh: kingdomMesh(c) }]; // after the Kingdom Centre: see kingdomMesh
   }
   return [];
 }
 const moveFaces = (faces, dx, dy, dz) => faces.map((f) => f.map(([x, y, z]) => [x + dx, y + dy, z + dz]));
+
+// Phoenix, after the Kingdom Centre in Riyadh: a smooth glass tower, elliptical in plan, tapering as it
+// rises, its top opened by a pointed arch and closed by a bridge. Built as a mesh (faces with their own
+// outward normals and colours) and drawn back to front, since the arch makes it anything but a box.
+export const KINGDOM = { top: 25.5, split: 10, bridge: 1.25, a0: 3.45, a1: 2.35, b0: 2.05, b1: 1.35, leg: 0.45, turn: 30, n: 28, rings: 16 };
+function kingdomMesh(c, o = KINGDOM) {
+  const out = [];
+  const t = (z) => z / o.top;
+  const A = (z) => o.a0 + (o.a1 - o.a0) * t(z), B = (z) => o.b0 + (o.b1 - o.b0) * t(z);
+  const ib = o.top - o.bridge;
+  const W = (z) => (z <= o.split ? 0 : (A(ib) - o.leg) * Math.sqrt(Math.min(1, (z - o.split) / (ib - o.split))));
+  const P = (th, z) => [5 + A(z) * Math.cos(th), 5 + B(z) * Math.sin(th), z];
+  const N = (th) => unit([Math.cos(th) / A(0), Math.sin(th) / B(0), 0.06]);
+  const glass = c.color, edge = '#f3ecff', dark = c.dark;
+  const quad = (p, n, col, glow) => out.push({ p, n, c: col, glow });
+  // The tower below the arch: one smooth ring of glass.
+  const zs = (z0, z1, k) => [...Array(k + 1)].map((_, i) => z0 + ((z1 - z0) * i) / k);
+  for (const [za, zb] of pairs(zs(0, o.split, 4))) for (let i = 0; i < o.n; i++) {
+    const t0 = (i / o.n) * 2 * Math.PI, t1 = ((i + 1) / o.n) * 2 * Math.PI;
+    quad([P(t0, za), P(t1, za), P(t1, zb), P(t0, zb)], N((t0 + t1) / 2), glass);
+  }
+  // The two legs either side of the arch. Each ring is the part of the ellipse beyond the opening.
+  const legRing = (z, side, k) => {
+    const w = W(z), a = A(z), ph = Math.acos(Math.max(-1, Math.min(1, w / a)));
+    return [...Array(k + 1)].map((_, i) => { const th = side > 0 ? -ph + (2 * ph * i) / k : Math.PI - ph + (2 * ph * i) / k; return th; });
+  };
+  // Rings bunch up near the foot of the arch, so its rounded bottom stays smooth.
+  const legZ = [...Array(o.rings + 1)].map((_, i) => o.split + (ib - o.split) * (i / o.rings) ** 1.8);
+  for (const side of [-1, 1]) {
+    const k = Math.round(o.n / 2);
+    for (const [za, zb] of pairs(legZ)) {
+      const ta = legRing(za, side, k), tb = legRing(zb, side, k);
+      for (let i = 0; i < k; i++) quad([P(ta[i], za), P(ta[i + 1], za), P(tb[i + 1], zb), P(tb[i], zb)], N((ta[i] + ta[i + 1] + tb[i] + tb[i + 1]) / 4), glass);
+      // The inside of the arch: soft glass, with a thin bright rim on its front edge as on the real tower.
+      let a0p = P(ta[0], za), a1p = P(ta[k], za), b0p = P(tb[0], zb), b1p = P(tb[k], zb);
+      if (a0p[1] > a1p[1]) [a0p, a1p, b0p, b1p] = [a1p, a0p, b1p, b0p]; // front (nearer the viewer) first
+      const mix = (p, q, f) => p.map((v, i) => v + (q[i] - v) * f);
+      const a2 = mix(a0p, a1p, 0.16), b2 = mix(b0p, b1p, 0.16);
+      quad([a0p, a2, b2, b0p], [-side, 0, 0], edge, true);
+      quad([a2, a1p, b1p, b2], [-side, 0, 0], c.light);
+    }
+  }
+  // The bridge across the top, and the roof.
+  for (let i = 0; i < o.n; i++) {
+    const t0 = (i / o.n) * 2 * Math.PI, t1 = ((i + 1) / o.n) * 2 * Math.PI;
+    quad([P(t0, ib), P(t1, ib), P(t1, o.top), P(t0, o.top)], N((t0 + t1) / 2), glass);
+  }
+  quad([...Array(o.n).keys()].map((i) => P((i / o.n) * 2 * Math.PI, o.top)), [0, 0, 1], dark);
+  // The underside of the bridge, seen through the arch.
+  const ub = [...Array(9).keys()].map((i) => { const x = 5 - W(ib) + (2 * W(ib) * i) / 8; const yy = B(ib) * Math.sqrt(Math.max(0, 1 - ((x - 5) / A(ib)) ** 2)); return [[x, 5 - yy, ib], [x, 5 + yy, ib]]; });
+  quad([...ub.map((q) => q[0]), ...ub.map((q) => q[1]).reverse()], [0, 0, -1], edge, true);
+  // Turn it a little, so the arch faces the camera.
+  const r = (o.turn * Math.PI) / 180, cs = Math.cos(r), sn = Math.sin(r);
+  const rot = ([x, y, z]) => [5 + (x - 5) * cs - (y - 5) * sn, 5 + (x - 5) * sn + (y - 5) * cs, z];
+  const rotN = ([x, y, z]) => [x * cs - y * sn, x * sn + y * cs, z];
+  return out.map((f) => ({ p: f.p.map(rot), n: rotN(f.n), c: f.c, glow: f.glow }));
+}
+const pairs = (xs) => xs.slice(1).map((x, i) => [xs[i], x]);
+// Draw a mesh: hidden faces skipped, the rest painted far to near, each edged in its own colour so
+// the facets join without seams.
+function meshSVG(cam, faces, dx, dy, dz, line) {
+  const vis = [], pts = [];
+  for (const f of faces) {
+    const p = f.p.map(([x, y, z]) => [x + dx, y + dy, z + dz]);
+    for (const q of p) pts.push(cam.P(q));
+    const cen = [0, 1, 2].map((i) => p.reduce((s, q) => s + q[i], 0) / p.length);
+    if (dot(f.n, sub(cam.pos, cen)) <= 0) continue;
+    const k = f.glow ? 1 : 0.62 + 0.48 * Math.max(0, dot(unit(f.n), LIGHT));
+    vis.push({ p, d: Math.hypot(...sub(cen, cam.pos)), fill: shadeHex(f.c, k), glow: f.glow });
+  }
+  vis.sort((a, b) => b.d - a.d);
+  let s = vis.map((v) => `<path d="${path(cam, v.p)}" fill="${v.fill}" stroke="${v.fill}" stroke-width=".8" stroke-linejoin="round"/>`).join('');
+  // A crisp outline round the whole piece, like the other towers.
+  const hull = convexHull(pts);
+  s += `<path d="M${hull.map((q) => fmt(q[0]) + ' ' + fmt(q[1])).join(' L')}Z" fill="none" stroke="${line.c}" stroke-width="${line.w}" stroke-linejoin="round"/>`;
+  return s;
+}
+function convexHull(pts) {
+  const p = [...pts].sort((a, b) => a[0] - b[0] || a[1] - b[1]);
+  const cr = (o, a, b) => (a[0] - o[0]) * (b[1] - o[1]) - (a[1] - o[1]) * (b[0] - o[0]);
+  const lo = [], up = [];
+  for (const q of p) { while (lo.length >= 2 && cr(lo[lo.length - 2], lo[lo.length - 1], q) <= 0) lo.pop(); lo.push(q); }
+  for (const q of p.reverse()) { while (up.length >= 2 && cr(up[up.length - 2], up[up.length - 1], q) <= 0) up.pop(); up.push(q); }
+  return lo.slice(0, -1).concat(up.slice(0, -1));
+}
 function towerSVG(cam, corp, X, Y, Z, sw = 0.9) {
   const c = A.CORP[corp];
   const line = ` stroke="${shadeHex(c.dark, 0.55)}" stroke-width="${sw}" stroke-linejoin="round"`;
   // A dark socket on the tile, then the piece standing in it.
   let s = `<path d="${path(cam, [[X + 1.2, Y + 1.2, Z + 0.02], [X + 8.8, Y + 1.2, Z + 0.02], [X + 8.8, Y + 8.8, Z + 0.02], [X + 1.2, Y + 8.8, Z + 0.02]])}" fill="${shadeHex(c.dark, 0.7)}"/>`;
-  for (const [faces, col] of towerParts(corp)) s += solid(cam, moveFaces(faces, X, Y, Z), col === c.color ? shadeHex(c.color, 1.22).replace(/rgb\((\d+),(\d+),(\d+)\)/, (_, r, g, b) => '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('')) : col, '', line);
+  for (const part of towerParts(corp)) {
+    if (part.mesh) { s += meshSVG(cam, part.mesh, X, Y, Z, { c: shadeHex(c.dark, 0.55), w: sw }); continue; }
+    const [faces, col] = part;
+    s += solid(cam, moveFaces(faces, X, Y, Z), col === c.color ? shadeHex(c.color, 1.22).replace(/rgb\((\d+),(\d+),(\d+)\)/, (_, r, g, b) => '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('')) : col, '', line);
+  }
   return s;
 }
 
