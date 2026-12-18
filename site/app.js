@@ -698,7 +698,7 @@ async function renderLobby() {
   const dispatch = (g, hot) => {
     const v = views[g.id], solo = g.us_player === g.de_player, side = mySide(g);
     const status = solo ? 'Test game' : g.phase === 'bid' ? (hot ? 'Pick your initiative card' : `${esc(oppName(g))} is bidding`) : hot ? `Round ${g.round}` : `${esc(oppName(g))} is moving`;
-    return `<a class="disp ${hot ? 'hot' : ''}" href="#game/${g.id}">
+    return `<a class="disp ${hot ? 'hot' : ''}${solo ? ' solo' : ''}" href="#game/${g.id}">
       <div class="dmap">${miniMap(g.scenario, 104, 118)}</div>
       <div class="dbody">
         <div class="os dtop">${g.scenario}. ${esc(E.SCENARIOS[g.scenario]?.name || '')}</div>
@@ -707,6 +707,7 @@ async function renderLobby() {
         ${v && !solo ? `<div class="dlast">${esc(lastLine(v))}</div>` : ''}
       </div>
       ${hot ? `<div class="stamp os">${g.phase === 'bid' ? 'Bid now' : 'Your move'}</div>` : `<div class="wait os">${status}</div>`}
+      ${solo ? `<button class="gdel" data-del="${g.id}" aria-label="Delete this test game">Delete</button>` : ''}
     </a>`;
   };
   const invite = (g) => {
@@ -791,9 +792,9 @@ async function renderLobby() {
   document.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => confirmSheet('Cancel this invite?', 'Cancel invite', async () => {
     try { await call({ op: 'resign', gameId: b.dataset.cancel }); renderLobby(); } catch (er) { toast(er.message); }
   })));
-  document.querySelectorAll('[data-del]').forEach((b) => (b.onclick = () => confirmSheet('Delete this game for good? This cannot be undone.', 'Delete game', async () => {
+  document.querySelectorAll('[data-del]').forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); confirmSheet('Delete this game for good? This cannot be undone.', 'Delete game', async () => {
     try { await call({ op: 'delete', gameId: b.dataset.del }); renderLobby(); } catch (er) { toast(er.message); }
-  })));
+  }); }));
   // Invites, accepts and moves show up here by themselves.
   if (!channel) {
     channel = sb.channel('lobby-' + me).on('postgres_changes', { event: '*', schema: 'public', table: 'games' }, (p) => {

@@ -971,3 +971,10 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .recapbar .rbbtns.watch { display: flex; gap: 8px; }
 .recapbar .rbbtns.watch button { flex: 1; white-space: nowrap; }
 .victory .vbtns { flex-wrap: wrap; }
+
+/* Delete on a test game's card in the lobby. */
+.disp, .gcard { position: relative; }
+.gdel { position: absolute; right: 8px; bottom: 8px; z-index: 2; border: 1px solid rgba(0,0,0,.18); background: rgba(255,255,255,.85); color: #8a2a20; font-size: 12px; font-weight: 600; padding: 5px 10px; border-radius: 999px; cursor: pointer; }
+.gdel:active { transform: scale(.96); }
+.disp.solo .dbody { padding-bottom: 34px; }
+.disp .gdel { padding: 4px 10px; font-size: 11px; }

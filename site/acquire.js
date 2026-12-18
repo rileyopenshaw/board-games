@@ -1003,7 +1003,7 @@ export async function acqLobby(ctx) {
   const names = (g) => (g.seats || g.invites).map((s) => (s.pid === me && !g.test ? 'You' : s.name));
   const gameCard = (g, label) => {
     const pub = g.pub;
-    return `<a class="gcard" href="#acq/${g.id}">${miniBoard(pub)}<div class="gi"><b>${esc(names(g).join(', '))}</b><small>${label}</small></div>${g.waiting_pid === me && g.status === 'active' ? '<span class="go">Go</span>' : ''}</a>`;
+    return `<a class="gcard" href="#acq/${g.id}">${miniBoard(pub)}<div class="gi"><b>${esc(names(g).join(', '))}</b><small>${label}</small></div>${g.waiting_pid === me && g.status === 'active' ? '<span class="go">Go</span>' : ''}${g.test ? `<button class="gdel" data-delg="${g.id}" aria-label="Delete this test table">Delete</button>` : ''}</a>`;
   };
   const waitWho = (g) => { const w = A.waitingOn(g.pub); return w == null ? '' : g.test ? `${g.pub.seats[w].name} to move` : `Waiting on ${g.pub.seats[w].name}`; };
   const clouds = [[6, 18, 150, .55], [52, 6, 190, .5], [30, 38, 220, .45], [78, 30, 170, .5]].map(([l, t, w, o], i) => `<i style="left:${l}%;top:${t}%;width:${w}px;--o:${o};--d:${i * 2}s"></i>`).join('');
@@ -1049,6 +1049,8 @@ export async function acqLobby(ctx) {
   document.querySelectorAll('[data-yes]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('answer', { gameId: b.dataset.yes, accept: true }); if (r.game.status === 'active') location.hash = '#acq/' + r.game.id; else { C.toast('You are in. The game starts when everyone has answered.'); acqLobby(C); } })));
   document.querySelectorAll('[data-no]').forEach((b) => (b.onclick = () => busy(b, async () => { await call('answer', { gameId: b.dataset.no, accept: false }); acqLobby(C); })));
   document.querySelectorAll('[data-start]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('start', { gameId: b.dataset.start }); location.hash = '#acq/' + r.game.id; })));
+  // Test tables can be deleted straight from the lobby.
+  document.querySelectorAll('[data-delg]').forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); C.confirmSheet('Delete this test table for good?', 'Delete', async () => { try { await call('delete', { gameId: b.dataset.delg }); acqLobby(C); } catch (e) { C.toast(e.message); } }); }));
   document.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => C.confirmSheet('Call off this table? The invites are withdrawn.', 'Call it off', async () => { try { await call('delete', { gameId: b.dataset.cancel }); acqLobby(C); } catch (e) { C.toast(e.message); } })));
   // Refresh when an invite arrives or a game changes.
   if (!lobbyCh) lobbyCh = C.sb.channel('acq-lobby').on('postgres_changes', { event: '*', schema: 'public', table: 'acq_games' }, (p) => {
