@@ -197,21 +197,16 @@ function kingdomMesh(c, o = KINGDOM) {
     for (const [za, zb] of pairs(legZ)) {
       const ta = legRing(za, side, k), tb = legRing(zb, side, k);
       for (let i = 0; i < k; i++) quad([P(ta[i], za), P(ta[i + 1], za), P(tb[i + 1], zb), P(tb[i], zb)], N((ta[i] + ta[i + 1] + tb[i] + tb[i + 1]) / 4), glass);
-      // The inside of the arch, from its front edge back to the glass panel in the middle: a thin bright
-      // rim, then soft glass. Tipped a little toward the front so it shows when seen straight on.
+      // The inside of the arch, front to back: a thin bright rim, then soft glass. Tipped a little toward
+      // the front so both sides show when seen straight on (seen exactly edge on, one would flicker out).
       let a0p = P(ta[0], za), a1p = P(ta[k], za), b0p = P(tb[0], zb), b1p = P(tb[k], zb);
       if (a0p[1] > a1p[1]) [a0p, a1p, b0p, b1p] = [a1p, a0p, b1p, b0p]; // front (nearer the viewer) first
-      a1p = [a0p[0], 5, za]; b1p = [b0p[0], 5, zb];
       const mix = (p, q, f) => p.map((v, i) => v + (q[i] - v) * f);
-      const a2 = mix(a0p, a1p, 0.3), b2 = mix(b0p, b1p, 0.3), nIn = [-side * 0.4, -1, 0];
+      const a2 = mix(a0p, a1p, 0.14), b2 = mix(b0p, b1p, 0.14), nIn = [-side * 0.4, -1, 0];
       quad([a0p, a2, b2, b0p], nIn, edge, true);
       quad([a2, a1p, b1p, b2], nIn, c.light);
     }
   }
-  // A pane of glowing glass across the middle of the arch, so the opening reads as lit glass
-  // rather than a hole showing the board behind.
-  const zp = legZ, lhs = zp.map((z) => [5 - W(z), 5, z]), rhs = zp.map((z) => [5 + W(z), 5, z]);
-  quad([...rhs, ...lhs.reverse()], [0, -1, 0], '#ebe2fd', true);
   // The bridge across the top, and the roof.
   for (let i = 0; i < o.n; i++) {
     const t0 = (i / o.n) * 2 * Math.PI, t1 = ((i + 1) / o.n) * 2 * Math.PI;
@@ -241,7 +236,7 @@ function meshSVG(cam, faces, dx, dy, dz, line) {
     vis.push({ p, d: Math.hypot(...sub(cen, cam.pos)), fill: shadeHex(f.c, k), glow: f.glow });
   }
   vis.sort((a, b) => b.d - a.d);
-  const faces2 = vis.map((v) => `<path d="${path(cam, v.p)}" fill="${v.fill}" stroke="${v.fill}" stroke-width=".3" stroke-linejoin="round"/>`).join('');
+  const faces2 = vis.map((v) => `<path d="${path(cam, v.p)}" fill="${v.fill}" stroke="${v.fill}" stroke-width="${cam === ICAM ? 0.8 : 0.3}" stroke-linejoin="round"/>`).join('');
   // A crisp outline round the whole piece, like the other towers.
   const hull = convexHull(pts);
   // Drawn first, under the faces, so only its outer half shows: the same weight as the other towers' outlines.
