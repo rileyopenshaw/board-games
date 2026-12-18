@@ -110,14 +110,20 @@ function pyramid(x0, x1, y0, y1, z0, z1) {
 // Phoenix and Quantum tall. Parts are listed bottom up.
 // A shape whose plan changes from p0 at z0 to p1 at z1 (same number of corners).
 const loft = (p0, p1, z0, z1) => { const f = [p1.map(([x, y]) => [x, y, z1]), p0.map(([x, y]) => [x, y, z0]).reverse()]; p0.forEach((p, i) => { const j = (i + 1) % p0.length, q = p0[j], r = p1[j], s = p1[i]; f.push([[p[0], p[1], z0], [q[0], q[1], z0], [r[0], r[1], z1], [s[0], s[1], z1]]); }); return f; };
-// A square of half width h around (cx, cy), turned by deg.
-const sq = (cx, cy, h, deg = 0) => [45, 135, 225, 315].map((a) => { const t = ((a + deg) * Math.PI) / 180; return [cx + h * Math.SQRT2 * Math.cos(t), cy + h * Math.SQRT2 * Math.sin(t)]; });
 // A square tower that turns as it rises: n floors, tapering from half width h0 to h1, turning by turn degrees.
-const twist = (n, z0, z1, h0, h1, turn) => [...Array(n)].map((_, i) => {
-  const f = (k) => k / n, za = z0 + (z1 - z0) * f(i), zb = z0 + (z1 - z0) * f(i + 1);
+// A square of half width h with corners rounded to radius r, turned by deg, around the middle of the tile.
+const rsq = (h, deg, r, k = 6) => {
+  const c = h - r, t = (deg * Math.PI) / 180, pts = [];
+  for (const [sx, sy, a0] of [[1, 1, 0], [-1, 1, 90], [-1, -1, 180], [1, -1, 270]])
+    for (let i = 0; i <= k; i++) { const a = ((a0 + (90 * i) / k) * Math.PI) / 180; pts.push([sx * c + r * Math.cos(a), sy * c + r * Math.sin(a)]); }
+  return pts.map(([x, y]) => [5 + x * Math.cos(t) - y * Math.sin(t), 5 + x * Math.sin(t) + y * Math.cos(t)]);
+};
+// The rounded corners keep its outline steady as it turns; sharp corners made it pinch and flare.
+const twist = (n, z0, z1, h0, h1, turn, r) => [...Array(n)].map((_, i) => {
+  const f = (k) => k / n, za = z0 + ((z1 - z0) * i) / n, zb = z0 + ((z1 - z0) * (i + 1)) / n;
   // Only the walls: each floor sits exactly on the one below, so their tops and bottoms are hidden anyway,
   // and drawing them leaves slivers showing where the tower turns.
-  return loft(sq(5, 5, h0 + (h1 - h0) * f(i), turn * f(i)), sq(5, 5, h0 + (h1 - h0) * f(i + 1), turn * f(i + 1)), za, zb).slice(2);
+  return loft(rsq(h0 + (h1 - h0) * f(i), turn * f(i), r), rsq(h0 + (h1 - h0) * f(i + 1), turn * f(i + 1), r), za, zb).slice(2);
 });
 function towerParts(corp) {
   const c = A.CORP[corp], m = c.color, d = c.dark, l = c.light;
@@ -134,8 +140,8 @@ function towerParts(corp) {
       [box(3.9, 6.1, 1.9, 2.2, 0.9, 3.8), d],
     ];
     case 'hydra': return [ // a square tower that twists a quarter turn as it rises
-      ...twist(14, 0, 11.6, 3.35, 2.7, 90).map((f) => [f, m, 'soft']),
-      [loft(sq(5, 5, 2.7, 90), sq(5, 5, 2.5, 90), 11.6, 12), d],
+      ...twist(20, 0, 11.6, 3.1, 2.8, 90, 0.9).map((f) => [f, m, 'soft']),
+      [loft(rsq(2.8, 90, 0.9), rsq(2.6, 90, 0.7), 11.6, 12), d],
     ];
     case 'fusion': return [ // a block with a drum on top
       [box(1.6, 8.4, 1.6, 8.4, 0, 9.4), m],
