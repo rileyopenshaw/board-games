@@ -107,6 +107,15 @@ function pyramid(x0, x1, y0, y1, z0, z1) {
 // Each piece is built on a 10 by 10 footprint, the size of a tile, so it sits square on the founding
 // tile. Heights follow the price tier: Sackson and Zeta low, Hydra, Fusion and America middle,
 // Phoenix and Quantum tall. Parts are listed bottom up.
+// A shape whose plan changes from p0 at z0 to p1 at z1 (same number of corners).
+const loft = (p0, p1, z0, z1) => { const f = [p1.map(([x, y]) => [x, y, z1]), p0.map(([x, y]) => [x, y, z0]).reverse()]; p0.forEach((p, i) => { const j = (i + 1) % p0.length, q = p0[j], r = p1[j], s = p1[i]; f.push([[p[0], p[1], z0], [q[0], q[1], z0], [r[0], r[1], z1], [s[0], s[1], z1]]); }); return f; };
+// A square of half width h around (cx, cy), turned by deg.
+const sq = (cx, cy, h, deg = 0) => [45, 135, 225, 315].map((a) => { const t = ((a + deg) * Math.PI) / 180; return [cx + h * Math.SQRT2 * Math.cos(t), cy + h * Math.SQRT2 * Math.sin(t)]; });
+// A square tower that turns as it rises: n floors, tapering from half width h0 to h1, turning by turn degrees.
+const twist = (n, z0, z1, h0, h1, turn) => [...Array(n)].map((_, i) => {
+  const f = (k) => k / n, za = z0 + (z1 - z0) * f(i), zb = z0 + (z1 - z0) * f(i + 1);
+  return loft(sq(5, 5, h0 + (h1 - h0) * f(i), turn * f(i)), sq(5, 5, h0 + (h1 - h0) * f(i + 1), turn * f(i + 1)), za, zb);
+});
 function towerParts(corp) {
   const c = A.CORP[corp], m = c.color, d = c.dark, l = c.light;
   switch (corp) {
@@ -121,14 +130,13 @@ function towerParts(corp) {
       [prismY(arch(5, 3.3, 2.2, 10, 4.3), 2.2, 7.8), m],
       [box(3.9, 6.1, 1.9, 2.2, 0.9, 3.8), d],
     ];
-    case 'hydra': return [ // a tall block with a steep roof
-      [box(2.4, 7.6, 2.4, 7.6, 0, 8.2), m],
-      [prismX([[2, 8.2], [8, 8.2], [5, 12.8]], 2, 8), d],
+    case 'hydra': return [ // a square tower that twists a quarter turn as it rises
+      ...twist(14, 0, 11.6, 3.35, 2.7, 90).map((f) => [f, m]),
+      [loft(sq(5, 5, 2.55, 90), sq(5, 5, 2.55, 90), 11.6, 12), d],
     ];
-    case 'fusion': return [ // a stepped block with a drum on top
-      [box(1.6, 8.4, 1.6, 8.4, 0, 2.2), m],
-      [box(2.5, 7.5, 2.5, 7.5, 2.2, 10.2), m],
-      [prismX(arch(5, 2.6, 10.2), 2.7, 7.3), l],
+    case 'fusion': return [ // a block with a drum on top
+      [box(1.6, 8.4, 1.6, 8.4, 0, 9.4), m],
+      [prismX(arch(5, 3.3, 9.4, 12, 2.6), 1.8, 8.2), l],
     ];
     case 'america': return [ // a works with tanks and stacks
       [box(1.6, 8.4, 1.8, 8.2, 0, 7), m],
