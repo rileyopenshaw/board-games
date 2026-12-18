@@ -68,7 +68,8 @@ function solid(cam, faces, color, cls = '', stroke = '') {
     if (dot(n, sub(fc, cen)) < 0) n = n.map((v) => -v);
     if (dot(n, sub(cam.pos, fc)) <= 0) continue;
     const k = 0.58 + 0.5 * Math.max(0, dot(n, LIGHT));
-    s += `<path d="${path(cam, f)}" fill="${shadeHex(color, k)}"${stroke}/>`;
+    const fill = shadeHex(color, k);
+    s += `<path d="${path(cam, f)}" fill="${fill}"${stroke === 'self' ? ` stroke="${fill}" stroke-width=".9" stroke-linejoin="round"` : stroke}/>`;
   }
   return cls ? `<g class="${cls}">${s}</g>` : s;
 }
@@ -114,7 +115,9 @@ const sq = (cx, cy, h, deg = 0) => [45, 135, 225, 315].map((a) => { const t = ((
 // A square tower that turns as it rises: n floors, tapering from half width h0 to h1, turning by turn degrees.
 const twist = (n, z0, z1, h0, h1, turn) => [...Array(n)].map((_, i) => {
   const f = (k) => k / n, za = z0 + (z1 - z0) * f(i), zb = z0 + (z1 - z0) * f(i + 1);
-  return loft(sq(5, 5, h0 + (h1 - h0) * f(i), turn * f(i)), sq(5, 5, h0 + (h1 - h0) * f(i + 1), turn * f(i + 1)), za, zb);
+  // Only the walls: each floor sits exactly on the one below, so their tops and bottoms are hidden anyway,
+  // and drawing them leaves slivers showing where the tower turns.
+  return loft(sq(5, 5, h0 + (h1 - h0) * f(i), turn * f(i)), sq(5, 5, h0 + (h1 - h0) * f(i + 1), turn * f(i + 1)), za, zb).slice(2);
 });
 function towerParts(corp) {
   const c = A.CORP[corp], m = c.color, d = c.dark, l = c.light;
@@ -131,12 +134,12 @@ function towerParts(corp) {
       [box(3.9, 6.1, 1.9, 2.2, 0.9, 3.8), d],
     ];
     case 'hydra': return [ // a square tower that twists a quarter turn as it rises
-      ...twist(14, 0, 11.6, 3.35, 2.7, 90).map((f) => [f, m]),
-      [loft(sq(5, 5, 2.55, 90), sq(5, 5, 2.55, 90), 11.6, 12), d],
+      ...twist(14, 0, 11.6, 3.35, 2.7, 90).map((f) => [f, m, 'soft']),
+      [loft(sq(5, 5, 2.7, 90), sq(5, 5, 2.5, 90), 11.6, 12), d],
     ];
     case 'fusion': return [ // a block with a drum on top
       [box(1.6, 8.4, 1.6, 8.4, 0, 9.4), m],
-      [prismX(arch(5, 3.3, 9.4, 12, 2.6), 1.8, 8.2), l],
+      [prismY(arch(5, 3.3, 9.4, 12, 2.6), 1.8, 8.2), l],
     ];
     case 'america': return [ // a works with tanks and stacks
       [box(1.6, 8.4, 1.8, 8.2, 0, 7), m],
@@ -252,8 +255,12 @@ function towerSVG(cam, corp, X, Y, Z, sw = 0.9) {
       const az = (Math.atan2(cam.pos[1] - (Y + 5), cam.pos[0] - (X + 5)) * 180) / Math.PI;
       const mesh = kingdomMesh(c, { ...KINGDOM, turn: KINGDOM.turn + az - ICON_AZ });
       s += meshSVG(cam, mesh, X, Y, Z, { c: shadeHex(c.dark, 0.55), w: sw }); continue; }
-    const [faces, col] = part;
-    s += solid(cam, moveFaces(faces, X, Y, Z), col === c.color ? shadeHex(c.color, 1.22).replace(/rgb\((\d+),(\d+),(\d+)\)/, (_, r, g, b) => '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('')) : col, '', line);
+    const [faces, col, soft] = part;
+    // Soft parts (Hydra's floors) get faint floor lines instead of dark outlines, so the twist reads as
+    // one smooth surface even seen from above.
+    // On the board, where it is seen from above, the floor lines would crowd together, so leave them off.
+    const ln = !soft ? line : cam === ICAM ? ` stroke="${shadeHex(c.dark, 0.9)}" stroke-width="${sw * 0.5}" stroke-opacity=".45" stroke-linejoin="round"` : 'self';
+    s += solid(cam, moveFaces(faces, X, Y, Z), col === c.color ? shadeHex(c.color, 1.22).replace(/rgb\((\d+),(\d+),(\d+)\)/, (_, r, g, b) => '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('')) : col, '', ln);
   }
   return s;
 }
