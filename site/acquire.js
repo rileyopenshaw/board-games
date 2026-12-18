@@ -140,8 +140,8 @@ function towerParts(corp) {
       [box(3.9, 6.1, 1.9, 2.2, 0.9, 3.8), d],
     ];
     case 'hydra': return [ // a square tower that twists a quarter turn as it rises
-      ...twist(20, 0, 11.6, 2.95, 2.75, 90, 2.0).map((f) => [f, m, 'soft']),
-      [loft(rsq(2.75, 90, 2.0), rsq(2.55, 90, 1.8), 11.6, 12), d, 'soft'],
+      ...twist(20, 0, 11.6, 2.95, 2.75, 90, 1.5).map((f) => [f, m, 'soft']),
+      [loft(rsq(2.75, 90, 1.5), rsq(2.55, 90, 1.3), 11.6, 12), d, 'soft'],
     ];
     case 'fusion': return [ // a block with a drum on top
       [box(1.6, 8.4, 1.6, 8.4, 0, 9.4), m],
