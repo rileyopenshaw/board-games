@@ -235,10 +235,11 @@ function meshSVG(cam, faces, dx, dy, dz, line) {
     vis.push({ p, d: Math.hypot(...sub(cen, cam.pos)), fill: shadeHex(f.c, k), glow: f.glow });
   }
   vis.sort((a, b) => b.d - a.d);
-  let s = vis.map((v) => `<path d="${path(cam, v.p)}" fill="${v.fill}" stroke="${v.fill}" stroke-width=".8" stroke-linejoin="round"/>`).join('');
+  const faces2 = vis.map((v) => `<path d="${path(cam, v.p)}" fill="${v.fill}" stroke="${v.fill}" stroke-width=".8" stroke-linejoin="round"/>`).join('');
   // A crisp outline round the whole piece, like the other towers.
   const hull = convexHull(pts);
-  s += `<path d="M${hull.map((q) => fmt(q[0]) + ' ' + fmt(q[1])).join(' L')}Z" fill="none" stroke="${line.c}" stroke-width="${line.w}" stroke-linejoin="round"/>`;
+  // Drawn first, under the faces, so only its outer half shows: the same weight as the other towers' outlines.
+  let s = `<path d="M${hull.map((q) => fmt(q[0]) + ' ' + fmt(q[1])).join(' L')}Z" fill="none" stroke="${line.c}" stroke-width="${line.w}" stroke-linejoin="round"/>` + faces2;
   return s;
 }
 function convexHull(pts) {
@@ -254,14 +255,16 @@ function towerSVG(cam, corp, X, Y, Z, sw = 0.9) {
   const line = ` stroke="${shadeHex(c.dark, 0.55)}" stroke-width="${sw}" stroke-linejoin="round"`;
   // A dark socket on the tile, then the piece standing in it.
   const sock = `<path d="${path(cam, [[X + 1.2, Y + 1.2, Z + 0.02], [X + 8.8, Y + 1.2, Z + 0.02], [X + 8.8, Y + 8.8, Z + 0.02], [X + 1.2, Y + 8.8, Z + 0.02]])}" fill="${shadeHex(c.dark, 0.7)}"/>`;
-  let s = '', hasSoft = false;
+  let s = '', meshOut = '', hasSoft = false;
   for (const part of towerParts(corp)) {
     if (part.mesh) {
       // Turn Phoenix to face whichever camera sees it the same way, so its arch reads alike on the board
       // and in the icons.
       const az = (Math.atan2(cam.pos[1] - (Y + 5), cam.pos[0] - (X + 5)) * 180) / Math.PI;
       const mesh = kingdomMesh(c, { ...KINGDOM, turn: KINGDOM.turn + az - ICON_AZ });
-      s += meshSVG(cam, mesh, X, Y, Z, { c: shadeHex(c.dark, 0.55), w: sw }); continue; }
+      // A mesh draws its own outline (round its hull), so it stays out of the thick underlay below, which
+      // would otherwise show dark scribbles through the opening of Phoenix's arch.
+      meshOut += meshSVG(cam, mesh, X, Y, Z, { c: shadeHex(c.dark, 0.45), w: sw * 3.6 }); continue; }
     const [faces, col, soft] = part;
     if (soft) hasSoft = true;
     // Soft parts (Hydra's floors) get faint floor lines instead of dark outlines, so the twist reads as
@@ -275,7 +278,7 @@ function towerSVG(cam, corp, X, Y, Z, sw = 0.9) {
   // drawn once more underneath, all in dark with a thick stroke.
   const under = s.replace(/<path[^>]*fill="none"[^>]*\/>/g, '').replace(/ (fill|stroke|stroke-width|stroke-opacity|stroke-linejoin|stroke-linecap)="[^"]*"/g, '');
   const ink = shadeHex(c.dark, 0.45);
-  return `${sock}<g fill="${ink}" stroke="${ink}" stroke-width="${sw * (hasSoft ? 4.6 : 2.8)}" stroke-linejoin="round">${under}</g>${s}`;
+  return `${sock}<g fill="${ink}" stroke="${ink}" stroke-width="${sw * (hasSoft ? 4.6 : 2.8)}" stroke-linejoin="round">${under}</g>${s}${meshOut}`;
 }
 
 const ICON_AZ = (Math.atan2(-44, 26) * 180) / Math.PI; // where the icon camera stands, seen from the piece
