@@ -276,6 +276,12 @@ export function towerIcon(corp, h = 30) {
 // ---------------------------------------------------------------- the board, seen nearly from above
 // World units: each square is 10 across. X runs left to right, Y from the front edge (row I) to the
 // back (row A), Z is height.
+// Each tower is drawn by a camera straight in front of it, then slid to where the board camera puts its
+// foot. That keeps towers standing upright, facing you, instead of leaning out from the middle of the board.
+function uprightCam(x, y, z) {
+  const c = camera([x, BCAM.pos[1], BCAM.pos[2]], [x, 45, 0], BCAM.F), a = BCAM.P([x, y, z]), b = c.P([x, y, z]);
+  return { ...c, P: (p) => { const q = c.P(p); return [q[0] + a[0] - b[0], q[1] + a[1] - b[1]]; } };
+}
 const BCAM = (() => { const a = (30 * Math.PI) / 180, D = 300; return camera([0, 45 - D * Math.sin(a), D * Math.cos(a)], [0, 45, 0], 1000); })();
 const TH = 2.2, IN = 0.55;
 const cellXY = (t) => ({ X: -60 + A.tileCol(t) * 10, Y: (A.ROWS - 1 - A.tileRow(t)) * 10 });
@@ -316,7 +322,7 @@ export function boardSVG(m, opts = {}) {
     }
     const col = x ? A.CORP[x].color : '#efe6cf';
     s += `<g class="tile" data-t="${t}">${solid(BCAM, tile, col)}${labelAt(X, Y, TH, 8.5, x ? 'tlab on' : 'tlab', A.tileName(t))}</g>`;
-    if (hqAt[t]) s += `<g class="twr" data-corp="${hqAt[t]}">${towerSVG(BCAM, hqAt[t], X, Y, TH)}</g>`;
+    if (hqAt[t]) s += `<g class="twr" data-corp="${hqAt[t]}">${towerSVG(uprightCam(X + 5, Y + 5, TH), hqAt[t], X, Y, TH)}</g>`;
   }
   return s + '</svg>';
 }
