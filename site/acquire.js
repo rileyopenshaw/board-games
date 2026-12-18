@@ -254,7 +254,7 @@ function towerSVG(cam, corp, X, Y, Z, sw = 0.9) {
   const line = ` stroke="${shadeHex(c.dark, 0.55)}" stroke-width="${sw}" stroke-linejoin="round"`;
   // A dark socket on the tile, then the piece standing in it.
   const sock = `<path d="${path(cam, [[X + 1.2, Y + 1.2, Z + 0.02], [X + 8.8, Y + 1.2, Z + 0.02], [X + 8.8, Y + 8.8, Z + 0.02], [X + 1.2, Y + 8.8, Z + 0.02]])}" fill="${shadeHex(c.dark, 0.7)}"/>`;
-  let s = '';
+  let s = '', hasSoft = false;
   for (const part of towerParts(corp)) {
     if (part.mesh) {
       // Turn Phoenix to face whichever camera sees it the same way, so its arch reads alike on the board
@@ -263,17 +263,19 @@ function towerSVG(cam, corp, X, Y, Z, sw = 0.9) {
       const mesh = kingdomMesh(c, { ...KINGDOM, turn: KINGDOM.turn + az - ICON_AZ });
       s += meshSVG(cam, mesh, X, Y, Z, { c: shadeHex(c.dark, 0.55), w: sw }); continue; }
     const [faces, col, soft] = part;
+    if (soft) hasSoft = true;
     // Soft parts (Hydra's floors) get faint floor lines instead of dark outlines, so the twist reads as
     // one smooth surface even seen from above.
     // On the board, where it is seen from above, the floor lines would crowd together, so leave them off.
     const ln = !soft ? line : cam === ICAM ? ` stroke="${shadeHex(c.dark, 0.9)}" stroke-width="${sw * 0.5}" stroke-opacity=".45" stroke-linejoin="round"` : 'self';
     s += solid(cam, moveFaces(faces, X, Y, Z), col === c.color ? shadeHex(c.color, 1.22).replace(/rgb\((\d+),(\d+),(\d+)\)/, (_, r, g, b) => '#' + [r, g, b].map((v) => (+v).toString(16).padStart(2, '0')).join('')) : col, '', ln);
   }
+  // Soft parts have no dark edges of their own to thicken the outline, so theirs is drawn wider.
   // A crisp dark outline round the whole piece, so it stands out from tiles of its own colour: the piece
   // drawn once more underneath, all in dark with a thick stroke.
   const under = s.replace(/<path[^>]*fill="none"[^>]*\/>/g, '').replace(/ (fill|stroke|stroke-width|stroke-opacity|stroke-linejoin|stroke-linecap)="[^"]*"/g, '');
   const ink = shadeHex(c.dark, 0.45);
-  return `${sock}<g fill="${ink}" stroke="${ink}" stroke-width="${sw * 2.8}" stroke-linejoin="round">${under}</g>${s}`;
+  return `${sock}<g fill="${ink}" stroke="${ink}" stroke-width="${sw * (hasSoft ? 4.6 : 2.8)}" stroke-linejoin="round">${under}</g>${s}`;
 }
 
 const ICON_AZ = (Math.atan2(-44, 26) * 180) / Math.PI; // where the icon camera stands, seen from the piece
