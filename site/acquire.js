@@ -1073,13 +1073,13 @@ function infoCard() {
 // All seven tower pieces in one scene with one camera, so their heights compare truly.
 // They stand smallest to tallest, like a growing company, each with lit windows, at night.
 const WIN = { // window bands on each piece: [x0, x1, y0, y1, z0, z1, rows, cols]
-  sackson: [[2.2, 7.8, 2.4, 7.6, 0.6, 3.6, 1, 2]],
+  sackson: [[2.2, 7.8, 2.4, 7.6, 0.6, 3.0, 1, 2]],
   zeta: [],
-  hydra: [[2.4, 7.6, 2.4, 7.6, 0.8, 7.6, 3, 2]],
-  fusion: [[2.5, 7.5, 2.5, 7.5, 2.8, 7.4, 2, 3]],
+  hydra: [], // the twist has no flat face to put windows on
+  fusion: [[1.6, 8.4, 1.6, 8.4, 0.9, 8.6, 2, 3]],
   america: [[1.6, 8.4, 1.8, 8.2, 0.8, 6.4, 2, 4]],
   quantum: [[1.8, 8.2, 1.8, 8.2, 0.8, 9.4, 4, 3], [2.8, 7.2, 2.8, 7.2, 10.6, 15.4, 3, 2], [3.7, 6.3, 3.7, 6.3, 16.6, 19.4, 2, 1]],
-  phoenix: [[1.8, 8.2, 1.8, 8.2, 0.8, 8.4, 4, 3], [2.6, 7.4, 2.6, 7.4, 9.6, 14.4, 3, 2], [3.4, 6.6, 3.4, 6.6, 15.6, 19, 2, 1]],
+  phoenix: [], // curved glass
 };
 function windowsSVG(cam, corp, X, Y) {
   // Only the face toward you gets windows: tall, narrow art deco slits catching the sunrise.
