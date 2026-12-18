@@ -150,7 +150,7 @@ const moveFaces = (faces, dx, dy, dz) => faces.map((f) => f.map(([x, y, z]) => [
 // Phoenix, after the Kingdom Centre in Riyadh: a smooth glass tower, elliptical in plan, tapering as it
 // rises, its top opened by a pointed arch and closed by a bridge. Built as a mesh (faces with their own
 // outward normals and colours) and drawn back to front, since the arch makes it anything but a box.
-export const KINGDOM = { top: 25.5, split: 10, bridge: 1.25, a0: 3.45, a1: 2.35, b0: 2.05, b1: 1.35, leg: 0.45, turn: 30, n: 28, rings: 16 };
+export const KINGDOM = { top: 25.5, split: 10, bridge: 0.5, a0: 3.45, a1: 2.35, b0: 2.05, b1: 1.35, leg: 0.45, turn: 30, n: 28, rings: 16 };
 function kingdomMesh(c, o = KINGDOM) {
   const out = [];
   const t = (z) => z / o.top;
