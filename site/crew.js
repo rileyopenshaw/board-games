@@ -53,7 +53,9 @@ function taskHTML(t, cls = '', i = null) {
 }
 
 // The commander's astronaut: a rendered 3D figurine on a moon-rock stand, seen from above, beside the commander's cards.
-const ASTRO = '<img class="castro" src="icons/astronaut.webp" alt="Commander" title="Commander" draggable="false">';
+// Rendered from six sides so the figurine always faces the middle of the table from its seat.
+const ASTRO_FACING = { top: 'down', left: 'right', right: 'left', me: 'up', tl: 'downright', tr: 'downleft' };
+const ASTRO = (sp) => `<img class="castro" src="icons/astronaut-${ASTRO_FACING[sp] || 'down'}.webp" alt="Commander" title="Commander" draggable="false">`;
 
 // ================================================================ the open game
 const mySeats = (pub = st.pub) => pub.seats.map((x, i) => (x.pid === C.player.id ? i : -1)).filter((i) => i >= 0);
@@ -171,7 +173,7 @@ function radioHTML(s) {
   if (!radioUp(m)) return '';
   return '<span class="radio green" title="Can still communicate"></span>';
 }
-const astroHTML = (s) => (M().commander === s ? ASTRO : '');
+const astroHTML = (s) => (M().commander === s ? ASTRO(spot(s)) : '');
 const wonHTML = (s) => { const n = M().crew[s].won; return `<span class="cwon" title="Tricks won">${n ? `${n} trick${n === 1 ? '' : 's'}` : ''}</span>`; };
 // Their hand, face down and fanned out on the table.
 function fanHTML(s) {
