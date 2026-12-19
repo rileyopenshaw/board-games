@@ -324,9 +324,9 @@ body.increw, body.increw * { touch-action: manipulation; }
 /* the commander's astronaut */
 /* the commander's figurine stands beside their hand, upright, clear of their name */
 .castro { position: absolute; height: 60px; width: auto; pointer-events: none; filter: drop-shadow(2px 4px 4px rgba(0, 0, 0, .55)); z-index: 3; }
-.sp-top > .castro { left: calc(50% + 62px); top: 34px; }
+.sp-top > .castro { right: calc(50% + 66px); top: 34px; }
 .sp-left > .castro { left: 0; top: calc(47% + 52px); }
-.sp-right > .castro { right: 0; top: calc(47% + 52px); }
+.sp-right > .castro { right: 0; bottom: calc(53% + 84px); }
 .sp-tl > .castro { left: 0; top: calc(27% + 44px); }
 .sp-tr > .castro { right: 0; top: calc(27% + 44px); }
 .cme > .castro { height: 68px; right: 10%; bottom: -4px; }
@@ -358,11 +358,11 @@ html.idle .cslotcard.pending .ccard, html.idle .ctask.pending { animation: none;
 /* a teammate's token waits just behind their hand */
 /* a teammate's token sits off to the side of their spot, upright */
 .cseat > .radio { position: absolute; width: 18px; height: 18px; }
-.sp-top > .radio { left: calc(50% - 82px); top: 58px; }
-.sp-left > .radio { left: 54px; top: calc(47% + 58px); }
-.sp-right > .radio { right: 54px; top: calc(47% + 58px); }
-.sp-tl > .radio { left: 66px; top: calc(27% + 66px); }
-.sp-tr > .radio { right: 66px; top: calc(27% + 66px); }
+.sp-top > .radio { left: calc(50% + 74px); top: 50px; }
+.sp-left > .radio { left: 8px; bottom: calc(53% + 88px); }
+.sp-right > .radio { right: 16px; top: calc(47% + 62px); }
+.sp-tl > .radio { left: 8px; top: max(36px, calc(27% - 84px)); }
+.sp-tr > .radio { right: 8px; top: max(36px, calc(27% - 84px)); }
 /* a communicated card that has since been played */
 .ccommcard.played .ccard { opacity: .58; filter: saturate(.55) brightness(.85); }
 .ccommcard.played .radio { opacity: 1; }
