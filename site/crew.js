@@ -301,7 +301,7 @@ function statusLine() {
 }
 
 // ---------------------------------------------------------------- your panel
-const confirmHTML = (q) => `<p>${q}</p><div class="crow2"><button class="cbtn" id="endturn">End turn</button><button class="cbtn ghost" id="undo">Take back</button></div>`;
+const confirmHTML = () => `<div class="crow2"><button class="cbtn" id="endturn">End turn</button><button class="cbtn ghost" id="undo">Take back</button></div>`;
 function renderPanel() {
   const el = document.getElementById('cpanel');
   if (!el) return;
@@ -347,7 +347,7 @@ function renderPanel() {
         break;
       }
       const tools = [];
-      if (st.mode === 'comm') h = `<p>Pick a card to show the crew${K.MISSIONS[m.mission].dead ? ' (dead zone)' : ''}</p>`;
+      if (st.mode === 'comm') h = K.MISSIONS[m.mission].dead ? '<p>Dead zone: the crew will not see whether it is your highest, lowest or only card.</p>' : '';
       else if (st.mode === 'sos') h = `<p>Send a distress signal? Everyone passes one card the same way.${m.distress ? '' : ' It adds one attempt to this mission.'}</p><div class="crow2"><button class="cbtn" data-sos="1">Pass left</button><button class="cbtn" data-sos="-1">Pass right</button></div>`;
       else if (m.turn === me && st.pending) { h = confirmHTML(`Play the ${esc(K.cardName(st.pending.card))}?`); tools.length = 0; }
       if (tools.length) h += `<div class="ctools">${tools.join('')}</div>`;
