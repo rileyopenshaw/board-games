@@ -150,9 +150,9 @@ function renderAll() {
   const key = (mine ? '1' : '0') + text;
   if (cap.dataset.k !== key) {
     cap.dataset.k = key;
-    cap.className = `ccap${mine ? ' mine' : ''}`;
-    cap.innerHTML = text ? `<span class="cpill">${mine ? '<i class="cdot"></i>' : ''}${text}</span>` : '';
-    if (mine && !reduce()) cap.firstChild?.animate([{ transform: 'translateY(8px) scale(.9)', opacity: 0 }, { transform: 'scale(1.06)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'ease-out' });
+    // Whose turn it is shows as a glow on their spot at the table, so this line only speaks while catching up.
+    cap.className = 'ccap';
+    cap.innerHTML = text === 'Catching up…' ? `<span class="cpill">${text}</span>` : '';
   }
 }
 
@@ -252,7 +252,7 @@ function renderTable() {
   } else {
     // Before play: the task cards wait in the middle.
     const pick = st.mode === 'tweak' ? st.picks : m.phase === 'draft' && st.poolSel != null ? [st.poolSel] : [];
-    center = slots + `<div class="cpool">${poolCap()}${m.pool.map((t, i) => taskHTML(t, `${st.pending?.t === 'take' && st.pending.i === i ? 'gone ' : ''}${pick.includes(i) ? 'picked' : ''}${m.phase === 'cask' && i === 0 ? ' up' : ''}`, i)).join('')}</div>`;
+    center = slots + `<div class="cpool${m.phase === 'draft' && m.turn === st.view && idle() && !st.pending ? ' go' : ''}">${poolCap()}${m.pool.map((t, i) => taskHTML(t, `${st.pending?.t === 'take' && st.pending.i === i ? 'gone ' : ''}${pick.includes(i) ? 'picked' : ''}${m.phase === 'cask' && i === 0 ? ' up' : ''}`, i)).join('')}</div>`;
     if (!m.pool.length && m.phase === 'ask') center += `<div class="cnote">${esc(seatName(m.commander))} is asking the crew</div>`;
   }
   el.className = `ctable n${N()}`;
@@ -444,6 +444,8 @@ function renderHand() {
     else if (m.turn === me) ok = new Set(K.legal(m, hand));
   } else if (live && m.phase === 'pass' && !m.passed.includes(me)) ok = new Set(hand.filter((c) => !K.isRocket(c)));
   const choosing = ok.size > 0;
+  // A soft glow behind your hand when it is up to you to play from it.
+  el.classList.toggle('go', choosing && !st.pending);
   const commCard = m.crew[me].comm && !m.crew[me].comm.played ? m.crew[me].comm.card : null;
   // Overlap the cards so the whole hand fits the width.
   const w = Math.min(560, el.clientWidth || 360), cw = 58, gap = hand.length > 1 ? Math.min(cw + 4, (w - cw - 8) / (hand.length - 1)) : 0;
