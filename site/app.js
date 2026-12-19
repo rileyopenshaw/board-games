@@ -104,7 +104,7 @@ if (player) sb.from('players').select('id, name').eq('id', player.id).maybeSingl
 const SHELF_GAMES = [
   { id: 'undaunted', href: '#undaunted', title: 'Undaunted', sub: 'Normandy', color: '#4b5a3a', dark: '#2f3a24', ink: '#f3e9cf', accent: '#e0b04a', icon: 'icons/undaunted-192.png', h: 196, w: 54 },
   { id: 'acquire', href: '#acquire', title: 'Acquire', sub: 'Classic', color: '#5a2d91', dark: '#371a5c', ink: '#f6efff', accent: '#e8c35a', icon: 'icons/acquire.svg', h: 186, w: 58 },
-  { id: 'crew', href: '#crew', title: 'The Crew', sub: 'Planet Nine', color: '#1b2260', dark: '#0e1338', ink: '#e8ecff', accent: '#f0bd2a', icon: 'icons/crew.svg', h: 140, w: 38, shelf: 3, flat: true }, // a smaller box, lying on its side
+  { id: 'crew', href: '#crew', title: 'The Crew', sub: 'Planet Nine', color: '#1b2260', dark: '#0e1338', ink: '#e8ecff', accent: '#f0bd2a', icon: 'icons/crew.svg', h: 132, w: 40, shelf: 3 }, // a smaller box, as on the real shelf
 ];
 
 // A bonsai in a glazed pot: gnarled trunk, cloud-shaped foliage pads, moss on the soil.
@@ -269,7 +269,7 @@ function bookcaseSVG(games) {
   // Leaning side rails, wider apart at the floor, like the real one.
   const railL = (y) => 34 - (y / H) * 18, railR = (y) => W - railL(y), RW = 16;
   const inL = (y) => railL(y) + RW / 2, inR = (y) => railR(y) - RW / 2;
-  const shelves = [70, 174, 420, 548, 702]; // top back rail, then shelf tops; the last is the cabinet top
+  const shelves = [70, 174, 420, 584, 702]; // top back rail, then shelf tops; the last is the cabinet top
   const wood = (id, a, b) => `<linearGradient id="${id}" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="${a}"/><stop offset="1" stop-color="${b}"/></linearGradient>`;
   let s = `<svg class="bookcase" viewBox="0 0 ${W} ${H}" xmlns="http://www.w3.org/2000/svg"><defs>
     ${wood('wtop', '#c27b40', '#a8642f')}${wood('wfront', '#9a5828', '#6f3b17')}${wood('wcab', '#a8632f', '#7a4219')}${wood('wdraw', '#b56d35', '#94552a')}
