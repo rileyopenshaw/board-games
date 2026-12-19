@@ -216,6 +216,18 @@ function poolCap() {
   else if (m.phase === 'tweak') t = 'Task tokens';
   return t ? `<div class="cpoolcap${m.phase === 'draft' && m.turn === st.view ? ' mine' : ''}">${t}</div>` : '';
 }
+// Stars scattered over the table, each twinkling on its own clock.
+let starsHTML = '';
+function tableStars() {
+  if (starsHTML) return starsHTML;
+  let seed = 23;
+  const r = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  for (let i = 0; i < 60; i++) {
+    const dur = 3 + r() * 5;
+    starsHTML += `<i style="left:${(r() * 100).toFixed(1)}%;top:${(r() * 100).toFixed(1)}%;--s:${(0.8 + r() * 1.2).toFixed(1)}px;--o:${(0.35 + r() * 0.4).toFixed(2)};animation-duration:${dur.toFixed(1)}s;animation-delay:${(-r() * dur).toFixed(1)}s"></i>`;
+  }
+  return starsHTML;
+}
 function renderTable() {
   const m = M(), el = document.getElementById('ctable');
   if (!el) return;
@@ -233,7 +245,11 @@ function renderTable() {
     if (!m.pool.length && m.phase === 'ask') center += `<div class="cnote">${esc(seatName(m.commander))} is asking the crew</div>`;
   }
   el.className = `ctable n${N()}`;
-  el.innerHTML = `<div class="cring"><div class="cstars"></div></div>${others.map(seatHTML).join('')}<div class="ccenter" id="ccenter">${center}</div><div class="cme" id="cme"></div>`;
+  // The table itself is drawn once so its stars keep twinkling through every redraw.
+  let ring = el.querySelector('.cring');
+  if (!ring) { el.innerHTML = `<div class="cring"><div class="cstars">${tableStars()}</div></div>`; ring = el.firstChild; }
+  [...el.children].forEach((x) => x !== ring && x.remove());
+  ring.insertAdjacentHTML('afterend', `${others.map(seatHTML).join('')}<div class="ccenter" id="ccenter">${center}</div><div class="cme" id="cme"></div>`);
   renderMe();
   el.querySelectorAll('[data-pi]').forEach((t) => (t.onclick = () => tapPool(+t.dataset.pi)));
 }
