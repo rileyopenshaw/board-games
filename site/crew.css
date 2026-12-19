@@ -430,3 +430,6 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .cpin.cbox p:first-child { margin-top: 0; }
 @keyframes cpin { from { opacity: 0; transform: translateY(8px); } }
 .crew > .cpanel { align-self: stretch; width: 100%; box-sizing: border-box; } .cpin.cbox .cchips { justify-content: center; }
+/* your token and the astronaut sit just above your hand, at either side */
+.cme > .radio { left: 5%; bottom: -54px; }
+.cme > .castro { right: 5%; bottom: -62px; }
