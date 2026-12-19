@@ -194,7 +194,8 @@ function fanHTML(s) {
 function bubble(s) {
   const m = M();
   let t = null;
-  if (m.phase === 'ask' && m.ask.answers[s]) t = { yes: 'Yes', no: 'No', good: 'Feeling good', bad: 'Feeling bad' }[m.ask.answers[s]];
+  // Answers stay up while the commander decides, so everyone (the commander most of all) can see them.
+  if (['ask', 'choose', 'roles'].includes(m.phase) && m.ask && m.ask.answers[s]) t = { yes: 'Yes', no: 'No', good: 'Feeling good', bad: 'Feeling bad' }[m.ask.answers[s]];
   if (m.phase === 'cask' && m.cdist.answers[s]) t = m.cdist.answers[s] === 'yes' ? 'I want it' : 'Not me';
   if (m.phase === 'play' && m.proposal) t = m.proposal.yes.includes(s) ? (m.proposal.by === s ? 'Distress signal?' : 'Agreed') : null;
   if (m.phase === 'pass' && m.passed.includes(s)) t = 'Card ready';

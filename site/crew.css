@@ -442,3 +442,7 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .ccard.s-r .csym.mini { width: 14px; height: 14px; margin: 0; left: 7px; top: 30px; }
 .cbtn.picked { box-shadow: 0 0 0 2px var(--gold), 0 0 12px rgba(240, 189, 42, .45); background: rgba(240, 189, 42, .18); color: var(--ink); }
 .crow2.cend { margin-top: 8px; }
+/* answer bubbles sit beside a teammate's name, not on top of it */
+.cseat .cbub { top: 50%; left: calc(100% + 6px); transform: translateY(-50%); animation: none; }
+.sp-right .cbub, .sp-tr .cbub { left: auto; right: calc(100% + 6px); }
+.cwho .cplate { position: relative; }
