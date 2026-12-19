@@ -171,10 +171,12 @@ function bonsaiSVG(x, y, k = 0.82) {
 function canoeSVG(cx, y, k = 1) {
   // Seen exactly side on: no inside showing. The gunwale dips to the middle and sweeps up at both
   // ends into curved stems; the bottom has a little rocker.
-  const sheer = (x) => -24 - 17 * Math.pow(Math.abs(x) / 118, 2.6); // gunwale height along the hull
-  const keel = (x) => -4 - 8 * Math.pow(Math.abs(x) / 96, 3);
+  // A deep, round-bellied hull whose gunwale stays low through the middle and sweeps up steeply into
+  // tall pointed tips at both ends.
+  const sheer = (x) => -35 - 27 * Math.pow(Math.abs(x) / 118, 4.5); // gunwale height along the hull
+  const keel = (x) => -1 - 25 * Math.pow(Math.abs(x) / 102, 2);
   const pts = (f, x0, x1, n = 24) => [...Array(n + 1)].map((_, i) => { const x = x0 + ((x1 - x0) * i) / n; return `${x.toFixed(1)} ${f(x).toFixed(1)}`; });
-  const hull = `M${pts(sheer, -118, 118).join(' L')} C117 -31 109 -18 96 -12 L${pts(keel, 96, -96).join(' L')} C-109 -18 -117 -31 -118 -41 Z`;
+  const hull = `M${pts(sheer, -118, 118).join(' L')} C113 -46 108 -33 100 ${keel(100).toFixed(1)} L${pts(keel, 100, -100).join(' L')} C-108 -33 -113 -46 -118 ${sheer(-118).toFixed(1)} Z`;
   // Stripes follow the gunwale, step down once like the real decals, and stop short of the ends.
   const stripe = (dy, col) => {
     const a = pts((x) => sheer(x) + 3 + dy + (x > -38 ? 2.4 : 0), -88, 62, 30);
@@ -186,16 +188,15 @@ function canoeSVG(cx, y, k = 1) {
   for (const rx of [-72, -36, 0, 36, 72]) for (let t = 0.22; t < 0.95; t += 0.2) detail += `<circle cx="${rx}" cy="${(sheer(rx) + (keel(rx) - sheer(rx)) * t).toFixed(1)}" r=".65" fill="#8b929a"/>`;
   return `<g class="canoe" transform="translate(${cx} ${y}) scale(${k})">
     <defs><linearGradient id="hullg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9ecee"/><stop offset=".3" stop-color="#d3d8dc"/><stop offset=".55" stop-color="#f4f6f7"/><stop offset=".8" stop-color="#b9c0c6"/><stop offset="1" stop-color="#8e969d"/></linearGradient></defs>
-    <ellipse cx="0" cy="1" rx="112" ry="4.5" fill="rgba(40,20,5,.25)"/>
+    <ellipse cx="0" cy="1" rx="104" ry="4.5" fill="rgba(40,20,5,.25)"/>
     <path d="${hull}" fill="url(#hullg)" stroke="#7d858c" stroke-width="1"/>
     <path d="M${pts(sheer, -116, 116).join(' L')}" fill="none" stroke="#8f979e" stroke-width="2.6" stroke-linecap="round"/>
     <path d="M${pts(sheer, -112, 112).join(' L')}" fill="none" stroke="#f7f8f9" stroke-width=".9" transform="translate(0 -.9)"/>
     <path d="M${pts(keel, -92, 92).join(' L')}" fill="none" stroke="#7d858c" stroke-width="1.8" transform="translate(0 -.8)"/>
-    <path d="M108 -37 C109 -27 103 -18 94 -13.5 M-108 -37 C-109 -27 -103 -18 -94 -13.5" fill="none" stroke="#9aa1a8" stroke-width="1.1"/>
-    <path d="M116 -40.5 L100 -35 L102 -32 Z M-116 -40.5 L-100 -35 L-102 -32 Z" fill="#a6adb3"/>
+    <path d="M109 -52 C106 -40 102 -31 95 -25 M-109 -52 C-106 -40 -102 -31 -95 -25" fill="none" stroke="#9aa1a8" stroke-width="1.1"/>
     ${stripe(2.2, '#2f5fb3')}
     ${detail}
-    <path d="M-72 1 L-68 -7 Q-57 -3 -46 -6 L-42 1 Z M42 1 L46 -6 Q57 -3 68 -7 L72 1 Z" fill="#7a4a24"/>
+    <path d="M-72 1 L-70 -11 Q-57 -5 -44 -7 L-42 1 Z M42 1 L44 -7 Q57 -5 70 -11 L72 1 Z" fill="#7a4a24"/>
     <path d="M-72 1 H-44 M44 1 H72" stroke="#5a3417" stroke-width="2"/>
   </g>`;
 }
@@ -340,8 +341,8 @@ function bookcaseSVG(games) {
     if (shelf === bonsaiShelf) out += bonsaiSVG(Math.max(inR(y) - 64, x + 58), y);
     return out;
   };
-  // The model canoe sits small on the top shelf, off to the right.
-  s += canoeSVG(inR(shelves[1]) - 82, shelves[1] - 9, 0.6);
+  // The model canoe sits on the top shelf, in the middle.
+  s += canoeSVG(W / 2, shelves[1] - 9, 0.72);
   for (let i = 1; i < 4; i++) s += board(shelves[i]) + itemSVG(i + 1);
   // Cabinet with one big drawer and a long dark pull, on short splayed feet.
   const cy = shelves[4], cl = inL(cy) - 4, cr = inR(H - 40) + 4;
