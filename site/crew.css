@@ -322,9 +322,14 @@ html.idle .crocket { animation: none; }
 body.increw, body.increw * { touch-action: manipulation; }
 
 /* the commander's astronaut */
-/* to one side of the commander's hand, turned with their seat so the visor faces the middle */
-.castro { position: absolute; width: 50px; height: 50px; left: calc(50% + 50px); bottom: -10px; pointer-events: none; }
-.cme .castro { width: 58px; height: 58px; left: auto; right: 12%; bottom: -6px; }
+/* the commander's figurine stands beside their hand, upright, clear of their name */
+.castro { position: absolute; height: 60px; width: auto; pointer-events: none; filter: drop-shadow(2px 4px 4px rgba(0, 0, 0, .55)); z-index: 3; }
+.sp-top > .castro { left: calc(50% + 62px); top: 34px; }
+.sp-left > .castro { left: 0; top: calc(47% + 52px); }
+.sp-right > .castro { right: 0; top: calc(47% + 52px); }
+.sp-tl > .castro { left: 0; top: calc(27% + 44px); }
+.sp-tr > .castro { right: 0; top: calc(27% + 44px); }
+.cme > .castro { height: 68px; right: 10%; bottom: -4px; }
 .cplate .radio { width: 14px; height: 14px; margin-left: 2px; }
 /* words over the task cards while they are handed out */
 .cpoolcap { flex: 0 0 100%; text-align: center; font: 600 13px/1.2 'Source Sans 3', sans-serif; color: var(--ink); text-shadow: 0 1px 6px #000; margin-bottom: 2px; white-space: nowrap; }

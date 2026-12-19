@@ -1,0 +1,105 @@
+<!doctype html><html><body style="margin:0;background:transparent">
+<script type="importmap">{"imports":{"three":"./node_modules/three/build/three.module.js","three/addons/":"./node_modules/three/examples/jsm/"}}</script>
+<script type="module">
+import * as THREE from 'three';
+import { RoomEnvironment } from 'three/addons/environments/RoomEnvironment.js';
+import { RoundedBoxGeometry } from 'three/addons/geometries/RoundedBoxGeometry.js';
+const S = 512;
+const renderer = new THREE.WebGLRenderer({ antialias: true, alpha: true, preserveDrawingBuffer: true });
+renderer.setSize(S, S); renderer.setPixelRatio(1);
+renderer.shadowMap.enabled = true; renderer.shadowMap.type = THREE.PCFSoftShadowMap;
+renderer.toneMapping = THREE.ACESFilmicToneMapping; renderer.toneMappingExposure = 0.82;
+renderer.outputColorSpace = THREE.SRGBColorSpace;
+document.body.appendChild(renderer.domElement);
+const scene = new THREE.Scene();
+const pm = new THREE.PMREMGenerator(renderer);
+scene.environment = pm.fromScene(new RoomEnvironment(), 0.04).texture;
+
+// materials
+const suit = new THREE.MeshStandardMaterial({ color: 0xe6e6e2, roughness: 0.82, metalness: 0 });
+const suitShade = new THREE.MeshStandardMaterial({ color: 0xdedfe0, roughness: 0.8 });
+const glove = new THREE.MeshStandardMaterial({ color: 0x9aa0ad, roughness: 0.6 });
+const boot = new THREE.MeshStandardMaterial({ color: 0x8c919c, roughness: 0.7 });
+const sole = new THREE.MeshStandardMaterial({ color: 0x4a4e58, roughness: 0.8 });
+const visor = new THREE.MeshStandardMaterial({ color: 0xd99a2e, metalness: 1, roughness: 0.18, envMapIntensity: 1.3 });
+const dark = new THREE.MeshStandardMaterial({ color: 0x22252e, roughness: 0.5 });
+const red = new THREE.MeshStandardMaterial({ color: 0xc8322a, roughness: 0.5 });
+const blue = new THREE.MeshStandardMaterial({ color: 0x2c4fb8, roughness: 0.5 });
+const tan = new THREE.MeshStandardMaterial({ color: 0xc8b48a, roughness: 0.7 });
+const hose = new THREE.MeshStandardMaterial({ color: 0xe9e9e6, roughness: 0.6 });
+// moon base texture
+const cv = document.createElement('canvas'); cv.width = cv.height = 256; const g = cv.getContext('2d');
+g.fillStyle = '#9a9a9e'; g.fillRect(0, 0, 256, 256);
+let seed = 5; const r = () => (seed = (seed * 16807) % 2147483647) / 2147483647;
+for (let i = 0; i < 900; i++) { const x = r() * 256, y = r() * 256, rr = 1 + r() * 9; g.fillStyle = `rgba(${r() < .5 ? '70,70,76' : '200,200,205'},${0.08 + r() * 0.18})`; g.beginPath(); g.arc(x, y, rr, 0, 7); g.fill(); }
+for (let i = 0; i < 18; i++) { const x = r() * 256, y = r() * 256, rr = 6 + r() * 16; g.strokeStyle = 'rgba(60,60,66,.35)'; g.lineWidth = 2; g.beginPath(); g.arc(x, y, rr, 0, 7); g.stroke(); g.fillStyle = 'rgba(80,80,86,.18)'; g.fill(); }
+const moonTex = new THREE.CanvasTexture(cv); moonTex.colorSpace = THREE.SRGBColorSpace;
+const moon = new THREE.MeshStandardMaterial({ map: moonTex, color: 0x7c7c82, roughness: 0.95 });
+const moonSide = new THREE.MeshStandardMaterial({ color: 0x4c4c52, roughness: 0.9 });
+
+const fig = new THREE.Group(); scene.add(fig);
+const add = (geo, mat, x, y, z, rx = 0, ry = 0, rz = 0, parent = fig) => { const m = new THREE.Mesh(geo, mat); m.position.set(x, y, z); m.rotation.set(rx, ry, rz); m.castShadow = true; m.receiveShadow = true; parent.add(m); return m; };
+const cap = (rad, len, mat, x, y, z, rx = 0, ry = 0, rz = 0, p) => add(new THREE.CapsuleGeometry(rad, len, 8, 20), mat, x, y, z, rx, ry, rz, p);
+
+// base
+const base = add(new THREE.CylinderGeometry(1.25, 1.3, 0.16, 64), [moonSide, moon, moonSide], 0, 0.08, 0);
+// boots
+for (const s of [-1, 1]) {
+  add(new RoundedBoxGeometry(0.34, 0.22, 0.52, 4, 0.08), boot, s * 0.27, 0.27, 0.06, 0, s * 0.12, 0);
+  add(new RoundedBoxGeometry(0.36, 0.07, 0.55, 3, 0.03), sole, s * 0.27, 0.19, 0.07, 0, s * 0.12, 0);
+}
+// legs (slight stride)
+cap(0.17, 0.42, suit, -0.26, 0.62, 0.0, 0.05, 0, 0.03);
+cap(0.19, 0.38, suit, -0.24, 1.08, 0.0, -0.05, 0, 0.02);
+cap(0.17, 0.42, suit, 0.27, 0.62, 0.02, -0.08, 0, -0.03);
+cap(0.19, 0.38, suit, 0.25, 1.08, 0.0, 0.04, 0, -0.02);
+for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.17, 20, 16), suitShade, s * 0.255, 0.86, 0.03);
+// thigh pocket
+add(new RoundedBoxGeometry(0.17, 0.24, 0.06, 2, 0.02), suitShade, 0.33, 1.06, 0.18, 0, 0.3, 0);
+// torso
+add(new RoundedBoxGeometry(0.78, 0.82, 0.5, 6, 0.2), suit, 0, 1.66, 0);
+add(new RoundedBoxGeometry(0.62, 0.06, 0.44, 2, 0.03), tan, 0, 1.3, 0.04);
+// chest box and knobs
+add(new RoundedBoxGeometry(0.32, 0.2, 0.12, 3, 0.03), suitShade, 0, 1.86, 0.28);
+add(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 16), blue, -0.18, 1.62, 0.27, Math.PI / 2);
+add(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 16), red, -0.16, 1.47, 0.27, Math.PI / 2);
+add(new THREE.CylinderGeometry(0.04, 0.04, 0.05, 16), blue, 0.1, 1.62, 0.27, Math.PI / 2);
+// shoulder patch (generic mission patch)
+add(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 20), blue, -0.42, 1.88, 0.12, 0, 0, Math.PI / 2 - 0.2);
+// backpack
+add(new RoundedBoxGeometry(0.72, 0.86, 0.36, 5, 0.08), suit, 0, 1.78, -0.4);
+add(new RoundedBoxGeometry(0.6, 0.16, 0.3, 3, 0.05), suitShade, 0, 2.27, -0.42);
+add(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 6), dark, 0.22, 2.55, -0.45);
+// hose loops
+add(new THREE.TorusGeometry(0.17, 0.035, 8, 24, Math.PI * 1.2), hose, -0.38, 1.45, 0.12, 0, Math.PI / 2, 0.3);
+add(new THREE.TorusGeometry(0.17, 0.035, 8, 24, Math.PI * 1.2), hose, 0.38, 1.45, 0.12, 0, -Math.PI / 2, -0.3);
+// arms: left hangs, right bent across
+cap(0.14, 0.34, suit, -0.53, 1.78, 0.02, 0, 0, -0.22);
+cap(0.13, 0.3, suit, -0.6, 1.36, 0.08, -0.25, 0, -0.06);
+add(new RoundedBoxGeometry(0.17, 0.2, 0.14, 3, 0.05), glove, -0.62, 1.12, 0.14, -0.2, 0, 0);
+cap(0.14, 0.34, suit, 0.53, 1.76, 0.02, 0.2, 0, 0.22);
+cap(0.13, 0.3, suit, 0.38, 1.5, 0.32, 1.25, 0.6, 0);
+add(new RoundedBoxGeometry(0.17, 0.2, 0.14, 3, 0.05), glove, 0.18, 1.56, 0.42, 0.4, 0.5, 0.2);
+// neck ring and helmet
+add(new THREE.TorusGeometry(0.24, 0.05, 10, 32), suitShade, 0, 2.12, 0.02, Math.PI / 2);
+add(new THREE.SphereGeometry(0.36, 40, 32), suit, 0, 2.42, -0.02);
+const vis = add(new THREE.SphereGeometry(0.345, 40, 32, Math.PI * 0.5 - Math.PI * 0.4, Math.PI * 0.8, Math.PI * 0.22, Math.PI * 0.46), visor, 0, 2.42, 0.03);
+add(new THREE.TorusGeometry(0.34, 0.03, 8, 40, Math.PI * 0.9), suitShade, 0, 2.42, 0.0, 0, 0, Math.PI * 0.05);
+
+// lights
+scene.add(new THREE.HemisphereLight(0xdfe6ff, 0x30303a, 0.6));
+const key = new THREE.DirectionalLight(0xffffff, 2.4); key.position.set(-2.5, 5, 3.2); key.castShadow = true;
+key.shadow.mapSize.set(1024, 1024); key.shadow.camera.left = -2; key.shadow.camera.right = 2; key.shadow.camera.top = 3; key.shadow.camera.bottom = -2; key.shadow.radius = 4; key.shadow.bias = -0.0005;
+scene.add(key);
+const rim = new THREE.DirectionalLight(0x9fb4ff, 1.0); rim.position.set(3, 3, -3); scene.add(rim);
+
+const cam = new THREE.PerspectiveCamera(30, 1, 0.1, 50);
+window.render = (elev, azim, dist = 7.2) => {
+  const e = elev * Math.PI / 180, a = azim * Math.PI / 180;
+  cam.position.set(Math.sin(a) * Math.cos(e) * dist, 1.2 + Math.sin(e) * dist, Math.cos(a) * Math.cos(e) * dist);
+  cam.lookAt(0, 1.05, 0);
+  renderer.render(scene, cam);
+  return renderer.domElement.toDataURL('image/png');
+};
+window.ready = true;
+</script></body></html>
