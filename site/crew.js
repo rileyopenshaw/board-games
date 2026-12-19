@@ -347,10 +347,9 @@ function renderPanel() {
         break;
       }
       const tools = [];
-      if (st.mode === 'comm') h = `<p>Pick a card to show the crew: your highest, lowest or only card of a color. Not a rocket.${K.MISSIONS[m.mission].dead ? ' Dead zone: they will not see which.' : ''} Tap your token again to cancel.</p>`;
+      if (st.mode === 'comm') h = `<p>Pick a card to show the crew${K.MISSIONS[m.mission].dead ? ' (dead zone)' : ''}</p>`;
       else if (st.mode === 'sos') h = `<p>Send a distress signal? Everyone passes one card the same way.${m.distress ? '' : ' It adds one attempt to this mission.'}</p><div class="crow2"><button class="cbtn" data-sos="1">Pass left</button><button class="cbtn" data-sos="-1">Pass right</button></div>`;
       else if (m.turn === me && st.pending) { h = confirmHTML(`Play the ${esc(K.cardName(st.pending.card))}?`); tools.length = 0; }
-      else if (m.turn === me) h = `<p>${m.trick.length ? 'Tap a card, then tap it again to play it.' : 'You lead: tap a card, then tap it again to play it.'}${K.canComm(m, me) ? ' Tap your green token to communicate.' : ''}</p>`;
       if (tools.length) h += `<div class="ctools">${tools.join('')}</div>`;
       break;
     }
