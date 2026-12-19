@@ -223,8 +223,8 @@ function tableStars() {
   let seed = 23;
   const r = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
   for (let i = 0; i < 60; i++) {
-    const dur = 3 + r() * 5;
-    starsHTML += `<i style="left:${(r() * 100).toFixed(1)}%;top:${(r() * 100).toFixed(1)}%;--s:${(0.8 + r() * 1.2).toFixed(1)}px;--o:${(0.35 + r() * 0.4).toFixed(2)};animation-duration:${dur.toFixed(1)}s;animation-delay:${(-r() * dur).toFixed(1)}s"></i>`;
+    const dur = 9 + r() * 12;
+    starsHTML += `<i style="left:${(r() * 100).toFixed(1)}%;top:${(r() * 100).toFixed(1)}%;--s:${(0.8 + r() * 1.2).toFixed(1)}px;--o:${(0.3 + r() * 0.3).toFixed(2)};animation-duration:${dur.toFixed(1)}s;animation-delay:${(-r() * dur).toFixed(1)}s"></i>`;
   }
   return starsHTML;
 }
