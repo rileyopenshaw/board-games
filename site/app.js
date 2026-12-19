@@ -104,7 +104,7 @@ if (player) sb.from('players').select('id, name').eq('id', player.id).maybeSingl
 const SHELF_GAMES = [
   { id: 'undaunted', href: '#undaunted', title: 'Undaunted', sub: 'Normandy', color: '#4b5a3a', dark: '#2f3a24', ink: '#f3e9cf', accent: '#e0b04a', icon: 'icons/undaunted-192.png', h: 196, w: 54 },
   { id: 'acquire', href: '#acquire', title: 'Acquire', sub: 'Classic', color: '#5a2d91', dark: '#371a5c', ink: '#f6efff', accent: '#e8c35a', icon: 'icons/acquire.svg', h: 186, w: 58 },
-  { id: 'crew', href: '#crew', title: 'The Crew', sub: 'Planet Nine', color: '#1b2260', dark: '#0e1338', ink: '#e8ecff', accent: '#f0bd2a', icon: 'icons/crew.svg', h: 172, w: 52 },
+  { id: 'crew', href: '#crew', title: 'The Crew', sub: 'Planet Nine', color: '#1b2260', dark: '#0e1338', ink: '#e8ecff', accent: '#f0bd2a', icon: 'icons/crew.svg', h: 140, w: 38, shelf: 3, flat: true }, // a smaller box, lying on its side
 ];
 
 // A bonsai in a glazed pot: gnarled trunk, cloud-shaped foliage pads, moss on the soil.
@@ -295,12 +295,30 @@ function bookcaseSVG(games) {
   };
   // Items stand on shelves: games from the left of the second shelf, the bonsai in the open space.
   const items = { 2: [], 3: [], 4: [] };
-  games.forEach((g, i) => items[i < 5 ? 2 : 4].push(g));
+  games.forEach((g, i) => items[g.shelf || (i < 5 ? 2 : 4)].push(g));
   const bonsaiShelf = items[2].length <= 3 ? 2 : 3;
   const itemSVG = (shelf) => {
     const y = shelves[shelf] - 4;
     let x = inL(y) + 14, out = '';
     for (const g of items[shelf] || []) {
+      if (g.flat) {
+        // Lying on its side: the spine faces out, reading left to right.
+        const L = g.h, T = g.w, top = y - T;
+        out += `<a href="${g.href}" class="gbox" aria-label="Open ${esc(g.title)} ${esc(g.sub || '')}"><g>
+          <ellipse cx="${x + L / 2 + 3}" cy="${y + 1}" rx="${L / 2 + 6}" ry="3.5" fill="rgba(40,20,5,.3)"/>
+          <path d="M${x + 2} ${top - 6} H${x + L + 6} L${x + L} ${top} H${x} Z" fill="${g.dark}"/>
+          <path d="M${x + L} ${top} L${x + L + 6} ${top - 6} V${y - 5} L${x + L} ${y} Z" fill="${g.dark}" opacity=".85"/>
+          <rect x="${x}" y="${top}" width="${L}" height="${T}" rx="2" fill="${g.color}"/>
+          <rect x="${x}" y="${top}" width="${L}" height="${T}" rx="2" fill="url(#grain)" opacity=".35"/>
+          <rect x="${x + L - 14}" y="${top}" width="14" height="${T}" fill="${g.accent}" opacity=".9"/>
+          <image href="${g.icon}" x="${x + 4}" y="${top + 4}" width="${T - 8}" height="${T - 8}"/>
+          <text x="${x + T + 2}" y="${top + T / 2 + 1}" font-family="Oswald, sans-serif" font-weight="600" font-size="15" letter-spacing="1.5" fill="${g.ink}">${esc(g.title.toUpperCase())}</text>
+          <text x="${x + T + 2}" y="${top + T / 2 + 12}" font-family="Oswald, sans-serif" font-size="7.5" letter-spacing="1.6" fill="${g.accent}">${esc((g.sub || '').toUpperCase())}</text>
+          <g class="gbadge" data-badge="${g.id}" transform="translate(${x + L + 2} ${top - 4})"></g>
+        </g></a>`;
+        x += L + 12;
+        continue;
+      }
       const h = g.h, w = g.w, top = y - h;
       out += `<a href="${g.href}" class="gbox" aria-label="Open ${esc(g.title)} ${esc(g.sub || '')}"><g>
         <ellipse cx="${x + w / 2 + 3}" cy="${y + 1}" rx="${w / 2 + 6}" ry="3.5" fill="rgba(40,20,5,.3)"/>
@@ -310,9 +328,9 @@ function bookcaseSVG(games) {
         <rect x="${x}" y="${top}" width="${w}" height="${h}" rx="2" fill="url(#grain)" opacity=".35"/>
         <rect x="${x}" y="${top}" width="5" height="${h}" fill="rgba(255,255,255,.08)"/>
         <rect x="${x}" y="${y - 16}" width="${w}" height="16" fill="${g.accent}" opacity=".9"/>
-        <image href="${g.icon}" x="${x + (w - 38) / 2}" y="${top + 8}" width="38" height="38"/>
+        <image href="${g.icon}" x="${x + (w - Math.min(38, w - 6)) / 2}" y="${top + 7}" width="${Math.min(38, w - 6)}" height="${Math.min(38, w - 6)}"/>
         <text transform="translate(${x + w / 2 - 3} ${y - 22}) rotate(-90)" font-family="Oswald, sans-serif" font-weight="600" font-size="19" letter-spacing="2" fill="${g.ink}" textLength="${h - 82}" lengthAdjust="spacingAndGlyphs">${esc(g.title.toUpperCase())}</text>
-        <text transform="translate(${x + w / 2 + 12} ${y - 22}) rotate(-90)" font-family="Oswald, sans-serif" font-size="10" letter-spacing="3" fill="${g.accent}">${esc((g.sub || '').toUpperCase())}</text>
+        <text transform="translate(${x + w / 2 + 12} ${y - 22}) rotate(-90)" font-family="Oswald, sans-serif" font-size="10" letter-spacing="${w < 50 ? 1.6 : 3}" fill="${g.accent}">${esc((g.sub || '').toUpperCase())}</text>
         <g class="gbadge" data-badge="${g.id}" transform="translate(${x + w + 2} ${top - 4})"></g>
       </g></a>`;
       x += w + 8;
