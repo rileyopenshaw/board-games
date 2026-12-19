@@ -314,15 +314,22 @@ function tapPool(i) {
     renderTable(); renderPanel();
   }
 }
-function pickMission() {
-  const crew = st.row.crew_id;
-  const reached = st.crewReached || 50;
-  C.openSheet(`<div class="cpick"><h3>Pick a mission</h3>${missionScroller(M().mission, crew ? reached : K.LAST_MISSION, st.crewLog || {})}</div>`, (s) => {
-    s.querySelectorAll('[data-mis]').forEach((b) => (b.onclick = () => { C.closeSheet(); send({ t: 'again', mission: +b.dataset.mis }); }));
-    const sel = s.querySelector('.mcard.sel');
-    if (sel) s.querySelector('#mscroll').scrollLeft = sel.offsetLeft - 20;
+async function pickMission() {
+  const crew = st.row.crew_id, game = st;
+  if (crew && !st.crewReached) {
+    const { data } = await C.sb.from('crew_crews').select('progress').eq('id', crew).single();
+    if (st !== game) return;
+    if (!data) return C.toast('Could not load your crew. Try again.');
+    st.crewReached = data.progress.reached; st.crewLog = data.progress.log;
+  }
+  let n = M().mission;
+  C.openSheet('<div class="cpick"><h3>Pick a mission</h3><div id="mpick"></div><div class="mgo"><button class="cbtn" id="mgo"></button></div></div>', (s) => {
+    const go = s.querySelector('#mgo');
+    const name = () => (go.textContent = `Play mission ${n}`);
+    missionPicker(s.querySelector('#mpick'), { sel: n, reached: crew ? st.crewReached : K.LAST_MISSION, log: st.crewLog || {}, onPick: (x) => { n = x; name(); } });
+    name();
+    go.onclick = () => { C.closeSheet(); send({ t: 'again', mission: n }); };
   });
-  if (crew && !st.crewReached) C.sb.from('crew_crews').select('progress').eq('id', crew).single().then(({ data }) => { if (data && st) { st.crewReached = data.progress.reached; st.crewLog = data.progress.log; pickMission(); } });
 }
 function missionSheet() {
   const m = M();
@@ -565,19 +572,61 @@ const SPECIAL_NAME = {
   balancecmd: 'Commander first and last', movetoken: 'Move a token', firstlast: 'First and last only',
   rocketsorder: 'Rockets in order', pink: 'All the pinks', omegalast: 'Omega in the last trick', fourlast: 'First four, then the last',
 };
-function missionCard(n, sel, locked, done) {
+// A nine under a no-entry sign, for the missions where no trick may be won with a nine.
+const noNine = (cls = '') => `<svg class="nonine ${cls}" viewBox="0 0 40 40" aria-hidden="true"><text x="20" y="28.5" text-anchor="middle">9</text><circle cx="20" cy="20" r="16.5"/><path d="M8.4 8.4 31.6 31.6"/></svg>`;
+const missionTitle = (n) => {
   const m = K.MISSIONS[n];
-  const title = SPECIAL_NAME[m.special] || `${m.tasks} task${m.tasks > 1 ? 's' : ''}`;
-  // A little picture of what the mission asks: its task cards (with their tokens), or a symbol.
-  let pic = '';
-  if (m.tasks) pic = `<div class="mtasks">${[...Array(m.tasks)].map((_, i) => `<span class="mt">${m.tokens && m.tokens[i] ? `<i>${K.tokenLabel(m.tokens[i])}</i>` : ''}</span>`).join('')}</div>`;
-  else pic = `<div class="msym">${{ ones1: '1', ones2: '1 1', rockets: '🚀', rocketsorder: '1 2 3 4', nonine: '9', pink: '●', balance: '⚖', balancecmd: '⚖', sick: '✚', one: '1×', firstlast: '⇤ ⇥', fourlast: '4 + 1' }[m.special] || '★'}</div>`;
-  const flags = [m.dead ? 'Dead zone' : '', m.disrupt ? `Radio from trick ${m.disrupt}` : '', m.tasks && m.special ? SPECIAL_NAME[m.special] : ''].filter(Boolean);
-  const text = K.missionText(n).filter((t) => !/^\d+ tasks?$/.test(t) && !t.startsWith('Task tokens') && !t.startsWith('Dead zone') && !t.startsWith('Disruption'))[0] || (m.tokens ? 'Win the tasks in the order their tokens show.' : 'Each task must be won by whoever took it.');
-  return `<button class="mcard${sel ? ' sel' : ''}${locked ? ' locked' : ''}" data-mis="${n}" ${locked ? 'disabled' : ''}><span class="mnum">${n}</span>${done ? '<span class="mdone">✓</span>' : ''}<div class="mpic">${pic}</div><b>${esc(m.tasks && m.special ? `${m.tasks} tasks` : title)}</b>${flags.length ? `<em>${esc(flags.join(' · '))}</em>` : ''}<small>${esc(text)}</small></button>`;
+  return m.tasks ? `${m.tasks} task${m.tasks > 1 ? 's' : ''}` : SPECIAL_NAME[m.special];
+};
+// A little picture of what the mission asks: its task cards (with their tokens), or a symbol.
+function missionPic(n) {
+  const m = K.MISSIONS[n];
+  if (!m.tasks) return m.special === 'nonine' ? noNine('big') : `<span class="msym">${{ ones1: '1', ones2: '1 1', rockets: '🚀', rocketsorder: '1 2 3 4', pink: '●', balance: '⚖', balancecmd: '⚖', sick: '✚', one: '1×', firstlast: '⇤ ⇥', fourlast: '4 + 1' }[m.special] || '★'}</span>`;
+  return `<span class="mtasks">${[...Array(m.tasks)].map((_, i) => `<span class="mt">${m.tokens && m.tokens[i] ? `<i>${K.tokenLabel(m.tokens[i])}</i>` : ''}</span>`).join('')}</span>${m.special === 'nonine' ? noNine() : ''}`;
 }
-function missionScroller(sel, reached = K.LAST_MISSION, log = {}) {
-  return `<div class="mscroll" id="mscroll">${[...Array(K.LAST_MISSION)].map((_, i) => missionCard(i + 1, i + 1 === sel, i + 1 > reached, log[i + 1]?.done)).join('')}</div>`;
+// What the task tokens on this mission mean, in words.
+function tokenText(tokens) {
+  const num = tokens.filter((t) => /^\d$/.test(t)), arr = tokens.filter((t) => t.startsWith('>')), out = [];
+  if (num.length === 1) out.push('The task marked 1 must be done first.');
+  else if (num.length) out.push(`Tasks marked 1 to ${num.length} must be done in exactly that place.`);
+  if (arr.length) out.push(`Tasks marked ${arr.map(K.tokenLabel).join(' ')} must be done in that order. Other tasks may come in between.`);
+  if (tokens.includes('O')) out.push('The task marked Ω must be done last.');
+  return out;
+}
+// The whole briefing for the picked mission. Nothing here is ever cut short.
+function missionBrief(n, log = {}) {
+  const m = K.MISSIONS[n], e = log[n], rows = [];
+  const special = K.missionText(n).find((t) => !/^\d+ tasks?$/.test(t) && !/^(Task tokens|Dead zone|Disruption)/.test(t));
+  if (m.tasks && m.special !== 'decision') rows.push(['Goal', m.tasks > 1 ? 'Each task card must be won by the crew member who took it.' : 'The task card must be won by the crew member who took it.']);
+  if (m.special) rows.push([m.tasks ? SPECIAL_NAME[m.special] : 'Goal', special]);
+  if (m.tokens) rows.push(['Order', tokenText(m.tokens).join(' ')]);
+  if (m.dead) rows.push(['Dead zone', 'When you communicate a card, nobody sees whether it is your highest, only or lowest.']);
+  if (m.disrupt) rows.push(['Radio down', `No communication until trick ${m.disrupt}.`]);
+  return `<div class="mbtop"><span class="mnum">${n}</span><div><b>${esc(missionTitle(n))}</b>${e ? `<small>${e.done ? '✓ Done' : 'Not done yet'} · ${e.attempts} attempt${e.attempts === 1 ? '' : 's'}</small>` : ''}</div></div>
+    <div class="mpic">${missionPic(n)}</div><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
+}
+// The mission picker: tabs of ten, a tile for each mission, and the full briefing of the picked one.
+function missionPicker(box, { sel = 1, reached = K.LAST_MISSION, log = {}, onPick = () => {} }) {
+  let tab = Math.floor((sel - 1) / 10);
+  const tile = (n) => {
+    const m = K.MISSIONS[n], done = log[n]?.done, locked = n > reached;
+    const extra = [m.special && m.tasks ? SPECIAL_NAME[m.special] : '', m.dead ? 'Dead zone' : '', m.disrupt ? 'Radio down' : ''].filter(Boolean);
+    return `<button class="mtile${n === sel ? ' sel' : ''}${done ? ' done' : ''}" data-mis="${n}" aria-pressed="${n === sel}" aria-label="Mission ${n}: ${esc([missionTitle(n), ...extra].join(', '))}${done ? ', done' : ''}${locked ? ', not reached yet' : ''}" ${locked ? 'disabled' : ''}><span class="tn">${n}${done ? ' <u>✓</u>' : ''}</span><span class="tp">${missionPic(n)}</span>${extra.length && m.special !== 'nonine' ? '<span class="tx" aria-hidden="true"></span>' : ''}</button>`;
+  };
+  const draw = () => {
+    box.innerHTML = `<div class="mtabs">${[0, 1, 2, 3, 4].map((t) => `<button data-tab="${t}" class="${t === tab ? 'on' : ''}" aria-pressed="${t === tab}" ${t * 10 + 1 > reached ? 'disabled' : ''}>${t * 10 + 1}-${t * 10 + 10}</button>`).join('')}</div>
+      <div class="mgrid">${[...Array(10)].map((_, i) => tile(tab * 10 + i + 1)).join('')}</div>
+      <div class="mkey"><span><i class="tx"></i> extra rule &nbsp; <i class="tk"></i> set order</span><button data-rand>Surprise me</button></div>
+      <div class="mbrief" aria-live="polite">${missionBrief(sel, log)}</div>`;
+    box.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab = +b.dataset.tab; draw(); }));
+    box.querySelectorAll('[data-mis]').forEach((b) => (b.onclick = () => choose(+b.dataset.mis)));
+    box.querySelector('[data-rand]').onclick = () => {
+      const open = [...Array(Math.min(reached, K.LAST_MISSION))].map((_, i) => i + 1).filter((n) => n !== sel);
+      if (open.length) choose(open[Math.floor(Math.random() * open.length)]);
+    };
+  };
+  const choose = (n) => { sel = n; tab = Math.floor((n - 1) / 10); draw(); onPick(n); };
+  draw();
 }
 function starfield(k = 70) {
   let s = '';
@@ -631,9 +680,9 @@ export async function crewLobby(ctx) {
       <div class="cmode"><button class="on" data-mode="campaign">New crew<small>Missions 1 to 50 in order</small></button><button data-mode="quick">Quick game<small>Any mission</small></button></div>
       <div class="sub">Pick 2 or 3 friends</div><div class="fchips">${friends.map((p) => `<button class="fchip" data-f="${p.id}">${esc(p.name)}</button>`).join('')}</div>
       <div id="campopts"><input class="cin" id="cname" maxlength="40" placeholder="Crew name (optional)"></div>
-      <div id="quickopts" hidden><div class="sub">Pick a mission</div>${missionScroller(1)}</div>
+      <div id="quickopts" hidden><div class="sub">Pick a mission</div><div id="mpick"></div></div>
       <button class="cbtn" id="invite" disabled>Send invites</button>
-      <div class="testrow"><div><b>Test table</b><small>Play every seat yourself: <span id="tmis">mission 1</span> (pick it under Quick game)</small></div>
+      <div class="testrow"><div><b>Test table</b><small>Play every seat yourself: <span id="tmis">mission 1</span>. <button class="clink" id="tchange">Change mission</button></small></div>
         <div class="step"><button id="tminus">-</button><span id="tn">4</span><button id="tplus">+</button></div><button class="cbtn ghost" id="test">Start</button></div>
     </div></div></div>
     </div></div>`;
@@ -650,15 +699,10 @@ export async function crewLobby(ctx) {
     document.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
     document.getElementById('campopts').hidden = mode !== 'campaign';
     document.getElementById('quickopts').hidden = mode !== 'quick';
-    if (mode === 'quick') centreMission();
   }));
-  // The mission cards: tap one to pick it (for a quick game and for the test table).
-  const centreMission = () => { const s = document.querySelector('.mcard.sel'); if (s) document.getElementById('mscroll').scrollLeft = s.offsetLeft - 20; };
-  document.querySelectorAll('[data-mis]').forEach((b) => (b.onclick = () => {
-    qm = +b.dataset.mis;
-    document.querySelectorAll('[data-mis]').forEach((x) => x.classList.toggle('sel', x === b));
-    document.getElementById('tmis').textContent = 'mission ' + qm;
-  }));
+  // The picked mission is used for a quick game and for the test table.
+  missionPicker(document.getElementById('mpick'), { sel: qm, onPick: (n) => { qm = n; document.getElementById('tmis').textContent = 'mission ' + n; } });
+  document.getElementById('tchange').onclick = () => { document.querySelector('[data-mode="quick"]').click(); document.getElementById('quickopts').scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'start' }); };
   document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => {
     const id = b.dataset.f;
     if (pick.has(id)) pick.delete(id); else if (pick.size < 3) pick.add(id);
