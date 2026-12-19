@@ -381,21 +381,20 @@ html.idle .radio.tap { animation: none; }
 .ctask b.u { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }
 
 /* whose turn: a warm glow on their spot at the table */
-.cset::before, .cme::before { content: ''; position: absolute; z-index: -1; pointer-events: none; border-radius: 50%; opacity: 0; transition: opacity .4s; background: radial-gradient(closest-side, rgba(255, 205, 80, .55), rgba(255, 190, 60, .18) 60%, transparent); }
+.cset::before { content: ''; position: absolute; z-index: -1; pointer-events: none; border-radius: 50%; opacity: 0; transition: opacity .4s; background: radial-gradient(closest-side, rgba(255, 205, 80, .55), rgba(255, 190, 60, .18) 60%, transparent); }
 .cset::before { inset: -26px -18px -30px; }
-.cme::before { inset: -18px -10% -10px; }
-.cseat.turn .cset::before, .cme.turn::before { opacity: 1; animation: cglow 2.4s ease-in-out infinite; }
+.cseat.turn .cset::before { opacity: 1; animation: cglow 2.4s ease-in-out infinite; }
 @keyframes cglow { 50% { transform: scale(1.08); filter: brightness(1.25); } }
 .cset, .cme { isolation: isolate; }
 /* your move: the hand or the task cards you need to touch glow */
 .chand { position: relative; }
-.chand::before { content: ''; position: absolute; left: 4%; right: 4%; top: 2px; height: 110px; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(closest-side, rgba(255, 205, 80, .38), rgba(255, 190, 60, .1) 65%, transparent); }
-.chand.go::before { opacity: 1; animation: cglow 2.4s ease-in-out infinite; }
+.chand.go .hslot.can .ccard { box-shadow: 0 0 0 2px rgba(240, 189, 42, .9), 0 0 14px rgba(240, 189, 42, .45), 0 4px 10px rgba(0, 0, 0, .5); }
+.chand.go .hslot.can { transform: translateY(-5px); transition: transform .25s; }
 .chandrow { z-index: 1; }
 .cpool::before { content: ''; position: absolute; inset: -22px -26px; z-index: -1; border-radius: 50%; pointer-events: none; opacity: 0; transition: opacity .35s; background: radial-gradient(closest-side, rgba(255, 205, 80, .35), transparent); }
 .cpool.go::before { opacity: 1; animation: cglow 2.4s ease-in-out infinite; }
 .cpool { isolation: isolate; }
-html.idle .cseat.turn .cset::before, html.idle .cme.turn::before, html.idle .chand.go::before, html.idle .cpool.go::before { animation: none; }
+html.idle .cseat.turn .cset::before, html.idle .cpool.go::before, html.idle .cmyslot { animation: none; }
 
 /* the communication token: a round chip with a satellite on it, green while it can still transmit, red once used */
 .radio { border-radius: 0; box-shadow: none !important; background-color: transparent; background-repeat: no-repeat; background-position: center; background-size: contain; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6)); }
@@ -411,3 +410,8 @@ html.idle .cseat.turn .cset::before, html.idle .cme.turn::before, html.idle .cha
 .sp-tl .cfront > .ccommcard, .sp-tl .cfront .ctask { transform: rotate(-135deg); }
 .sp-tr .cfront > .ccommcard, .sp-tr .cfront .ctask { transform: rotate(135deg); }
 .sp-tl .cfront, .sp-tr .cfront { gap: 12px; } .sp-tl .cfront .ctasks, .sp-tr .cfront .ctasks { gap: 9px; }
+/* your turn: your spot in the middle glows where your card will land */
+.cmyslot { border: 2px dashed rgba(240, 189, 42, .85); background: rgba(240, 189, 42, .08); box-shadow: 0 0 18px rgba(240, 189, 42, .35); animation: cmyslot 1.8s ease-in-out infinite; }
+@keyframes cmyslot { 50% { border-color: rgba(240, 189, 42, .4); box-shadow: 0 0 6px rgba(240, 189, 42, .15); } }
+.chand.go .hslot.sel { transform: translateY(-18px); }
+button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit-appearance: none; background-color: transparent; outline: none; }

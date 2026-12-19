@@ -234,6 +234,8 @@ function renderTable() {
   const slots = [...Array(N()).keys()].map((s) => `<div class="cslot sl-${spot(s)}" data-slot="${s}"></div>`).join('');
   if (['play', 'over', 'pass'].includes(m.phase)) {
     center = slots + m.trick.map((x, i) => `<div class="cslotcard sl-${spot(x.seat)}" style="z-index:${i + 1}">${cardHTML(x.card, 'tr')}</div>`).join('');
+    // Your turn to play: your empty spot in the middle glows, showing where your card will go.
+    if (m.phase === 'play' && m.turn === st.view && idle() && !st.pending && !m.proposal && st.mode !== 'comm') center += '<div class="cslot sl-me cmyslot"></div>';
     if (st.pending?.t === 'play') center += `<div class="cslotcard sl-me pending" style="z-index:9">${cardHTML(st.pending.card, 'tr')}</div>`;
     if (m.phase === 'play' && !m.trick.length && m.history.length) center += `<div class="cnote">Trick ${m.trickNo + 1} of ${m.totalTricks}</div>`;
     if (m.phase === 'play' && !m.trick.length && !m.history.length) center += `<div class="cnote">${esc(seatName(m.turn))} leads the first trick</div>`;
@@ -261,11 +263,16 @@ function renderMe() {
   const extra = st.pending?.t === 'take' && M().pool[st.pending.i] ? taskHTML(M().pool[st.pending.i], 'sm pending') : '';
   const canTalk = idle() && !st.pending && K.canComm(M(), s);
   // No name plate here: just your token, the commander's astronaut, a communicated card and your tasks.
-  const tok = canTalk ? `<button class="radio green tap${st.mode === 'comm' ? ' on' : ''}" id="ctalk" aria-label="${st.mode === 'comm' ? 'Cancel communicating' : 'Communicate a card'}"></button>` : radioHTML(s);
+  const idleTok = !canTalk && /radio green/.test(radioHTML(s));
+  const tok = idleTok ? '<button class="radio green" id="cnotalk" aria-label="Communicate a card"></button>' : canTalk ? `<button class="radio green tap${st.mode === 'comm' ? ' on' : ''}" id="ctalk" aria-label="${st.mode === 'comm' ? 'Cancel communicating' : 'Communicate a card'}"></button>` : radioHTML(s);
   const who = [wonHTML(s), seatBadges(s) ? `<div class="cbadges">${seatBadges(s)}</div>` : ''].join('');
   el.innerHTML = `${astroHTML(s)}${tok}<div class="cfront">${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
     <div class="cwho">${who}${bubble(s)}</div>`;
   el.querySelector('#ctalk')?.addEventListener('click', toggleTalk);
+  el.querySelector('#cnotalk')?.addEventListener('click', () => {
+    const m = M();
+    C.toast(m.phase === 'play' && m.trick.length ? "Can't communicate now: a trick is under way" : m.phase !== 'play' ? "Can't communicate until play starts" : "Can't communicate now");
+  });
 }
 
 function statusLine() {
