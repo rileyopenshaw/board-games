@@ -6,3 +6,5 @@ export const DEV_FUNCTION = 'game-dev';
 export const VAPID_PUBLIC = 'BPjuQQkkfy0C7ut372ANmdFsijrGjG-_cDArnfhyjvD2enVeBNw3Hw0-4wmX6XQ0G__pXCPL5CNpQJCaIUnDYyQ';
 // Acquire server function the dev preview calls. The live site uses 'acquire'.
 export const ACQ_DEV_FUNCTION = 'acquire-dev';
+// The Crew server function the dev preview calls. The live site uses 'crew'.
+export const CREW_DEV_FUNCTION = 'crew-dev';

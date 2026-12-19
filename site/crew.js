@@ -1,0 +1,678 @@
+// The Crew: lobby and table. Rules live in crew-engine.js; the server is the crew function.
+// Every move goes to the server at once; the table on screen then plays the game log forward, one
+// event at a time, so everyone (and anyone catching up) sees each card travel to where it went.
+import * as K from './crew-engine.js';
+import { CREW_DEV_FUNCTION } from './config.js';
+
+let C = null; // { sb, player, $app, esc, toast, openSheet, closeSheet, confirmSheet, IS_DEV }
+let st = null; // the open game
+let lobbyCh = null;
+const esc = (s) => C.esc(s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+
+async function call(op, body = {}) {
+  const fn = C.IS_DEV ? CREW_DEV_FUNCTION || 'crew-dev' : 'crew';
+  const { data, error } = await C.sb.functions.invoke(fn, { body: { op, ...body, player: C.player.id } });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context.json(); msg = j.error || msg; } catch {}
+    throw new Error(msg);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+export function crewCleanup() {
+  if (lobbyCh) { C.sb.removeChannel(lobbyCh); lobbyCh = null; }
+  if (st) { st.dead = true; if (st.ch) C.sb.removeChannel(st.ch); st = null; }
+  document.body.classList.remove('increw');
+  document.querySelectorAll('.cfly, .cbanner').forEach((e) => e.remove());
+}
+
+// ================================================================ cards
+const SYM = {
+  circle: '<circle cx="12" cy="12" r="6.5"/>',
+  square: '<rect x="5.8" y="5.8" width="12.4" height="12.4" rx="1.4"/>',
+  triangle: '<path d="M12 4.6 L19.6 18.4 H4.4 Z"/>',
+  diamond: '<path d="M12 3.6 L19.4 12 L12 20.4 L4.6 12 Z"/>',
+  rocket: '<path d="M12 2.6c3.4 2.8 4.4 7.2 3.7 11.6H8.3C7.6 9.8 8.6 5.4 12 2.6z"/><path d="M8.3 12.4 5 17.6h3.6zM15.7 12.4 19 17.6h-3.6z"/><path d="M10 15.4h4l-2 5.6z" fill="#f0bd2a"/><circle cx="12" cy="8.4" r="1.6" fill="#2a2e45"/>',
+};
+const symSVG = (s, cls = '') => `<svg class="csym ${cls}" viewBox="0 0 24 24" aria-hidden="true">${SYM[K.SUIT[s].sym]}</svg>`;
+// A playing card. size: '' (hand), 'sm' (table), 'xs' (communicated / won).
+export function cardHTML(card, cls = '') {
+  const s = K.suitOf(card), v = K.valOf(card);
+  return `<div class="ccard s-${s} ${cls}" data-card="${card}" aria-label="${K.cardName(card)}"><i class="cv tl">${v}</i>${symSVG(s, 'mini')}${symSVG(s)}<i class="cv br">${v}</i></div>`;
+}
+const backHTML = (cls = '') => `<div class="ccard back ${cls}"><span class="bplanet"></span></div>`;
+const tokenHTML = (t) => (t ? `<span class="ctok${t === 'O' ? ' om' : t.startsWith('>') ? ' ar' : ''}">${K.tokenLabel(t)}</span>` : '');
+function taskHTML(t, cls = '', i = null) {
+  if (!t.card) return `<div class="ctask hidden ${cls}"${i != null ? ` data-pi="${i}"` : ''}><span class="q">?</span>${tokenHTML(t.token)}</div>`;
+  const s = K.suitOf(t.card);
+  return `<div class="ctask s-${s} ${t.done ? 'done' : ''} ${cls}"${i != null ? ` data-pi="${i}"` : ''} aria-label="Task: ${K.cardName(t.card)}"><b>${K.valOf(t.card)}</b>${symSVG(s)}${tokenHTML(t.token)}${t.done ? '<span class="tick">✓</span>' : ''}</div>`;
+}
+
+// ================================================================ the open game
+const mySeats = (pub = st.pub) => pub.seats.map((x, i) => (x.pid === C.player.id ? i : -1)).filter((i) => i >= 0);
+const N = () => st.pub.seats.length;
+const seatName = (s) => st.pub.seats[s]?.name ?? 'Someone';
+const M = () => st.model;
+const rel = (s) => (s - st.view + N()) % N();
+const spot = (s) => (N() === 4 ? ['me', 'left', 'top', 'right'] : ['me', 'tl', 'tr'])[rel(s)];
+const lastDealN = () => { for (let i = st.pub.log.length - 1; i >= 0; i--) if (st.pub.log[i].t === 'deal') return st.pub.log[i].n; return 0; };
+const idle = () => st && !st.busy && !st.sending && st.shown === st.pub.seq;
+
+// Your seat: on a test table you sit everywhere, so the view follows whoever the table waits on.
+function pickView() {
+  const mine = mySeats();
+  if (mine.length === 1) return mine[0];
+  const w = K.waitingOn(st.pub).filter((s) => mine.includes(s));
+  if (st.pub.phase === 'play' && w.includes(st.pub.turn) && !st.pub.proposal) return st.pub.turn;
+  return w.length ? w[0] : st.view ?? mine[0];
+}
+// The cards a seat held at the moment shown on screen: its hand now, plus anything it has played since.
+function handAt(seat) {
+  const cur = [...(st.hands[seat] || [])];
+  if (st.shown < lastDealN()) return K.sortCards(cur);
+  for (const e of st.pub.log) if (e.n > st.shown && e.t === 'play' && e.seat === seat) cur.push(e.card);
+  return K.sortCards(cur);
+}
+
+export async function crewGame(ctx, id) {
+  C = ctx;
+  document.body.classList.add('increw');
+  C.$app.innerHTML = `<div class="crew"><div class="cload">Opening the mission…</div></div>`;
+  const { data: row, error } = await C.sb.from('crew_games').select('*').eq('id', id).maybeSingle();
+  if (!row || error) { C.$app.innerHTML = `<div class="crew"><div class="cload">That game was not found. <a href="#crew">Back to the lobby</a></div></div>`; return; }
+  if (row.status === 'waiting' || row.status === 'cancelled') { location.hash = '#crew'; return; }
+  st = { id, row, pub: row.pub, hands: {}, shown: 0, model: null, busy: false, sel: null, mode: null, view: null, picks: [] };
+  st.view = pickView();
+  // Catch up from where this device last looked (but never from before this attempt's deal).
+  const seen = Number(localStorage.getItem('crew-seen-' + id) || 0);
+  st.shown = Math.min(Math.max(seen, lastDealN() - 1), st.pub.seq);
+  if (row.test) st.shown = st.pub.seq;
+  st.model = K.modelAt(st.pub, st.shown);
+  await loadHands();
+  renderShell();
+  st.ch = C.sb.channel('crew-' + id)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'crew_games', filter: `id=eq.${id}` }, (p) => {
+      if (!st || st.id !== id || !p.new.pub || p.new.version <= st.row.version) return;
+      st.row = p.new; st.pub = p.new.pub;
+      loadHands().then(play);
+    })
+    .subscribe();
+  play();
+}
+async function loadHands() {
+  const { data } = await C.sb.from('crew_hands').select('seat, cards').eq('game_id', st.id);
+  if (!st) return;
+  for (const h of data || []) st.hands[h.seat] = h.cards;
+}
+
+function renderShell() {
+  C.$app.innerHTML = `<div class="crew">
+    <div class="ctop"><a class="cback" href="#crew" aria-label="Back to the lobby"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M15 4 L7 12 L15 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      <div class="cmis" id="cmis"></div><button class="cbtn sm ghost" id="cinfo">Mission</button></div>
+    <div class="ctable" id="ctable"></div>
+    <div class="ccap" id="ccap"></div>
+    <div class="cme" id="cme"></div>
+    <div class="cpanel" id="cpanel"></div>
+    <div class="chand" id="chand"></div>
+  </div>`;
+  document.getElementById('cinfo').onclick = missionSheet;
+  renderAll();
+}
+window.crewBusy = () => !!(st && (st.busy || st.sending));
+function renderAll() {
+  if (!st) return;
+  window.bgWake?.();
+  const m = M();
+  document.getElementById('cmis').innerHTML = `Mission <b>${m.mission}</b><small>Attempt ${m.attempt}${m.distress ? ' · <span class="sos">Distress signal</span>' : ''}</small>`;
+  renderTable(); renderMe(); renderPanel(); renderHand();
+  document.getElementById('ccap').innerHTML = statusLine();
+}
+
+// ---------------------------------------------------------------- the table
+function seatBadges(s) {
+  const m = M(), r = m.roles, out = [];
+  if (m.commander === s) out.push('<span class="cbadge cmd" title="Commander">Commander</span>');
+  if (r.chosen === s) out.push(`<span class="cbadge role">${{ sick: 'Sick: no tricks', one: 'Wins 1 trick', firstlast: 'First and last', decision: 'All the tasks' }[K.MISSIONS[m.mission].special] || 'Chosen'}</span>`);
+  if (r.mute === s) out.push('<span class="cbadge role">No radio</span>');
+  if (r.four === s) out.push('<span class="cbadge role">First 4 tricks</span>');
+  if (r.last === s) out.push('<span class="cbadge role">Last trick</span>');
+  if (r.pink === s) out.push('<span class="cbadge role pink">All the pinks</span>');
+  return out.join('');
+}
+function radioHTML(s) {
+  const c = M().crew[s];
+  const live = c.comm && !c.comm.played;
+  let h = '';
+  if (live) {
+    const pos = c.comm.pos;
+    h = `<div class="ccommcard">${cardHTML(c.comm.card, 'xs')}${pos === 'hidden' ? '<span class="radio red side"></span>' : `<span class="radio green at-${pos}"></span>`}</div>`;
+  } else h = `<span class="radio ${c.commUsed ? 'red' : 'green'}" title="${c.commUsed ? 'Has communicated' : 'Can still communicate'}"></span>`;
+  return h;
+}
+function bubble(s) {
+  const m = M();
+  let t = null;
+  if (m.phase === 'ask' && m.ask.answers[s]) t = { yes: 'Yes', no: 'No', good: 'Feeling good', bad: 'Feeling bad' }[m.ask.answers[s]];
+  if (m.phase === 'cask' && m.cdist.answers[s]) t = m.cdist.answers[s] === 'yes' ? 'I want it' : 'Not me';
+  if (m.phase === 'play' && m.proposal) t = m.proposal.yes.includes(s) ? (m.proposal.by === s ? 'Distress signal?' : 'Agreed') : null;
+  if (m.phase === 'pass' && m.passed.includes(s)) t = 'Card ready';
+  return t ? `<span class="cbub">${esc(t)}</span>` : '';
+}
+function isWaiting(s) { return st.shown === st.pub.seq && K.waitingOn(M()).includes(s); }
+function seatHTML(s) {
+  const c = M().crew[s];
+  const backs = Math.min(c.n, 7);
+  return `<div class="cseat sp-${spot(s)}${isWaiting(s) ? ' turn' : ''}" data-seat="${s}">
+    <div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${esc(seatName(s))}</b></div>
+    <div class="cbadges">${seatBadges(s)}</div>
+    <div class="crow"><div class="cbacks" data-n="${c.n}">${[...Array(backs)].map((_, i) => `<i style="--i:${i}"></i>`).join('')}<em>${c.n}</em></div>
+      <div class="cwon" title="Tricks won"><i></i><em>${c.won}</em></div>${radioHTML(s)}</div>
+    <div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div>
+    ${bubble(s)}
+  </div>`;
+}
+function renderTable() {
+  const m = M(), el = document.getElementById('ctable');
+  if (!el) return;
+  const others = [...Array(N()).keys()].filter((s) => s !== st.view);
+  let center = '';
+  const slots = [...Array(N()).keys()].map((s) => `<div class="cslot sl-${spot(s)}" data-slot="${s}"></div>`).join('');
+  if (['play', 'over', 'pass'].includes(m.phase)) {
+    center = slots + m.trick.map((x, i) => `<div class="cslotcard sl-${spot(x.seat)}" style="z-index:${i + 1}">${cardHTML(x.card, 'sm')}</div>`).join('');
+    if (m.phase === 'play' && !m.trick.length && m.history.length) center += `<div class="cnote">Trick ${m.trickNo + 1} of ${m.totalTricks}</div>`;
+    if (m.phase === 'play' && !m.trick.length && !m.history.length) center += `<div class="cnote">${esc(seatName(m.turn))} leads the first trick</div>`;
+  } else {
+    // Before play: the task cards wait in the middle.
+    const pick = st.mode === 'tweak' ? st.picks : [];
+    center = slots + `<div class="cpool">${m.pool.map((t, i) => taskHTML(t, `${pick.includes(i) ? 'picked' : ''}${m.phase === 'cask' && i === 0 ? ' up' : ''}`, i)).join('')}</div>`;
+    if (!m.pool.length && m.phase === 'ask') center += `<div class="cnote">${esc(seatName(m.commander))} is asking the crew</div>`;
+  }
+  el.className = `ctable n${N()}`;
+  el.innerHTML = `<div class="cring"><div class="cstars"></div></div>${others.map(seatHTML).join('')}<div class="ccenter" id="ccenter">${center}</div>${m.distress ? '<div class="csat" title="Distress signal active"></div>' : ''}`;
+  el.querySelectorAll('[data-pi]').forEach((t) => (t.onclick = () => tapPool(+t.dataset.pi)));
+}
+function renderMe() {
+  const s = st.view, c = M().crew[s], el = document.getElementById('cme');
+  el.className = `cme${isWaiting(s) ? ' turn' : ''}`;
+  el.innerHTML = `<div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${mySeats().length > 1 ? esc(seatName(s)) : 'You'}</b>${seatBadges(s)}</div>
+    <div class="crow"><div class="cwon" title="Tricks won"><i></i><em>${c.won}</em></div>${radioHTML(s)}<div class="ctasks">${c.tasks.length ? c.tasks.map((t) => taskHTML(t, 'sm')).join('') : '<small class="muted">No tasks</small>'}</div></div>${bubble(s)}`;
+}
+
+function statusLine() {
+  const m = M(), w = K.waitingOn(m), me = st.view;
+  if (st.pub.seq - st.shown > 6) return 'Catching up…';
+  const who = (s) => (s === me && mySeats().length === 1 ? 'You' : seatName(s));
+  switch (m.phase) {
+    case 'ask': return w.includes(me) ? `${esc(seatName(m.commander))} asks the crew` : `Waiting for ${w.map((s) => esc(seatName(s))).join(' and ')} to answer`;
+    case 'choose': return `${esc(who(m.commander))} ${m.commander === me ? 'pick' : 'is picking'} a crew member`;
+    case 'roles': return `${esc(who(m.commander))} ${m.commander === me ? 'hand' : 'is handing'} out the roles`;
+    case 'tweak': return `${esc(who(m.commander))} may change the task tokens`;
+    case 'draft': return m.turn === me ? 'Your pick: take a task' : `${esc(seatName(m.turn))} is taking a task`;
+    case 'cask': return !K.cdistReady(m) ? 'Who wants this task?' : `${esc(who(m.commander))} ${m.commander === me ? 'hand' : 'is handing'} it out`;
+    case 'pass': return 'Distress signal: everyone passes one card';
+    case 'play':
+      if (m.proposal) return `${esc(seatName(m.proposal.by))} wants to send a distress signal`;
+      return m.turn === me ? (m.trick.length ? 'Your turn: follow suit if you can' : 'Your lead') : `${esc(seatName(m.turn))} to play`;
+    case 'over': return m.result.win ? 'Mission complete!' : 'Mission failed';
+  }
+  return '';
+}
+
+// ---------------------------------------------------------------- your panel
+function renderPanel() {
+  const el = document.getElementById('cpanel');
+  if (!el) return;
+  const m = M(), me = st.view, w = K.waitingOn(m), commander = m.commander === me;
+  let h = '';
+  if (!idle()) { el.innerHTML = st.sending ? '<div class="cwait">Sending…</div>' : ''; return; }
+  const seatBtns = (ok, data) => `<div class="cchips">${[...Array(N()).keys()].filter(ok).map((s) => `<button class="cchip" data-${data}="${s}">${esc(seatName(s))}${s === me && mySeats().length === 1 ? ' (you)' : ''}</button>`).join('')}</div>`;
+  switch (m.phase) {
+    case 'ask':
+      if (w.includes(me)) h = m.ask.kind === 'well'
+        ? `<p>${esc(seatName(m.commander))} asks: how are you feeling?</p><div class="crow2"><button class="cbtn" data-ans="good">Good</button><button class="cbtn ghost" data-ans="bad">Bad</button></div>`
+        : `<p>${esc(seatName(m.commander))} asks: are you up for ${m.pool.length ? 'all of these tasks' : 'this'}?</p><div class="crow2"><button class="cbtn" data-ans="yes">Yes</button><button class="cbtn ghost" data-ans="no">No</button></div>`;
+      break;
+    case 'choose':
+      if (commander) {
+        const sp = K.MISSIONS[m.mission].special;
+        const q = { sick: 'Who is sick? They must not win a single trick.', decision: 'Who takes on every task?', one: 'Who must win exactly one trick?', firstlast: 'Who must win the first and the last trick?', mute: 'Who must not communicate this mission?' }[sp];
+        h = `<p>${q}</p>${seatBtns((s) => sp === 'mute' || s !== m.commander, 'choose')}`;
+      }
+      break;
+    case 'roles':
+      if (commander) h = `<p>${st.picks.length ? `Now: who wins only the last trick?` : 'Who wins only the first four tricks?'}</p>${seatBtns((s) => !st.picks.includes(s), 'role')}`;
+      break;
+    case 'tweak':
+      if (commander) {
+        const sp = K.MISSIONS[m.mission].special;
+        st.mode = 'tweak';
+        h = `<p>${sp === 'swaptokens' ? 'You may swap two task tokens: tap two tasks with tokens.' : 'You may move one task token: tap a task with a token, then one without.'}</p><div class="crow2"><button class="cbtn" id="tweakok" ${st.picks.length === 2 ? '' : 'disabled'}>${sp === 'swaptokens' ? 'Swap them' : 'Move it'}</button><button class="cbtn ghost" id="tweakskip">Leave them</button></div>`;
+      }
+      break;
+    case 'draft': if (m.turn === me) h = '<p>Tap a task in the middle to take it.</p>'; break;
+    case 'cask':
+      if (!K.cdistReady(m) && w.includes(me)) h = `<p>Do you want this task?</p><div class="crow2"><button class="cbtn" data-cans="yes">Yes</button><button class="cbtn ghost" data-cans="no">No</button></div>`;
+      else if (K.cdistReady(m) && commander) h = `<p>Who gets this task?</p>${seatBtns((s) => K.canAssign(m, s), 'assign')}`;
+      break;
+    case 'pass':
+      if (w.includes(me)) h = `<p>Pass one card ${m.passDir > 0 ? 'to the left' : 'to the right'} (not a rocket). Tap it twice.</p>`;
+      break;
+    case 'play': {
+      if (m.proposal) {
+        if (!m.proposal.yes.includes(me)) h = `<p>${esc(seatName(m.proposal.by))} wants to send a distress signal: everyone passes one card ${m.proposal.dir > 0 ? 'to the left' : 'to the right'}${m.distress ? '' : ', and this mission counts one extra attempt'}.</p><div class="crow2"><button class="cbtn" data-vote="1">Agree</button><button class="cbtn ghost" data-vote="0">No thanks</button></div>`;
+        else h = '<p>Waiting for the rest of the crew to agree.</p>';
+        break;
+      }
+      const tools = [];
+      if (K.canComm(m, me)) tools.push(`<button class="cbtn sm ${st.mode === 'comm' ? '' : 'ghost'}" id="commbtn">${st.mode === 'comm' ? 'Cancel' : 'Communicate'}</button>`);
+      if (K.canDistress(m)) tools.push(`<button class="cbtn sm ghost" id="sosbtn">${st.mode === 'sos' ? 'Cancel' : 'Distress signal'}</button>`);
+      if (st.mode === 'comm') h = `<p>Pick a card to show the crew: your highest, lowest or only card of a colour. Not a rocket.${K.MISSIONS[m.mission].dead ? ' Dead zone: they will not see which.' : ''}</p>`;
+      else if (st.mode === 'sos') h = `<p>Send a distress signal? Everyone passes one card the same way.${m.distress ? '' : ' It adds one attempt to this mission.'}</p><div class="crow2"><button class="cbtn" data-sos="1">Pass left</button><button class="cbtn" data-sos="-1">Pass right</button></div>`;
+      else if (m.turn === me) h = `<p>${m.trick.length ? 'Tap a card, then tap it again to play it.' : 'You lead: tap a card, then tap it again to play it.'}</p>`;
+      if (tools.length) h += `<div class="ctools">${tools.join('')}</div>`;
+      break;
+    }
+    case 'over': {
+      const win = m.result.win, crew = !!st.row.crew_id;
+      h = `<div class="cres ${win ? 'win' : 'lose'}"><b>${win ? 'Mission complete!' : 'Mission failed'}</b><p>${esc(m.result.reason)}</p></div><div class="crow2">`
+        + (win ? (m.mission < K.LAST_MISSION ? `<button class="cbtn" data-again="${m.mission + 1}">Mission ${m.mission + 1}</button>` : '') + `<button class="cbtn ghost" data-again="${m.mission}">Play it again</button>` : `<button class="cbtn" data-again="${m.mission}">Try again</button>`)
+        + `<button class="cbtn ghost" id="pickmis">${crew ? 'Another mission' : 'Pick a mission'}</button></div>`;
+      break;
+    }
+  }
+  el.innerHTML = h;
+  const on = (sel, fn) => el.querySelectorAll(sel).forEach((b) => (b.onclick = () => fn(b)));
+  on('[data-ans]', (b) => send({ t: 'answer', ans: b.dataset.ans }));
+  on('[data-choose]', (b) => send({ t: 'choose', target: +b.dataset.choose }));
+  on('[data-role]', (b) => { st.picks.push(+b.dataset.role); if (st.picks.length === 2) { const [four, last] = st.picks; st.picks = []; send({ t: 'roles', four, last }); } else renderPanel(); });
+  on('[data-cans]', (b) => send({ t: 'cans', ans: b.dataset.cans }));
+  on('[data-assign]', (b) => send({ t: 'assign', target: +b.dataset.assign }));
+  on('[data-vote]', (b) => send({ t: 'vote', yes: b.dataset.vote === '1' }));
+  on('[data-sos]', (b) => { st.mode = null; send({ t: 'distress', dir: +b.dataset.sos }); });
+  on('[data-again]', (b) => send({ t: 'again', mission: +b.dataset.again }));
+  on('#commbtn', () => { st.mode = st.mode === 'comm' ? null : 'comm'; st.sel = null; renderPanel(); renderHand(); });
+  on('#sosbtn', () => { st.mode = st.mode === 'sos' ? null : 'sos'; renderPanel(); });
+  on('#tweakok', () => { const [a, b] = st.picks; st.picks = []; st.mode = null; send(K.MISSIONS[m.mission].special === 'swaptokens' ? { t: 'tweak', swap: [a, b] } : { t: 'tweak', move: [a, b] }); });
+  on('#tweakskip', () => { st.picks = []; st.mode = null; send({ t: 'tweak', skip: true }); });
+  on('#pickmis', pickMission);
+}
+function tapPool(i) {
+  const m = M();
+  if (!idle()) return;
+  if (m.phase === 'draft' && m.turn === st.view) return send({ t: 'take', i });
+  if (m.phase === 'tweak' && m.commander === st.view) {
+    const sp = K.MISSIONS[m.mission].special, t = m.pool[i];
+    const p = st.picks;
+    if (p.includes(i)) st.picks = p.filter((x) => x !== i);
+    else if (sp === 'swaptokens' && t.token && p.length < 2) p.push(i);
+    else if (sp === 'movetoken' && !p.length && t.token) p.push(i);
+    else if (sp === 'movetoken' && p.length === 1 && !t.token) p.push(i);
+    renderTable(); renderPanel();
+  }
+}
+function pickMission() {
+  const crew = st.row.crew_id;
+  const reached = st.crewReached || 50;
+  C.openSheet(`<h3>Pick a mission</h3><div class="cmgrid">${[...Array(K.LAST_MISSION)].map((_, i) => `<button class="cmb" data-m="${i + 1}" ${crew && i + 1 > reached ? 'disabled' : ''}>${i + 1}</button>`).join('')}</div>`, (s) => {
+    s.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { C.closeSheet(); send({ t: 'again', mission: +b.dataset.m }); }));
+  });
+  if (crew && !st.crewReached) C.sb.from('crew_crews').select('progress').eq('id', crew).single().then(({ data }) => { if (data && st) { st.crewReached = data.progress.reached; pickMission(); } });
+}
+function missionSheet() {
+  const m = M();
+  C.openSheet(`<div class="cms"><h3>Mission ${m.mission}</h3><ul>${K.missionText(m.mission).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
+    <p class="muted">Attempt ${m.attempt}. ${m.distress ? 'Distress signal active: each attempt may start by passing a card.' : ''}</p>
+    <h3>How a trick works</h3><ul><li>Follow the colour that was led if you can. Otherwise play anything.</li><li>The highest card of the led colour wins, unless a rocket was played: the highest rocket always wins.</li><li>Win a trick holding your task card to complete that task. If anyone else wins it, the mission fails.</li><li>Once per attempt you may communicate one colour card before a trick: your highest, lowest or only card of that colour.</li></ul></div>`);
+}
+
+// ---------------------------------------------------------------- your hand
+function renderHand() {
+  const el = document.getElementById('chand');
+  if (!el) return;
+  const m = M(), me = st.view, hand = handAt(me);
+  let ok = new Set();
+  const live = idle();
+  if (live && m.phase === 'play' && !m.proposal) {
+    if (st.mode === 'comm') ok = new Set(hand.filter((c) => K.commPos(hand, c)));
+    else if (m.turn === me) ok = new Set(K.legal(m, hand));
+  } else if (live && m.phase === 'pass' && !m.passed.includes(me)) ok = new Set(hand.filter((c) => !K.isRocket(c)));
+  const choosing = ok.size > 0;
+  const commCard = m.crew[me].comm && !m.crew[me].comm.played ? m.crew[me].comm.card : null;
+  // Overlap the cards so the whole hand fits the width.
+  const w = Math.min(560, el.clientWidth || 360), cw = 58, gap = hand.length > 1 ? Math.min(cw + 4, (w - cw - 8) / (hand.length - 1)) : 0;
+  el.innerHTML = `<div class="chandrow" style="width:${cw + gap * Math.max(0, hand.length - 1)}px">${hand.map((c, i) => {
+    const cls = [choosing ? (ok.has(c) ? 'can' : 'dim') : '', st.sel === c ? 'sel' : '', commCard === c ? 'shown' : ''].join(' ');
+    return `<button class="hslot ${cls}" data-c="${c}" style="left:${i * gap}px;z-index:${i + 1}">${cardHTML(c)}</button>`;
+  }).join('')}</div>`;
+  el.querySelectorAll('[data-c]').forEach((b) => (b.onclick = () => tapCard(b.dataset.c, ok)));
+}
+function tapCard(c, ok) {
+  if (!ok.has(c) || !idle()) return;
+  if (st.sel !== c) { st.sel = c; renderHand(); return; }
+  st.sel = null;
+  const m = M();
+  if (m.phase === 'pass') return send({ t: 'pass', card: c });
+  if (st.mode === 'comm') { st.mode = null; return send({ t: 'comm', card: c }); }
+  send({ t: 'play', card: c });
+}
+// A tap anywhere else puts a raised card back down.
+document.addEventListener('click', (ev) => {
+  if (!st || st.sel == null || ev.target.closest('.hslot')) return;
+  st.sel = null; renderHand();
+});
+
+async function send(cmd) {
+  if (!st || st.sending) return;
+  st.sending = true; renderPanel();
+  try {
+    await call('act', { gameId: st.id, seat: st.view, cmd });
+    const { data } = await C.sb.from('crew_games').select('*').eq('id', st.id).single();
+    await loadHands();
+    if (!st) return;
+    st.sending = false;
+    if (data && data.version > st.row.version) { st.row = data; st.pub = data.pub; }
+    play();
+  } catch (e) {
+    if (!st) return;
+    st.sending = false;
+    C.toast(e.message);
+    renderAll();
+  }
+}
+
+// ================================================================ playing the log forward
+async function play() {
+  if (!st || st.busy) return;
+  if (st.shown >= st.pub.seq) { finish(); return; }
+  st.busy = true;
+  const id = st.id;
+  // A new attempt started since: jump to just before its deal.
+  const ld = lastDealN();
+  if (st.shown < ld - 1) { st.shown = ld - 1; st.model = K.modelAt(st.pub, st.shown); }
+  renderAll();
+  while (st && st.id === id && !st.dead && st.shown < st.pub.seq) {
+    const e = st.pub.log.find((x) => x.n === st.shown + 1);
+    if (!e) { st.shown = st.pub.seq; st.model = K.modelAt(st.pub, st.shown); break; }
+    if (reduce()) { K.applyEvent(st.model, e); st.shown = e.n; continue; }
+    try { await animate(e); } catch (err) { console.error(err); K.applyEvent(st.model, e); }
+    if (!st || st.dead) return;
+    st.shown = e.n;
+  }
+  if (!st || st.id !== id) return;
+  st.busy = false;
+  finish();
+}
+function finish() {
+  if (!st) return;
+  try { localStorage.setItem('crew-seen-' + st.id, String(st.shown)); } catch {}
+  const v = pickView();
+  if (v !== st.view) { st.view = v; st.sel = null; st.mode = null; }
+  if (M().phase !== 'tweak' && M().phase !== 'roles') st.picks = [];
+  if (st.mode && M().phase !== 'play') st.mode = null;
+  renderAll();
+}
+
+// ---------------------------------------------------------------- animations
+const rectOf = (el) => (el ? el.getBoundingClientRect() : null);
+const seatEl = (s) => (s === st.view ? document.getElementById('cme') : document.querySelector(`.cseat[data-seat="${s}"]`));
+const backsRect = (s) => rectOf(s === st.view ? document.querySelector('#chand .chandrow') || document.getElementById('cme') : document.querySelector(`.cseat[data-seat="${s}"] .cbacks`));
+const slotRect = (s) => rectOf(document.querySelector(`.cslot[data-slot="${s}"]`));
+const handCardRect = (c) => rectOf(document.querySelector(`#chand [data-c="${c}"] .ccard`));
+// Fly a copy of some markup from one place to another on screen.
+async function fly(html, from, to, { ms = 520, rot = 0, flip = false, easing = 'cubic-bezier(.3,.7,.3,1)', fade = false } = {}) {
+  if (!from || !to) return;
+  const f = document.createElement('div');
+  f.className = 'cfly';
+  f.innerHTML = html;
+  f.style.cssText = `left:${to.left}px;top:${to.top}px;width:${to.width}px;height:${to.height}px`;
+  document.body.appendChild(f);
+  const sx = from.width / to.width, sy = from.height / to.height;
+  const dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  const frames = [
+    { transform: `translate(${dx}px,${dy}px) scale(${sx},${sy}) rotate(${rot}deg)${flip ? ' rotateY(180deg)' : ''}`, opacity: 1 },
+    { transform: 'translate(0,0) scale(1,1) rotate(0deg)', opacity: fade ? 0.2 : 1 },
+  ];
+  await f.animate(frames, { duration: ms, easing, fill: 'forwards' }).finished.catch(() => {});
+  return f;
+}
+const done = (f) => f && f.remove();
+function bump(el) { if (el) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' }); }
+
+async function animate(e) {
+  const m = st.model;
+  const apply = () => { K.applyEvent(m, e); renderAll(); };
+  switch (e.t) {
+    case 'deal': {
+      apply();
+      // Cards fan out from the middle to every seat.
+      const c = rectOf(document.getElementById('ccenter'));
+      if (!c) return;
+      const mid = { left: c.left + c.width / 2 - 20, top: c.top + c.height / 2 - 28, width: 40, height: 56 };
+      const hand = document.querySelector('#chand .chandrow');
+      if (hand) hand.style.opacity = '0';
+      const jobs = [];
+      for (let k = 0; k < 3; k++) for (let s = 0; s < N(); s++) {
+        jobs.push(sleep((k * N() + s) * 70).then(async () => { const f = await fly(backHTML(), mid, backsRect(s) || mid, { ms: 380, rot: (s - 1) * 30 }); done(f); }));
+      }
+      await Promise.all(jobs);
+      if (hand) hand.animate([{ opacity: 0, transform: 'translateY(30px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out', fill: 'forwards' }).finished.then(() => (hand.style.opacity = ''));
+      await sleep(300);
+      return;
+    }
+    case 'play': {
+      const from = e.seat === st.view ? handCardRect(e.card) || backsRect(e.seat) : backsRect(e.seat);
+      if (e.seat === st.view) document.querySelector(`#chand [data-c="${e.card}"]`)?.style.setProperty('visibility', 'hidden');
+      const to = slotRect(e.seat);
+      const f = await fly(cardHTML(e.card, 'sm'), from, to, { ms: 600, rot: e.seat === st.view ? 0 : (rel(e.seat) === 1 ? -25 : 25) });
+      apply(); done(f);
+      await sleep(120);
+      return;
+    }
+    case 'trick': {
+      await sleep(700);
+      // The winning card lights up, then the trick sweeps to whoever won it.
+      const win = document.querySelector(`.cslotcard.sl-${spot(e.winner)} .ccard`);
+      win?.classList.add('winner');
+      await sleep(650);
+      const target = rectOf(seatEl(e.winner)?.querySelector('.cwon')) || rectOf(seatEl(e.winner));
+      const cards = [...document.querySelectorAll('.cslotcard .ccard')];
+      const flights = cards.map((el, i) => {
+        const r = rectOf(el), card = el.dataset.card;
+        el.style.visibility = 'hidden';
+        return sleep(i * 50).then(() => fly(cardHTML(card, 'sm'), r, { left: target.left + target.width / 2 - 12, top: target.top + target.height / 2 - 17, width: 24, height: 34 }, { ms: 520, easing: 'cubic-bezier(.5,0,.6,1)', fade: true }));
+      });
+      // Flown in reverse: the copies start at the slot and shrink into the winner's pile.
+      const fs = await Promise.all(flights.map((p) => p));
+      fs.forEach(done);
+      apply();
+      bump(seatEl(e.winner)?.querySelector('.cwon'));
+      if (e.done.length) {
+        await sleep(150);
+        for (const d of e.done) {
+          const t = [...(seatEl(d.seat)?.querySelectorAll('.ctask') || [])].find((x) => x.getAttribute('aria-label') === `Task: ${K.cardName(d.card)}`);
+          t?.animate([{ transform: 'scale(1)', boxShadow: '0 0 0 0 #7cf0a0' }, { transform: 'scale(1.5)', boxShadow: '0 0 0 8px rgba(124,240,160,.0)' }, { transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' });
+        }
+        await sleep(500);
+      }
+      await sleep(200);
+      return;
+    }
+    case 'take': {
+      const from = rectOf(document.querySelector(`.cpool [data-pi="${e.i}"]`));
+      const t = m.pool[e.i];
+      const dest = seatEl(e.seat)?.querySelector('.ctasks');
+      const r = rectOf(dest);
+      const to = r ? { left: r.left + (dest.children.length ? Math.min(r.width, dest.children.length * 30) : 0), top: r.top, width: 26, height: 36 } : null;
+      document.querySelector(`.cpool [data-pi="${e.i}"]`)?.style.setProperty('visibility', 'hidden');
+      const f = await fly(taskHTML(t.card ? t : { card: null, token: t.token }), from, to, { ms: 560 });
+      apply(); done(f);
+      await sleep(120);
+      return;
+    }
+    case 'comm': {
+      const from = e.seat === st.view ? handCardRect(e.card) || backsRect(e.seat) : backsRect(e.seat);
+      const to = rectOf(seatEl(e.seat)?.querySelector('.radio'));
+      const f = await fly(cardHTML(e.card, 'xs'), from, to ? { left: to.left - 6, top: to.top - 10, width: 26, height: 36 } : null, { ms: 620 });
+      apply(); done(f);
+      bump(seatEl(e.seat)?.querySelector('.ccommcard'));
+      await sleep(300);
+      return;
+    }
+    case 'swap': case 'passed': {
+      const dir = e.t === 'swap' ? 1 : e.dir;
+      // A card back travels from each seat to its neighbour (on mission 12 you take from your right).
+      const fl = [...Array(N()).keys()].map((s) => {
+        const to = e.t === 'swap' ? s : (s + dir + N()) % N(), from = e.t === 'swap' ? (s - 1 + N()) % N() : s;
+        return fly(backHTML('sm'), backsRect(from), backsRect(to), { ms: 700 });
+      });
+      (await Promise.all(fl)).forEach(done);
+      apply();
+      await sleep(200);
+      return;
+    }
+    case 'result': {
+      apply();
+      banner(e.win ? 'Mission complete!' : 'Mission failed', e.win);
+      await sleep(900);
+      return;
+    }
+    case 'answer': case 'cans': case 'vote': case 'propose': case 'picked': case 'role':
+      apply(); await sleep(260); return;
+    case 'reveal': apply(); document.querySelectorAll('.cpool .ctask').forEach((t, i) => t.animate([{ transform: 'rotateY(90deg)' }, { transform: 'none' }], { duration: 400, delay: i * 90 })); await sleep(500); return;
+    default: apply(); await sleep(e.t === 'set' ? 60 : 160);
+  }
+}
+function banner(text, win) {
+  const b = document.createElement('div');
+  b.className = `cbanner ${win ? 'win' : 'lose'}`;
+  b.innerHTML = `<b>${esc(text)}</b>`;
+  document.body.appendChild(b);
+  b.animate([{ opacity: 0, transform: 'translate(-50%,-50%) scale(.7)' }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.2 }, { opacity: 1, transform: 'translate(-50%,-50%) scale(1)', offset: 0.8 }, { opacity: 0, transform: 'translate(-50%,-60%) scale(1)' }], { duration: 2200, easing: 'ease-out', fill: 'forwards' }).finished.then(() => b.remove());
+}
+
+// ================================================================ lobby
+function starfield(k = 70) {
+  let s = '';
+  let seed = 7;
+  const r = () => { seed = (seed * 9301 + 49297) % 233280; return seed / 233280; };
+  for (let i = 0; i < k; i++) s += `<i style="left:${(r() * 100).toFixed(1)}%;top:${(r() * 100).toFixed(1)}%;--s:${(0.6 + r() * 1.8).toFixed(1)}px;--d:${(r() * 4).toFixed(1)}s"></i>`;
+  return s;
+}
+export async function crewLobby(ctx) {
+  C = ctx;
+  document.body.classList.add('increw');
+  const me = C.player.id;
+  const [{ data: games }, { data: players }, { data: crews }] = await Promise.all([
+    C.sb.from('crew_games').select('id, host, status, test, crew_id, mission, invites, seats, pub, waiting_pids, updated_at').contains('pids', [me]).neq('status', 'cancelled').order('updated_at', { ascending: false }).limit(40),
+    C.sb.from('players').select('id, name').order('name'),
+    C.sb.from('crew_crews').select('*').contains('pids', [me]).order('updated_at', { ascending: false }),
+  ]);
+  if (!document.body.classList.contains('increw') || location.hash !== '#crew') return;
+  const all = games || [];
+  const invites = all.filter((g) => g.status === 'waiting' && g.invites.some((i) => i.pid === me && i.status === 'invited'));
+  const pending = all.filter((g) => g.status === 'waiting' && g.host === me);
+  const active = all.filter((g) => g.status === 'active');
+  const yourMove = active.filter((g) => (g.waiting_pids || []).includes(me));
+  const others = active.filter((g) => !(g.waiting_pids || []).includes(me));
+  const friends = (players || []).filter((p) => p.id !== me);
+  const crewName = (id) => (crews || []).find((c) => c.id === id)?.name;
+  const names = (g) => (g.seats || g.invites).map((s) => (s.pid === me && !g.test ? 'You' : s.name));
+  const gameCard = (g, label) => `<a class="ccardrow" href="#crew/${g.id}"><span class="cmisbadge">${g.mission}</span><div class="gi"><b>${g.crew_id ? esc(crewName(g.crew_id) || 'Crew') + ': ' : ''}${esc(names(g).join(', '))}</b><small>${label}</small></div>${(g.waiting_pids || []).includes(me) ? '<span class="go">Go</span>' : ''}${g.test ? `<button class="gdel" data-delg="${g.id}" aria-label="Delete this test table">Delete</button>` : ''}</a>`;
+  const label = (g) => { const p = g.pub; if (!p) return ''; if (p.phase === 'over') return p.result.win ? 'Mission complete' : 'Mission failed'; return `Attempt ${p.attempt}${g.test ? ' · test table' : ''}`; };
+  const crewCard = (c) => {
+    const p = c.progress || { reached: 1, log: {} };
+    const doneN = Object.values(p.log).filter((x) => x.done).length;
+    const live = all.find((g) => g.crew_id === c.id && ['waiting', 'active'].includes(g.status));
+    return `<div class="ccrew"><div class="cct"><b>${esc(c.name)}</b><small>${esc(c.members.map((m) => (m.pid === me ? 'You' : m.name)).join(', '))}</small></div>
+      <div class="ccbar"><i style="width:${(doneN / K.LAST_MISSION) * 100}%"></i></div><small>${doneN} of ${K.LAST_MISSION} missions done · next: mission ${p.reached}</small>
+      <div class="crow2">${live ? (live.status === 'active' ? `<a class="cbtn" href="#crew/${live.id}">Open</a>` : '<span class="muted">Waiting for the crew to answer</span>') : `<button class="cbtn" data-crewgo="${c.id}">Start mission ${p.reached}</button>`}<button class="cbtn ghost" data-log="${c.id}">Logbook</button></div></div>`;
+  };
+  const openNew = !invites.length && !active.length && !pending.length && !(crews || []).length;
+  C.$app.innerHTML = `<div class="crewlobby">
+    <div class="chero"><a class="back" href="#" aria-label="Back to the shelf"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 4 L7 12 L15 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      <div class="cfield">${starfield()}</div><div class="cplanet"><span class="ring"></span></div><div class="crocket"></div>
+      <h1>THE CREW<small>THE QUEST FOR PLANET NINE</small></h1></div>
+    <div class="cbody">
+    ${invites.map((g) => `<div class="cinv"><div><b>${esc(g.invites.find((i) => i.status === 'host')?.name || 'Someone')}</b> wants you on ${g.crew_id ? `the crew ${esc(crewName(g.crew_id) || '')}` : 'a mission'} (mission ${g.mission}).</div><div class="crow2"><button class="cbtn" data-yes="${g.id}">Accept</button><button class="cbtn ghost" data-no="${g.id}">Not now</button></div></div>`).join('')}
+    ${yourMove.length ? `<h2>Your move</h2>${yourMove.map((g) => gameCard(g, label(g))).join('')}` : ''}
+    ${others.length ? `<h2>In play</h2>${others.map((g) => gameCard(g, label(g))).join('')}` : ''}
+    ${pending.map((g) => { const yes = g.invites.filter((i) => i.status === 'accepted'); const wait = g.invites.filter((i) => i.status === 'invited'); return `<div class="cpend"><b>Your mission ${g.mission}</b><small>${yes.length ? `In: ${esc(yes.map((i) => i.name).join(', '))}. ` : ''}${wait.length ? `Waiting on ${esc(wait.map((i) => i.name).join(', '))}.` : ''}</small><div class="crow2">${!g.crew_id && yes.length >= 2 ? `<button class="cbtn" data-start="${g.id}">Start with ${yes.length + 1}</button>` : ''}<button class="cbtn ghost" data-cancel="${g.id}">Call it off</button></div></div>`; }).join('')}
+    ${(crews || []).length ? `<h2>Your crews</h2>${crews.map(crewCard).join('')}` : ''}
+    <button class="foldhead cfold" id="newgame" aria-expanded="${openNew}" aria-controls="newbody"><span>New game</span><span class="fold-ic" aria-hidden="true"></span></button>
+    <div class="foldbody${openNew ? ' open' : ''}" id="newbody"><div class="foldin"><div class="cnew">
+      <div class="cmode"><button class="on" data-mode="campaign">New crew<small>Missions 1 to 50 in order</small></button><button data-mode="quick">Quick game<small>Any mission</small></button></div>
+      <div class="sub">Pick 2 or 3 friends</div><div class="fchips">${friends.map((p) => `<button class="fchip" data-f="${p.id}">${esc(p.name)}</button>`).join('')}</div>
+      <div id="campopts"><input class="cin" id="cname" maxlength="40" placeholder="Crew name (optional)"></div>
+      <div id="quickopts" hidden><div class="steprow"><span>Mission</span><div class="step"><button id="qminus">-</button><span id="qn">1</span><button id="qplus">+</button></div></div></div>
+      <button class="cbtn" id="invite" disabled>Send invites</button>
+      <div class="testrow"><div><b>Test table</b><small>Play every seat yourself</small></div>
+        <div class="step"><button id="tminus">-</button><span id="tn">4</span><button id="tplus">+</button></div>
+        <div class="step"><button id="tmminus">-</button><span id="tm">M1</span><button id="tmplus">+</button></div><button class="cbtn ghost" id="test">Start</button></div>
+    </div></div></div>
+    </div></div>`;
+  window.scrollTo(0, 0);
+  const ng = document.getElementById('newgame'), nbody = document.getElementById('newbody');
+  ng.onclick = () => { const open = !nbody.classList.contains('open'); nbody.classList.toggle('open', open); ng.setAttribute('aria-expanded', open); };
+  let mode = 'campaign', qm = 1, tn = 4, tm = 1;
+  const pick = new Set();
+  const inv = document.getElementById('invite');
+  const sync = () => { inv.disabled = pick.size < 2; inv.textContent = pick.size >= 2 ? `Send ${pick.size} invites` : 'Pick 2 or 3 friends'; };
+  sync();
+  document.querySelectorAll('[data-mode]').forEach((b) => (b.onclick = () => {
+    mode = b.dataset.mode;
+    document.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
+    document.getElementById('campopts').hidden = mode !== 'campaign';
+    document.getElementById('quickopts').hidden = mode !== 'quick';
+  }));
+  document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => {
+    const id = b.dataset.f;
+    if (pick.has(id)) pick.delete(id); else if (pick.size < 3) pick.add(id);
+    b.classList.toggle('on', pick.has(id));
+    sync();
+  }));
+  const stepper = (minus, plus, get, set, lo, hi, show) => { document.getElementById(minus).onclick = () => { set(Math.max(lo, get() - 1)); show(); }; document.getElementById(plus).onclick = () => { set(Math.min(hi, get() + 1)); show(); }; };
+  stepper('qminus', 'qplus', () => qm, (v) => (qm = v), 1, 50, () => (document.getElementById('qn').textContent = qm));
+  stepper('tminus', 'tplus', () => tn, (v) => (tn = v), 3, 4, () => (document.getElementById('tn').textContent = tn));
+  stepper('tmminus', 'tmplus', () => tm, (v) => (tm = v), 1, 50, () => (document.getElementById('tm').textContent = 'M' + tm));
+  const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { C.toast(e.message); btn.disabled = false; } };
+  inv.onclick = () => busy(inv, async () => {
+    await call('create', mode === 'campaign' ? { invite: [...pick], campaign: true, name: document.getElementById('cname').value } : { invite: [...pick], mission: qm });
+    C.toast('Invites sent.'); crewLobby(C);
+  });
+  const tb = document.getElementById('test');
+  tb.onclick = () => busy(tb, async () => { const r = await call('create', { test: tn, mission: tm }); location.hash = '#crew/' + r.game.id; });
+  document.querySelectorAll('[data-yes]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('answer', { gameId: b.dataset.yes, accept: true }); if (r.game.status === 'active') location.hash = '#crew/' + r.game.id; else { C.toast('You are in. The mission starts when everyone has answered.'); crewLobby(C); } })));
+  document.querySelectorAll('[data-no]').forEach((b) => (b.onclick = () => busy(b, async () => { await call('answer', { gameId: b.dataset.no, accept: false }); crewLobby(C); })));
+  document.querySelectorAll('[data-start]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('start', { gameId: b.dataset.start }); location.hash = '#crew/' + r.game.id; })));
+  document.querySelectorAll('[data-crewgo]').forEach((b) => (b.onclick = () => busy(b, async () => { await call('create', { crew: b.dataset.crewgo }); C.toast('Invites sent to your crew.'); crewLobby(C); })));
+  document.querySelectorAll('[data-log]').forEach((b) => (b.onclick = () => logbook(crews.find((c) => c.id === b.dataset.log))));
+  document.querySelectorAll('[data-delg]').forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); C.confirmSheet('Delete this test table for good?', 'Delete', async () => { try { await call('delete', { gameId: b.dataset.delg }); crewLobby(C); } catch (e) { C.toast(e.message); } }); }));
+  document.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => C.confirmSheet('Call off this mission? The invites are withdrawn.', 'Call it off', async () => { try { await call('delete', { gameId: b.dataset.cancel }); crewLobby(C); } catch (e) { C.toast(e.message); } })));
+  if (!lobbyCh) lobbyCh = C.sb.channel('crew-lobby').on('postgres_changes', { event: '*', schema: 'public', table: 'crew_games' }, (p) => {
+    const g = p.new || {};
+    if (location.hash === '#crew' && (g.pids || []).includes(me)) { clearTimeout(crewLobby._t); crewLobby._t = setTimeout(() => crewLobby(C), 400); }
+  }).subscribe();
+}
+// A campaign crew's logbook: attempts for each mission, with the distress signal counted as one more.
+function logbook(c) {
+  const log = c.progress?.log || {};
+  let total = 0;
+  const rows = [...Array(K.LAST_MISSION)].map((_, i) => {
+    const e = log[i + 1];
+    if (!e) return `<tr class="${i + 1 > (c.progress?.reached || 1) ? 'locked' : ''}"><td>${i + 1}</td><td></td><td></td></tr>`;
+    const n = e.attempts + (e.distress ? 1 : 0);
+    if (e.done) total += n;
+    return `<tr><td>${i + 1}</td><td>${e.done ? '✓' : ''}</td><td>${n}${e.distress ? ' <small>(distress)</small>' : ''}</td></tr>`;
+  }).join('');
+  C.openSheet(`<h3>${esc(c.name)}: logbook</h3><p class="muted">Total attempts on completed missions: <b>${total}</b></p><table class="clog"><tr><th>Mission</th><th>Done</th><th>Attempts</th></tr>${rows}</table>`);
+}
+
+// For the shelf: how many Crew games want something from you.
+export async function crewBadge(sb, me) {
+  const { data } = await sb.from('crew_games').select('status, invites, waiting_pids').contains('pids', [me]).in('status', ['waiting', 'active']);
+  return (data || []).filter((g) => (g.status === 'active' && (g.waiting_pids || []).includes(me)) || (g.status === 'waiting' && g.invites.some((i) => i.pid === me && i.status === 'invited'))).length;
+}

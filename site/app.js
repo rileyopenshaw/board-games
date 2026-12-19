@@ -5,6 +5,7 @@ import * as A from './art.js';
 import { narrate, inspireLead } from './narrative.js';
 import * as R from './recap.js';
 import { acqLobby, acqGame, acqCleanup, acqBadge } from './acquire.js';
+import { crewLobby, crewGame, crewCleanup, crewBadge } from './crew.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $app = document.getElementById('app');
@@ -66,6 +67,7 @@ function route() {
   ui = { mode: null, sel: null };
   document.body.classList.remove('onshelf', 'inlobby');
   acqCleanup();
+  crewCleanup();
   closePicker();
   // Nobody remembered on this device: show the shelf with the name card over it.
   if (!player) { renderShelf(); return renderPicker(); }
@@ -75,6 +77,9 @@ function route() {
   const acq = location.hash.match(/^#acq\/(.+)$/);
   if (acq) return acqGame(acqCtx(), acq[1]);
   if (location.hash === '#acquire') return acqLobby(acqCtx());
+  const crew = location.hash.match(/^#crew\/(.+)$/);
+  if (crew) return crewGame(acqCtx(), crew[1]);
+  if (location.hash === '#crew') return crewLobby(acqCtx());
   return renderShelf();
 }
 window.addEventListener('hashchange', route);
@@ -99,6 +104,7 @@ if (player) sb.from('players').select('id, name').eq('id', player.id).maybeSingl
 const SHELF_GAMES = [
   { id: 'undaunted', href: '#undaunted', title: 'Undaunted', sub: 'Normandy', color: '#4b5a3a', dark: '#2f3a24', ink: '#f3e9cf', accent: '#e0b04a', icon: 'icons/undaunted-192.png', h: 196, w: 54 },
   { id: 'acquire', href: '#acquire', title: 'Acquire', sub: 'Classic', color: '#5a2d91', dark: '#371a5c', ink: '#f6efff', accent: '#e8c35a', icon: 'icons/acquire.svg', h: 186, w: 58 },
+  { id: 'crew', href: '#crew', title: 'The Crew', sub: 'Planet Nine', color: '#1b2260', dark: '#0e1338', ink: '#e8ecff', accent: '#f0bd2a', icon: 'icons/crew.svg', h: 172, w: 52 },
 ];
 
 // A bonsai in a glazed pot: gnarled trunk, cloud-shaped foliage pads, moss on the soil.
@@ -432,6 +438,7 @@ const badgeSVG = (n) => `<circle r="13" fill="#c8321f" stroke="#fff" stroke-widt
 async function shelfBadges() {
   const me = player.id;
   acqBadge(sb, me).then((k) => { const a = document.querySelector('[data-badge="acquire"]'); if (a && k) a.innerHTML = badgeSVG(k); }).catch(() => {});
+  crewBadge(sb, me).then((k) => { const a = document.querySelector('[data-badge="crew"]'); if (a && k) a.innerHTML = badgeSVG(k); }).catch(() => {});
   const { data: games } = await sb.from('games').select('id, status, phase, active_side, us_player, de_player, invited_player').or(`us_player.eq.${me},de_player.eq.${me},invited_player.eq.${me}`).neq('status', 'over');
   if (!games) return;
   const act = games.filter((g) => g.status === 'active' && g.us_player !== g.de_player);
@@ -836,7 +843,7 @@ function wake() {
   idleT = setTimeout(function rest() {
     // Something playing out on screen (an Undaunted replay or move on its way, an Acquire turn
     // replaying) keeps everything moving.
-    if (play.active || ui.sending || window.acqBusy?.() || document.querySelector('.dwrap.rolling, .victory')) { idleT = setTimeout(rest, 5000); return; }
+    if (play.active || ui.sending || window.acqBusy?.() || window.crewBusy?.() || document.querySelector('.dwrap.rolling, .victory')) { idleT = setTimeout(rest, 5000); return; }
     document.documentElement.classList.add('idle');
   }, 30000);
 }
