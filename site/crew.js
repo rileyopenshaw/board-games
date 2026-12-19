@@ -52,21 +52,35 @@ function taskHTML(t, cls = '', i = null) {
   return `<div class="ctask s-${s} ${t.done ? 'done' : ''} ${cls}"${i != null ? ` data-pi="${i}"` : ''} aria-label="Task: ${K.cardName(t.card)}"><b${[6, 9].includes(+K.valOf(t.card)) ? ' class="u"' : ''}>${K.valOf(t.card)}</b>${tokenHTML(t.token)}${t.done ? '<span class="tick">✓</span>' : ''}</div>`;
 }
 
-// The commander's astronaut: stands in the commander's spot at the table.
-const ASTRO = `<svg class="castro" viewBox="0 0 40 52" role="img" aria-label="Commander"><title>Commander</title>
-  <defs><linearGradient id="avis" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe28a"/><stop offset=".45" stop-color="#f0a52a"/><stop offset="1" stop-color="#7a3d0c"/></linearGradient>
-  <linearGradient id="asuit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9cfe8"/></linearGradient></defs>
-  <rect x="9" y="19" width="22" height="17" rx="4" fill="#9aa3cf" stroke="#0d1238" stroke-width="1.2"/>
-  <path d="M11 22h18a3 3 0 0 1 3 3v12H8V25a3 3 0 0 1 3-3Z" fill="url(#asuit)" stroke="#0d1238" stroke-width="1.2"/>
-  <path d="M8 25 3.5 34a2.5 2.5 0 0 0 4.2 2.6L11 30M32 25l4.5 9a2.5 2.5 0 0 1-4.2 2.6L29 30" fill="url(#asuit)" stroke="#0d1238" stroke-width="1.2" stroke-linejoin="round"/>
-  <path d="M10.5 37h8l-.6 9.5h-6.8ZM21.5 37h8l-.6 9.5h-6.8Z" fill="url(#asuit)" stroke="#0d1238" stroke-width="1.2" stroke-linejoin="round"/>
-  <path d="M10.6 45h7.6v3.2a1.5 1.5 0 0 1-1.5 1.5H12a1.5 1.5 0 0 1-1.5-1.5ZM21.8 45h7.6v3.2a1.5 1.5 0 0 1-1.5 1.5h-4.6a1.5 1.5 0 0 1-1.5-1.5Z" fill="#3b4bb0" stroke="#0d1238" stroke-width="1.1"/>
-  <rect x="15" y="26" width="10" height="6" rx="1.5" fill="#3b4bb0" stroke="#0d1238" stroke-width="1"/><circle cx="17.6" cy="29" r="1.1" fill="#ff6f5e"/><circle cx="20.6" cy="29" r="1.1" fill="#8af0a8"/><circle cx="23" cy="29" r=".9" fill="#ffd45c"/>
-  <circle cx="20" cy="13" r="11" fill="url(#asuit)" stroke="#0d1238" stroke-width="1.3"/>
-  <rect x="12" y="7.6" width="16" height="10.6" rx="5.3" fill="url(#avis)" stroke="#0d1238" stroke-width="1.2"/>
-  <path d="M15 10.4c1.4-1.3 3-1.7 4.6-1.6" stroke="#fff" stroke-width="1.3" stroke-linecap="round" fill="none" opacity=".85"/>
-  <path d="M20 2v-1.6" stroke="#0d1238" stroke-width="1.2"/><circle cx="20" cy="0.9" r="1.2" fill="#ff6f5e"/>
-  <path d="M5 2.5 6 5l2.6.2-2 1.7.6 2.5L5 8 2.8 9.4l.6-2.5-2-1.7L4 5Z" fill="#ffd45c"/>
+// The commander's astronaut: a little figurine on a stand, seen from above, beside the commander's cards.
+const ASTRO = `<svg class="castro" viewBox="0 0 64 64" role="img" aria-label="Commander"><title>Commander</title>
+  <defs>
+    <radialGradient id="aHel" cx=".38" cy=".4" r=".7"><stop offset="0" stop-color="#ffffff"/><stop offset=".5" stop-color="#e3e7f6"/><stop offset="1" stop-color="#7e87ad"/></radialGradient>
+    <radialGradient id="aSuit" cx=".4" cy=".35" r=".75"><stop offset="0" stop-color="#ffffff"/><stop offset=".55" stop-color="#d3d8ec"/><stop offset="1" stop-color="#7d86ab"/></radialGradient>
+    <linearGradient id="aVis" x1=".2" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="#ffeaa8"/><stop offset=".4" stop-color="#f0a535"/><stop offset="1" stop-color="#5a2808"/></linearGradient>
+    <radialGradient id="aBase" cx=".42" cy=".38" r=".7"><stop offset="0" stop-color="#4a5dd0"/><stop offset=".75" stop-color="#232d8a"/><stop offset="1" stop-color="#11164d"/></radialGradient>
+    <linearGradient id="aPack" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#f1f3fb"/><stop offset="1" stop-color="#8e96b9"/></linearGradient>
+    <radialGradient id="aBoot" cx=".4" cy=".35" r=".8"><stop offset="0" stop-color="#6476e0"/><stop offset="1" stop-color="#1f2878"/></radialGradient>
+  </defs>
+  <ellipse cx="34.5" cy="35.5" rx="24.5" ry="24" fill="#000" opacity=".5"/>
+  <circle cx="32" cy="33" r="24" fill="url(#aBase)" stroke="#0a0e33" stroke-width="1.2"/>
+  <circle cx="32" cy="33" r="21.6" fill="none" stroke="rgba(170,190,255,.35)" stroke-width="1"/>
+  <ellipse cx="26" cy="15" rx="4.2" ry="5.2" fill="url(#aBoot)" stroke="#0a0e33" stroke-width="1"/>
+  <ellipse cx="38" cy="15" rx="4.2" ry="5.2" fill="url(#aBoot)" stroke="#0a0e33" stroke-width="1"/>
+  <rect x="20" y="37.5" width="24" height="15" rx="5" fill="url(#aPack)" stroke="#0a0e33" stroke-width="1.1"/>
+  <rect x="23.5" y="46.5" width="17" height="2.4" rx="1.2" fill="#9aa3cf"/>
+  <circle cx="25.5" cy="42" r="1.4" fill="#ff6f5e"/><circle cx="29.5" cy="42" r="1.4" fill="#8af0a8"/>
+  <ellipse cx="15.5" cy="30" rx="4.6" ry="8" transform="rotate(14 15.5 30)" fill="url(#aSuit)" stroke="#0a0e33" stroke-width="1.1"/>
+  <ellipse cx="48.5" cy="30" rx="4.6" ry="8" transform="rotate(-14 48.5 30)" fill="url(#aSuit)" stroke="#0a0e33" stroke-width="1.1"/>
+  <circle cx="17.6" cy="22.6" r="2.8" fill="url(#aBoot)" stroke="#0a0e33" stroke-width=".9"/>
+  <circle cx="46.4" cy="22.6" r="2.8" fill="url(#aBoot)" stroke="#0a0e33" stroke-width=".9"/>
+  <ellipse cx="32" cy="32" rx="15" ry="11" fill="url(#aSuit)" stroke="#0a0e33" stroke-width="1.2"/>
+  <path d="M42.6 36.4l1.7 1.7 2.4-.4-1.1 2.2 1.1 2.2-2.4-.4-1.7 1.7-.4-2.4-2.2-1.1 2.2-1.1Z" fill="#f0bd2a" stroke="#6b4a00" stroke-width=".5"/>
+  <circle cx="32" cy="29" r="11.5" fill="url(#aHel)" stroke="#0a0e33" stroke-width="1.3"/>
+  <path d="M21.6 25.4c1-6.6 5.4-8.6 10.4-8.6s9.4 2 10.4 8.6c-2.8 1.6-6.4 2.4-10.4 2.4s-7.6-.8-10.4-2.4Z" fill="url(#aVis)" stroke="#0a0e33" stroke-width="1.1"/>
+  <path d="M25.4 21.2c1.8-1.8 4-2.6 6.4-2.6" fill="none" stroke="#fff" stroke-width="1.5" stroke-linecap="round" opacity=".9"/>
+  <ellipse cx="28.6" cy="31.6" rx="4.4" ry="3" fill="#fff" opacity=".75"/>
+  <circle cx="32" cy="37" r="1.3" fill="#ff6f5e"/>
 </svg>`;
 
 // ================================================================ the open game
@@ -208,7 +222,7 @@ function seatHTML(s) {
   return `<div class="cseat sp-${spot(s)}${isWaiting(s) ? ' turn' : ''}" data-seat="${s}">
     <div class="cwho"><div class="cplate"><b>${esc(seatName(s))}</b></div>
     ${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>
-    <div class="cset"><div class="cfront">${astroHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}${radioHTML(s)}</div>
+    <div class="cset">${astroHTML(s)}<div class="cfront">${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}${radioHTML(s)}</div>
   </div>`;
 }
 // The words over the task cards while they are handed out.
@@ -275,7 +289,7 @@ function renderMe() {
   // No name plate here: just your token, the commander's astronaut, a communicated card and your tasks.
   const tok = canTalk ? `<button class="radio green tap${st.mode === 'comm' ? ' on' : ''}" id="ctalk" aria-label="${st.mode === 'comm' ? 'Cancel communicating' : 'Communicate a card'}"></button>` : radioHTML(s);
   const who = [wonHTML(s), seatBadges(s) ? `<div class="cbadges">${seatBadges(s)}</div>` : ''].join('');
-  el.innerHTML = `<div class="cfront">${tok}${astroHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
+  el.innerHTML = `${astroHTML(s)}<div class="cfront">${tok}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
     <div class="cwho">${who}${bubble(s)}</div>`;
   el.querySelector('#ctalk')?.addEventListener('click', toggleTalk);
 }

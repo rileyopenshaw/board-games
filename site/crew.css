@@ -322,8 +322,9 @@ html.idle .crocket { animation: none; }
 body.increw, body.increw * { touch-action: manipulation; }
 
 /* the commander's astronaut */
-.castro { width: 30px; height: 39px; flex: none; filter: drop-shadow(0 2px 4px rgba(0, 0, 0, .6)); align-self: flex-end; }
-.cme .castro { width: 34px; height: 44px; }
+/* to one side of the commander's hand, turned with their seat so the visor faces the middle */
+.castro { position: absolute; width: 50px; height: 50px; left: calc(50% + 50px); bottom: -10px; pointer-events: none; }
+.cme .castro { width: 58px; height: 58px; left: auto; right: 12%; bottom: -6px; }
 .cplate .radio { width: 14px; height: 14px; margin-left: 2px; }
 /* words over the task cards while they are handed out */
 .cpoolcap { flex: 0 0 100%; text-align: center; font: 600 13px/1.2 'Source Sans 3', sans-serif; color: var(--ink); text-shadow: 0 1px 6px #000; margin-bottom: 2px; white-space: nowrap; }
@@ -342,7 +343,6 @@ body.increw, body.increw * { touch-action: manipulation; }
 .cbhow ul { padding-left: 18px; margin: 6px 0 0; }
 .cbhow li { margin: 4px 0; }
 .cbbox #cbgo { width: 100%; }
-.cset .castro { transform: rotate(calc(var(--rot) * -1)); margin: 0 2px; }
 
 /* a move waiting for End turn */
 .ctask.gone { visibility: hidden; }
