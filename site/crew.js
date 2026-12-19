@@ -307,6 +307,11 @@ function statusLine() {
 }
 
 // ---------------------------------------------------------------- your panel
+// Yes / no style answers: tap one to pick it, then End turn sends it (tap the other to change your mind).
+const answerRow = (kind, opts) => {
+  const p = st.pending && (st.pending.t === (kind === 'ans' ? 'answer' : 'cans')) ? st.pending.ans : null;
+  return `<div class="crow2">${opts.map(([v, l]) => `<button class="cbtn ${p === v ? 'picked' : 'ghost'}" data-${kind}="${v}">${l}</button>`).join('')}</div>${p ? '<div class="crow2 cend"><button class="cbtn" id="endturn">End turn</button></div>' : ''}`;
+};
 const confirmHTML = () => `<div class="crow2"><button class="cbtn" id="endturn">End turn</button><button class="cbtn ghost" id="undo">Take back</button></div>`;
 function renderPanel() {
   const el = document.getElementById('cpanel');
@@ -318,8 +323,8 @@ function renderPanel() {
   switch (m.phase) {
     case 'ask':
       if (w.includes(me)) h = m.ask.kind === 'well'
-        ? `<p>${esc(seatName(m.commander))} asks: how are you feeling?</p><div class="crow2"><button class="cbtn" data-ans="good">Good</button><button class="cbtn ghost" data-ans="bad">Bad</button></div>`
-        : `<p>${esc(seatName(m.commander))} asks: are you up for ${m.pool.length ? 'all of these tasks' : 'this'}?</p><div class="crow2"><button class="cbtn" data-ans="yes">Yes</button><button class="cbtn ghost" data-ans="no">No</button></div>`;
+        ? `<p>${esc(seatName(m.commander))} asks: how are you feeling?</p>${answerRow('ans', [['good', 'Good'], ['bad', 'Bad']])}`
+        : `<p>${esc(seatName(m.commander))} asks: are you up for ${m.pool.length ? 'all of these tasks' : 'this'}?</p>${answerRow('ans', [['yes', 'Yes'], ['no', 'No']])}`;
       break;
     case 'choose':
       if (commander) {
@@ -340,7 +345,7 @@ function renderPanel() {
       break;
     case 'draft': if (st.pending && m.turn === me) { const x = m.pool[st.pending.i]; h = confirmHTML(`Take ${x && x.card ? 'the ' + esc(K.cardName(x.card)) : 'this task'}?`); } break;
     case 'cask':
-      if (!K.cdistReady(m) && w.includes(me)) h = `<p>Do you want this task?</p><div class="crow2"><button class="cbtn" data-cans="yes">Yes</button><button class="cbtn ghost" data-cans="no">No</button></div>`;
+      if (!K.cdistReady(m) && w.includes(me)) h = `<p>Do you want this task?</p>${answerRow('cans', [['yes', 'Yes'], ['no', 'No']])}`;
       else if (K.cdistReady(m) && commander) h = `<p>Who gets this task?</p>${seatBtns((s) => K.canAssign(m, s), 'assign')}`;
       break;
     case 'pass':
@@ -371,10 +376,10 @@ function renderPanel() {
   // Everything here floats over a fixed strip, so nothing that pops up can resize the table.
   el.innerHTML = !h ? '' : m.phase === 'over' ? `<div class="cresult">${h}</div>` : `<div class="cpin${/<p|cchips|<dl/.test(h) ? ' cbox' : ''}">${h}</div>`;
   const on = (sel, fn) => el.querySelectorAll(sel).forEach((b) => (b.onclick = () => fn(b)));
-  on('[data-ans]', (b) => send({ t: 'answer', ans: b.dataset.ans }));
+  on('[data-ans]', (b) => { st.pending = { t: 'answer', ans: b.dataset.ans }; renderPanel(); });
   on('[data-choose]', (b) => send({ t: 'choose', target: +b.dataset.choose }));
   on('[data-role]', (b) => { st.picks.push(+b.dataset.role); if (st.picks.length === 2) { const [four, last] = st.picks; st.picks = []; send({ t: 'roles', four, last }); } else renderPanel(); });
-  on('[data-cans]', (b) => send({ t: 'cans', ans: b.dataset.cans }));
+  on('[data-cans]', (b) => { st.pending = { t: 'cans', ans: b.dataset.cans }; renderPanel(); });
   on('[data-assign]', (b) => send({ t: 'assign', target: +b.dataset.assign }));
   on('[data-vote]', (b) => send({ t: 'vote', yes: b.dataset.vote === '1' }));
   on('[data-sos]', (b) => { st.mode = null; send({ t: 'distress', dir: +b.dataset.sos }); });
@@ -480,7 +485,7 @@ function tapCard(c, ok) {
   if (from && to) { const el = document.querySelector('.cslotcard.pending'); el.style.visibility = 'hidden'; fly(cardHTML(c, 'tr'), from, to, { ms: 380 }).then((f) => { done(f); el.style.visibility = ''; }); }
 }
 // End turn sends the move they set up; Take back puts it back.
-function endTurn() { const p = st.pending; if (!p || !idle()) return; send(p.t === 'play' ? { t: 'play', card: p.card } : { t: 'take', i: p.i }); }
+function endTurn() { const p = st.pending; if (!p || !idle()) return; if (p.t === 'answer' || p.t === 'cans') { st.pending = null; return send({ t: p.t, ans: p.ans }); } send(p.t === 'play' ? { t: 'play', card: p.card } : { t: 'take', i: p.i }); }
 function takeBack() {
   const p = st.pending; if (!p) return;
   const from = rectOf(document.querySelector(p.t === 'play' ? '.cslotcard.pending' : '#cme .ctask.pending'));
@@ -545,7 +550,11 @@ function finish() {
   if (M().phase !== 'tweak' && M().phase !== 'roles') st.picks = [];
   if (st.mode && M().phase !== 'play') st.mode = null;
   if (M().phase !== 'draft' || M().turn !== st.view) st.poolSel = null;
-  if (st.pending && (M().turn !== st.view || (st.pending.t === 'play' ? M().phase !== 'play' : M().phase !== 'draft'))) st.pending = null;
+  if (st.pending) {
+    const p = st.pending, m = M();
+    const ok = p.t === 'answer' ? m.phase === 'ask' && K.waitingOn(m).includes(st.view) : p.t === 'cans' ? m.phase === 'cask' && K.waitingOn(m).includes(st.view) : m.turn === st.view && (p.t === 'play' ? m.phase === 'play' : m.phase === 'draft');
+    if (!ok) st.pending = null;
+  }
   renderAll();
   if (!st.busy) briefing();
 }

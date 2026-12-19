@@ -440,3 +440,5 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .ccard.s-r .csym.rkt { left: 50%; top: 50%; width: 58%; height: 66%; margin: 0; transform: translate(-50%, -52%); fill: none; }
 .ccard.xs .csym.rkt { width: 70%; height: 74%; }
 .ccard.s-r .csym.mini { width: 14px; height: 14px; margin: 0; left: 7px; top: 30px; }
+.cbtn.picked { box-shadow: 0 0 0 2px var(--gold), 0 0 12px rgba(240, 189, 42, .45); background: rgba(240, 189, 42, .18); color: var(--ink); }
+.crow2.cend { margin-top: 8px; }
