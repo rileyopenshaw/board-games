@@ -81,7 +81,7 @@ html.idle .csat { animation: none; }
 .sp-top { --ax: 50%; --ay: 70px; --rot: 180deg; }
 .sp-top .cwho { left: 50%; top: 0; transform: translateX(-50%); }
 .sp-left { --ax: 26px; --ay: 47%; --rot: 90deg; }
-.sp-left .cwho { left: 2px; bottom: calc(53% + 52px); align-items: flex-start; }
+.sp-left .cwho { left: 2px; bottom: calc(53% + 80px); align-items: flex-start; }
 .sp-right { --ax: calc(100% - 26px); --ay: 47%; --rot: -90deg; }
 .sp-right .cwho { right: 2px; bottom: calc(53% + 52px); align-items: flex-end; }
 .sp-tl { --ax: 23%; --ay: 27%; --rot: 135deg; }
@@ -328,7 +328,7 @@ body.increw, body.increw * { touch-action: manipulation; }
 .sp-left > .castro { left: 0; top: calc(47% + 52px); }
 .sp-right > .castro { right: 0; bottom: calc(53% + 84px); }
 .sp-tl > .castro { left: 0; top: calc(27% + 44px); }
-.sp-tr > .castro { right: 0; top: calc(27% + 44px); }
+.sp-tr > .castro { left: calc(77% - 96px); top: max(30px, calc(27% - 96px)); }
 .cme > .castro { height: 68px; right: 10%; bottom: -4px; }
 .cplate .radio { width: 14px; height: 14px; margin-left: 2px; }
 /* words over the task cards while they are handed out */
@@ -358,11 +358,12 @@ html.idle .cslotcard.pending .ccard, html.idle .ctask.pending { animation: none;
 /* a teammate's token waits just behind their hand */
 /* a teammate's token sits off to the side of their spot, upright */
 .cseat > .radio { position: absolute; width: 18px; height: 18px; }
-.sp-top > .radio { left: calc(50% + 74px); top: 50px; }
-.sp-left > .radio { left: 8px; bottom: calc(53% + 88px); }
-.sp-right > .radio { right: 16px; top: calc(47% + 62px); }
-.sp-tl > .radio { left: 8px; top: max(36px, calc(27% - 84px)); }
-.sp-tr > .radio { right: 8px; top: max(36px, calc(27% - 84px)); }
+/* each token sits at its player's left hand, as if they sat at the table facing in */
+.sp-top > .radio { left: calc(50% + 58px); top: 60px; }
+.sp-left > .radio { left: 17px; top: calc(47% - 74px); }
+.sp-right > .radio { right: 17px; top: calc(47% + 56px); }
+.sp-tl > .radio { left: calc(23% + 46px); top: calc(27% - 62px); }
+.sp-tr > .radio { left: calc(77% + 40px); top: calc(27% + 42px); }
 /* a communicated card that has since been played */
 .ccommcard.played .ccard { opacity: .58; filter: saturate(.55) brightness(.85); }
 .ccommcard.played .radio { opacity: 1; }
