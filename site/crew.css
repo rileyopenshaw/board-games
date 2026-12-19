@@ -81,7 +81,7 @@ html.idle .csat { animation: none; }
 .sp-top { --ax: 50%; --ay: 70px; --rot: 180deg; }
 .sp-top .cwho { left: 50%; top: 0; transform: translateX(-50%); }
 .sp-left { --ax: 26px; --ay: 47%; --rot: 90deg; }
-.sp-left .cwho { left: 2px; bottom: calc(53% + 80px); align-items: flex-start; }
+.sp-left .cwho { left: 2px; bottom: calc(53% + 96px); align-items: flex-start; }
 .sp-right { --ax: calc(100% - 26px); --ay: 47%; --rot: -90deg; }
 .sp-right .cwho { right: 2px; bottom: calc(53% + 52px); align-items: flex-end; }
 .sp-tl { --ax: 23%; --ay: 27%; --rot: 135deg; }
@@ -101,8 +101,8 @@ html.idle .csat { animation: none; }
 .cbacks i { position: absolute; top: 4px; width: 22px; height: 31px; border-radius: 3px; transform-origin: 50% 140%; background: radial-gradient(circle at 50% 45%, #3b4bb0 0 18%, transparent 19%), repeating-linear-gradient(45deg, #1d2770 0 3px, #18205c 3px 6px); box-shadow: inset 0 0 0 1.2px rgba(220, 228, 255, .75), 0 1px 3px rgba(0, 0, 0, .5); }
 .cbacks em { position: absolute; right: -4px; bottom: -4px; font: 600 11px/1 Oswald, sans-serif; font-style: normal; background: #070a1f; border-radius: 8px; padding: 2px 4px; box-shadow: inset 0 0 0 1px var(--line); }
 .radio { display: inline-block; width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .45); }
-.radio.green { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-27 -27 54 54'%3E%3Cg transform='rotate(-30)'%3E%3Crect x='-25' y='-7' width='15' height='14' rx='1.5' fill='%232a9b57' stroke='%23bff3cf' stroke-width='1.8'/%3E%3Cpath d='M-21 -7v14M-17 -7v14M-13 -7v14M-25 0h15' stroke='%23bff3cf' stroke-width='.9' opacity='.7'/%3E%3Crect x='10' y='-7' width='15' height='14' rx='1.5' fill='%232a9b57' stroke='%23bff3cf' stroke-width='1.8'/%3E%3Cpath d='M14 -7v14M18 -7v14M22 -7v14M10 0h15' stroke='%23bff3cf' stroke-width='.9' opacity='.7'/%3E%3Cpath d='M-10 0h20' stroke='%23bff3cf' stroke-width='2.4'/%3E%3Crect x='-7' y='-10' width='14' height='20' rx='3.5' fill='%23e8ecff' stroke='%230a0e33' stroke-width='1.4'/%3E%3Cpath d='M0 -10v-7' stroke='%23e8ecff' stroke-width='2.4'/%3E%3Ccircle cy='-18' r='3' fill='%238af0a8'/%3E%3C/g%3E%3C/svg%3E"); }
-.radio.red { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-27 -27 54 54'%3E%3Cg transform='rotate(-30)'%3E%3Crect x='-25' y='-7' width='15' height='14' rx='1.5' fill='%23b8321f' stroke='%23ffc4b8' stroke-width='1.8'/%3E%3Cpath d='M-21 -7v14M-17 -7v14M-13 -7v14M-25 0h15' stroke='%23ffc4b8' stroke-width='.9' opacity='.7'/%3E%3Crect x='10' y='-7' width='15' height='14' rx='1.5' fill='%23b8321f' stroke='%23ffc4b8' stroke-width='1.8'/%3E%3Cpath d='M14 -7v14M18 -7v14M22 -7v14M10 0h15' stroke='%23ffc4b8' stroke-width='.9' opacity='.7'/%3E%3Cpath d='M-10 0h20' stroke='%23ffc4b8' stroke-width='2.4'/%3E%3Crect x='-7' y='-10' width='14' height='20' rx='3.5' fill='%239aa3cf' stroke='%230a0e33' stroke-width='1.4'/%3E%3Cpath d='M0 -10v-7' stroke='%239aa3cf' stroke-width='2.4'/%3E%3C/g%3E%3C/svg%3E"); }
+.radio.green { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-30 -30 60 60'%3E%3Ccircle r='28' fill='%23bff3cf'/%3E%3Ccircle r='25' fill='%231f8a4c'/%3E%3Ccircle r='25' fill='none' stroke='%23ffffff' stroke-opacity='.25' stroke-width='1.5'/%3E%3Cg transform='rotate(-30) scale(.78)'%3E%3Crect x='-25' y='-7' width='15' height='14' rx='1.5' fill='%230d3b20' stroke='%23e8ffef' stroke-width='1.8'/%3E%3Cpath d='M-21 -7v14M-17 -7v14M-13 -7v14M-25 0h15' stroke='%23e8ffef' stroke-width='.9' opacity='.8'/%3E%3Crect x='10' y='-7' width='15' height='14' rx='1.5' fill='%230d3b20' stroke='%23e8ffef' stroke-width='1.8'/%3E%3Cpath d='M14 -7v14M18 -7v14M22 -7v14M10 0h15' stroke='%23e8ffef' stroke-width='.9' opacity='.8'/%3E%3Cpath d='M-10 0h20' stroke='%23e8ffef' stroke-width='2.4'/%3E%3Crect x='-7' y='-10' width='14' height='20' rx='3.5' fill='%23ffffff' stroke='%230a0e33' stroke-width='1.4'/%3E%3Cpath d='M0 -10v-7' stroke='%23ffffff' stroke-width='2.4'/%3E%3Ccircle cy='-18' r='3' fill='%23ffe27a'/%3E%3C/g%3E%3C/svg%3E"); }
+.radio.red { background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='-30 -30 60 60'%3E%3Ccircle r='28' fill='%23ffc4b8'/%3E%3Ccircle r='25' fill='%23a32a19'/%3E%3Ccircle r='25' fill='none' stroke='%23ffffff' stroke-opacity='.25' stroke-width='1.5'/%3E%3Cg transform='rotate(-30) scale(.78)'%3E%3Crect x='-25' y='-7' width='15' height='14' rx='1.5' fill='%234a1208' stroke='%23ffd9d0' stroke-width='1.8'/%3E%3Cpath d='M-21 -7v14M-17 -7v14M-13 -7v14M-25 0h15' stroke='%23ffd9d0' stroke-width='.9' opacity='.8'/%3E%3Crect x='10' y='-7' width='15' height='14' rx='1.5' fill='%234a1208' stroke='%23ffd9d0' stroke-width='1.8'/%3E%3Cpath d='M14 -7v14M18 -7v14M22 -7v14M10 0h15' stroke='%23ffd9d0' stroke-width='.9' opacity='.8'/%3E%3Cpath d='M-10 0h20' stroke='%23ffd9d0' stroke-width='2.4'/%3E%3Crect x='-7' y='-10' width='14' height='20' rx='3.5' fill='%23d6d9ea' stroke='%230a0e33' stroke-width='1.4'/%3E%3Cpath d='M0 -10v-7' stroke='%23d6d9ea' stroke-width='2.4'/%3E%3C/g%3E%3C/svg%3E"); }
 .radio.used { opacity: .55; filter: saturate(.6); }
 .ccommcard { position: relative; width: 38px; height: 54px; flex: none; }
 .ccommcard .radio { position: absolute; left: 50%; width: 16px; height: 16px; margin-left: -8px; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .6), 0 2px 4px rgba(0, 0, 0, .6); }
@@ -359,11 +359,11 @@ html.idle .cslotcard.pending .ccard, html.idle .ctask.pending { animation: none;
 /* a teammate's token sits off to the side of their spot, upright */
 .cseat > .radio { position: absolute; width: 18px; height: 18px; }
 /* each token sits at its player's left hand, as if they sat at the table facing in */
-.sp-top > .radio { left: calc(50% + 58px); top: 60px; }
-.sp-left > .radio { left: 17px; top: calc(47% - 74px); }
-.sp-right > .radio { right: 17px; top: calc(47% + 56px); }
-.sp-tl > .radio { left: calc(23% + 46px); top: calc(27% - 62px); }
-.sp-tr > .radio { left: calc(77% + 40px); top: calc(27% + 42px); }
+.sp-top > .radio { left: calc(50% + 72px); top: 56px; }
+.sp-left > .radio { left: 13px; top: calc(47% - 90px); }
+.sp-right > .radio { right: 13px; top: calc(47% + 66px); }
+.sp-tl > .radio { left: calc(23% + 56px); top: calc(27% - 74px); }
+.sp-tr > .radio { left: calc(77% + 44px); top: calc(27% + 56px); }
 /* a communicated card that has since been played */
 .ccommcard.played .ccard { opacity: .58; filter: saturate(.55) brightness(.85); }
 .ccommcard.played .radio { opacity: 1; }
@@ -397,11 +397,11 @@ html.idle .radio.tap { animation: none; }
 .cpool { isolation: isolate; }
 html.idle .cseat.turn .cset::before, html.idle .cme.turn::before, html.idle .chand.go::before, html.idle .cpool.go::before { animation: none; }
 
-/* the communication token is a little satellite: green while it can still transmit, red once used */
+/* the communication token: a round chip with a satellite on it, green while it can still transmit, red once used */
 .radio { border-radius: 0; box-shadow: none !important; background-color: transparent; background-repeat: no-repeat; background-position: center; background-size: contain; filter: drop-shadow(0 2px 3px rgba(0, 0, 0, .6)); }
-.cseat > .radio { width: 30px; height: 30px; }
-.cme > .radio { width: 42px; height: 42px; }
-.ccommcard .radio { width: 26px; height: 26px; margin-left: -13px; }
+.cseat > .radio { width: 26px; height: 26px; }
+.cme > .radio { width: 36px; height: 36px; }
+.ccommcard .radio { width: 20px; height: 20px; margin-left: -10px; }
 .ccommcard .radio.at-top { top: -10px; } .ccommcard .radio.at-only { top: 16px; } .ccommcard .radio.at-bottom { bottom: -10px; }
 .radio.used { opacity: .7; }
 .radio.tap.on { filter: drop-shadow(0 0 4px var(--gold)) drop-shadow(0 0 8px rgba(240, 189, 42, .8)); }
