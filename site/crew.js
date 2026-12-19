@@ -578,11 +578,34 @@ const missionTitle = (n) => {
   const m = K.MISSIONS[n];
   return m.tasks ? `${m.tasks} task${m.tasks > 1 ? 's' : ''}` : SPECIAL_NAME[m.special];
 };
+// Symbols for the missions without tasks. All drawn on the same 60 x 44 field around its middle (30, 22),
+// so they sit dead center on every phone (text glyphs do not).
+const pic = (body) => `<svg class="mart" viewBox="0 0 60 44" aria-hidden="true">${body}</svg>`;
+const mini = (x, y, fill, label = '', rot = 0, w = 15, h = 21) => `<g transform="translate(${x} ${y}) rotate(${rot})"><rect x="${-w / 2}" y="${-h / 2}" width="${w}" height="${h}" rx="2.6" fill="${fill}" stroke="#0d1238" stroke-width="1.2"/>${label ? `<text y="4.6" text-anchor="middle" font-size="13" fill="#fff">${label}</text>` : ''}</g>`;
+const slot = (x, fill, h = 20) => `<rect x="${x - 3}" y="${22 - h / 2}" width="6" height="${h}" rx="1.8" ${fill ? `fill="${fill}"` : 'fill="none" stroke="#7f8ad0" stroke-width="1.2"'}/>`;
+const dots = (xs) => xs.map((x) => `<circle cx="${x}" cy="22" r="1.4" fill="#7f8ad0"/>`).join('');
+const PINK = '#e0479e', BLUE = '#3f86e0', GREEN = '#35a05c', NAVY = '#4d5685', GOLD = '#f0bd2a';
+const scales = (extra = '') => pic(`<g fill="none" stroke="${GOLD}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M30 10V36M22 37H38M13 13H47"/><path d="M13 13 7 27H19ZM47 13 41 27H53Z" stroke-width="1.4"/></g><path d="M6 27H20A7 6 0 0 1 6 27ZM40 27H54A7 6 0 0 1 40 27Z" fill="${GOLD}"/>${extra || `<circle cx="30" cy="9" r="2.6" fill="${GOLD}"/>`}`);
+const rocketAt = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k}) translate(-12 -12)" fill="#fff">${SYM.rocket}</g>`;
+const SPECIAL_PIC = {
+  sick: pic('<rect x="15" y="7" width="30" height="30" rx="8" fill="#fff"/><path d="M30 13V31M21 22H39" stroke="#e5483d" stroke-width="7"/>'),
+  ones1: pic(mini(30, 22, BLUE, '1', 0, 20, 28)),
+  ones2: pic(mini(19, 22, BLUE, '1', 0, 19, 27) + mini(41, 22, GREEN, '1', 0, 19, 27)),
+  rockets: pic([9, 23, 37, 51].map((x) => mini(x, 22, NAVY, '', 0, 12.5, 22) + rocketAt(x, 22, 0.58)).join('')),
+  rocketsorder: pic([1, 2, 3, 4].map((n, i) => mini(9 + i * 14, 28 - i * 4, NAVY, n, 0, 12.5, 20)).join('')),
+  balance: scales(),
+  balancecmd: scales(`<path d="M30 1.5 32 6 36.8 6.4 33.1 9.6 34.3 14.3 30 11.8 25.7 14.3 26.9 9.6 23.2 6.4 28 6Z" fill="#fff"/>`),
+  one: pic(slot(30, GOLD, 28) + dots([12, 18, 42, 48])),
+  // A row of tricks, first to last: the filled ones belong to the picked crew member.
+  firstlast: pic(slot(8, GOLD, 28) + [19, 30, 41].map((x) => slot(x, '', 18)).join('') + slot(52, GOLD, 28)),
+  fourlast: pic([6, 14, 22, 30].map((x) => slot(x, BLUE, 26)).join('') + dots([37.5, 42, 46.5]) + slot(54, GOLD, 26)),
+  pink: pic(mini(14, 25, PINK, '', -20, 16, 23) + mini(46, 25, PINK, '', 20, 16, 23) + mini(30, 21, PINK, '9', 0, 21, 30)),
+};
 // A little picture of what the mission asks: its task cards (with their tokens), or a symbol.
 function missionPic(n) {
   const m = K.MISSIONS[n];
-  if (!m.tasks) return m.special === 'nonine' ? noNine('big') : `<span class="msym">${{ ones1: '1', ones2: '1 1', rockets: '🚀', rocketsorder: '1 2 3 4', pink: '●', balance: '⚖', balancecmd: '⚖', sick: '✚', one: '1×', firstlast: '⇤ ⇥', fourlast: '4 + 1' }[m.special] || '★'}</span>`;
-  return `<span class="mtasks">${[...Array(m.tasks)].map((_, i) => `<span class="mt">${m.tokens && m.tokens[i] ? `<i>${K.tokenLabel(m.tokens[i])}</i>` : ''}</span>`).join('')}</span>${m.special === 'nonine' ? noNine() : ''}`;
+  if (!m.tasks) return m.special === 'nonine' ? noNine('big') : (SPECIAL_PIC[m.special] || '');
+  return `<span class="mtasks${m.tasks > 8 ? ' many' : ''}">${[...Array(m.tasks)].map((_, i) => `<span class="mt">${m.tokens && m.tokens[i] ? `<i>${K.tokenLabel(m.tokens[i])}</i>` : ''}</span>`).join('')}</span>${m.special === 'nonine' ? noNine() : ''}`;
 }
 // What the task tokens on this mission mean, in words.
 function tokenText(tokens) {
@@ -605,28 +628,30 @@ function missionBrief(n, log = {}) {
   return `<div class="mbtop"><span class="mnum">${n}</span><div><b>${esc(missionTitle(n))}</b>${e ? `<small>${e.done ? '✓ Done' : 'Not done yet'} · ${e.attempts} attempt${e.attempts === 1 ? '' : 's'}</small>` : ''}</div></div>
     <div class="mpic">${missionPic(n)}</div><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
 }
-// The mission picker: tabs of ten, a tile for each mission, and the full briefing of the picked one.
+// The mission picker: a scrolling grid with a tile for each mission, and the full briefing of the picked one.
 function missionPicker(box, { sel = 1, reached = K.LAST_MISSION, log = {}, onPick = () => {} }) {
-  let tab = Math.floor((sel - 1) / 10);
   const tile = (n) => {
     const m = K.MISSIONS[n], done = log[n]?.done, locked = n > reached;
     const extra = [m.special && m.tasks ? SPECIAL_NAME[m.special] : '', m.dead ? 'Dead zone' : '', m.disrupt ? 'Radio down' : ''].filter(Boolean);
     return `<button class="mtile${n === sel ? ' sel' : ''}${done ? ' done' : ''}" data-mis="${n}" aria-pressed="${n === sel}" aria-label="Mission ${n}: ${esc([missionTitle(n), ...extra].join(', '))}${done ? ', done' : ''}${locked ? ', not reached yet' : ''}" ${locked ? 'disabled' : ''}><span class="tn">${n}${done ? ' <u>✓</u>' : ''}</span><span class="tp">${missionPic(n)}</span>${extra.length && m.special !== 'nonine' ? '<span class="tx" aria-hidden="true"></span>' : ''}</button>`;
   };
-  const draw = () => {
-    box.innerHTML = `<div class="mtabs">${[0, 1, 2, 3, 4].map((t) => `<button data-tab="${t}" class="${t === tab ? 'on' : ''}" aria-pressed="${t === tab}" ${t * 10 + 1 > reached ? 'disabled' : ''}>${t * 10 + 1}-${t * 10 + 10}</button>`).join('')}</div>
-      <div class="mgrid">${[...Array(10)].map((_, i) => tile(tab * 10 + i + 1)).join('')}</div>
-      <div class="mkey"><span><i class="tx"></i> extra rule &nbsp; <i class="tk"></i> set order</span><button data-rand>Surprise me</button></div>
-      <div class="mbrief" aria-live="polite">${missionBrief(sel, log)}</div>`;
-    box.querySelectorAll('[data-tab]').forEach((b) => (b.onclick = () => { tab = +b.dataset.tab; draw(); }));
-    box.querySelectorAll('[data-mis]').forEach((b) => (b.onclick = () => choose(+b.dataset.mis)));
-    box.querySelector('[data-rand]').onclick = () => {
-      const open = [...Array(Math.min(reached, K.LAST_MISSION))].map((_, i) => i + 1).filter((n) => n !== sel);
-      if (open.length) choose(open[Math.floor(Math.random() * open.length)]);
-    };
+  box.innerHTML = `<div class="mgrid" tabindex="-1">${[...Array(K.LAST_MISSION)].map((_, i) => tile(i + 1)).join('')}</div>
+    <div class="mkey"><span><i class="tx"></i> extra rule &nbsp; <i class="tk"></i> set order</span><button data-rand>Surprise me</button></div>
+    <div class="mbrief" aria-live="polite">${missionBrief(sel, log)}</div>`;
+  const grid = box.querySelector('.mgrid');
+  const show = (smooth) => { const t = grid.querySelector('.mtile.sel'); grid.scrollTo({ top: t.offsetTop - (grid.clientHeight - t.offsetHeight) / 2, behavior: smooth && !reduce() ? 'smooth' : 'auto' }); };
+  const choose = (n) => {
+    sel = n;
+    grid.querySelectorAll('.mtile').forEach((t) => { const on = +t.dataset.mis === n; t.classList.toggle('sel', on); t.setAttribute('aria-pressed', on); });
+    box.querySelector('.mbrief').innerHTML = missionBrief(n, log);
+    onPick(n);
   };
-  const choose = (n) => { sel = n; tab = Math.floor((n - 1) / 10); draw(); onPick(n); };
-  draw();
+  grid.querySelectorAll('[data-mis]').forEach((b) => (b.onclick = () => choose(+b.dataset.mis)));
+  box.querySelector('[data-rand]').onclick = () => {
+    const open = [...Array(Math.min(reached, K.LAST_MISSION))].map((_, i) => i + 1).filter((n) => n !== sel);
+    if (open.length) { choose(open[Math.floor(Math.random() * open.length)]); show(true); }
+  };
+  show(false);
 }
 function starfield(k = 70) {
   let s = '';

@@ -232,16 +232,12 @@ html.idle .crocket { animation: none; }
 .cnew .testrow small { display: block; color: var(--mut); }
 @media (prefers-reduced-motion: reduce) { .cfield i, .crocket, .csat { animation: none; } }
 
-/* mission picker: tabs of ten, tiles, and the full briefing */
-.mtabs { display: flex; gap: 4px; padding: 4px; border-radius: 12px; background: rgba(0, 0, 0, .28); }
-.mtabs button { flex: 1; min-height: 40px; padding: 0 2px; border: 0; border-radius: 9px; background: transparent; color: var(--mut); font: 600 14px Oswald, sans-serif; white-space: nowrap; }
-.mtabs button.on { background: #2b3791; color: #fff; }
-.mtabs button:disabled { opacity: .35; }
-.mgrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; margin: 10px 0 6px; }
+/* mission picker: a scrolling grid of tiles and the full briefing */
+.mgrid { display: grid; grid-template-columns: repeat(5, minmax(0, 1fr)); gap: 7px; position: relative; max-height: 322px; overflow-y: auto; padding: 8px; border-radius: 14px; background: rgba(0, 0, 0, .28); margin: 6px 0; outline: 0; }
 .mtile { position: relative; display: flex; flex-direction: column; height: 82px; padding: 5px 4px; border: 2px solid transparent; border-radius: 12px; background: linear-gradient(#1b2463, #111745); color: var(--ink); font: inherit; box-shadow: 0 2px 6px rgba(0, 0, 0, .35); }
 .mtile.sel { border-color: var(--gold); background: linear-gradient(#2c3a94, #1a2260); }
 .mtile:disabled { opacity: .35; }
-.mtile .tn { font: 600 14px/1 Oswald, sans-serif; text-align: left; padding-left: 2px; }
+.mtile .tn { position: absolute; left: 5px; top: 6px; font: 600 14px/1 Oswald, sans-serif; }
 .mtile .tn u { text-decoration: none; color: #8af0a8; }
 .mtile .tp { flex: 1; min-height: 0; display: flex; align-items: center; justify-content: center; gap: 4px; }
 .tx { display: inline-block; width: 8px; height: 8px; border-radius: 50%; background: #ff8f7d; }
@@ -253,8 +249,6 @@ html.idle .crocket { animation: none; }
 .mtile .mtasks { gap: 3px; max-width: 54px; }
 .mtile .mt { width: 8px; height: 12px; border-radius: 2px; }
 .mtile .mt i { inset: 0; min-width: 0; width: auto; height: auto; padding: 0; border-radius: 2px; font-size: 0; box-shadow: none; background: #8f83f5; }
-.msym { font: 600 30px Oswald, sans-serif; color: var(--gold); letter-spacing: .04em; white-space: nowrap; }
-.mtile .msym { font-size: 16px; letter-spacing: 0; }
 .nonine { width: 38px; height: 38px; flex: none; }
 .nonine.big { width: 58px; height: 58px; }
 .mtile .nonine { width: 24px; height: 24px; }
@@ -279,3 +273,8 @@ html.idle .crocket { animation: none; }
 .sheet .cpick h3 { color: var(--gold); }
 .cpick .mgo { position: sticky; bottom: 0; padding: 8px 0 4px; background: #0b0f2c; }
 .cpick .mgo .cbtn { width: 100%; }
+.mart { display: block; width: 96px; height: 70px; }
+.mart text { font-family: Oswald, sans-serif; font-weight: 600; }
+.mtile .mart { width: 54px; height: 40px; max-width: 100%; }
+.mtile .mtasks.many { gap: 3px 2px; max-width: 46px; }
+.mtile .many .mt { width: 7px; }
