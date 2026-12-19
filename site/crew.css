@@ -458,7 +458,7 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .sp-tl .cfront > .ctricks { transform: rotate(-135deg); }
 .sp-tr .cfront > .ctricks { transform: rotate(135deg); }
 /* the last trick, in a loose pile in the lower left of the table */
-.clast { position: absolute; left: 10px; top: calc(50% + 24% + 4px); width: 110px; height: 120px; pointer-events: none; }
+.clast { position: absolute; left: 10px; top: calc(50% + 24% + 4px); width: 118px; height: 128px; cursor: pointer; z-index: 2; }
 .clastcap { position: absolute; left: 0; right: 0; top: -14px; text-align: center; font: 600 10.5px/1.2 'Source Sans 3', sans-serif; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .clastcard { position: absolute; left: 50%; top: 50%; width: 46px; height: 64px; margin: -32px 0 0 -23px; }
 .clastcard .ccard { box-shadow: 0 3px 8px rgba(0, 0, 0, .55); }
@@ -466,3 +466,13 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .ctable.n3 .clast { top: calc(53% + 22% + 6px); }
 .ccommcard.pending .ccard { box-shadow: 0 0 0 2.5px var(--gold), 0 0 16px rgba(240, 189, 42, .55); animation: cpend 1.4s ease-in-out infinite; }
 .cme > .castro { right: -2px; height: 62px; } .cpanel .crow2 .cbtn { position: relative; z-index: 9; }
+/* big values on the last trick pile, and the enlarged view */
+.clastv { position: absolute; left: 50%; top: 50%; min-width: 24px; height: 24px; padding: 0 4px; border-radius: 12px; background: rgba(7, 10, 31, .82); color: #fff; font: 600 16px/24px Oswald, sans-serif; text-align: center; box-shadow: 0 0 0 1.5px rgba(255, 255, 255, .7); z-index: 20; }
+.clastv { box-shadow: 0 0 0 2px #fff, 0 2px 5px rgba(0, 0, 0, .6); }
+.clastv.v-p { background: #d93d93; } .clastv.v-b { background: #2c78d0; } .clastv.v-g { background: #2a9b57; } .clastv.v-y { background: #f0bd2a; color: #3a2a00; } .clastv.v-r { background: #2a2e55; color: #f0bd2a; }
+.clastv.won { box-shadow: 0 0 0 2px #fff, 0 0 0 4.5px var(--gold), 0 2px 6px rgba(0, 0, 0, .6); }
+.clastcard .ccard .csym { opacity: .35; }
+.clastrow { display: flex; justify-content: center; gap: 10px; flex-wrap: wrap; margin: 6px 0 14px; }
+.clastone { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 600 12px/1.2 'Source Sans 3', sans-serif; color: var(--mut); }
+.clastone.won { color: var(--gold); }
+.clastone.won .ccard { box-shadow: 0 0 0 3px var(--gold), 0 6px 14px rgba(0, 0, 0, .5); }

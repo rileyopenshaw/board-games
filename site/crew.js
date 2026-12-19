@@ -255,15 +255,32 @@ const PILE_DIR = { top: [0, -1], left: [-1, 0], right: [1, 0], me: [0, 1], tl: [
 function pileSpot(seat, card) {
   let h = 0; for (const ch of card) h = (h * 31 + ch.charCodeAt(0)) % 9973;
   const [dx, dy] = PILE_DIR[spot(seat)] || [0, 0];
-  return { x: dx * 22 + ((h % 7) - 3) * 1.6, y: dy * 19 + (((h >> 3) % 7) - 3) * 1.4, r: ((h % 23) - 11) * 1.3 };
+  return { x: dx * 26 + ((h % 5) - 2) * 1.2, y: dy * 22 + (((h >> 3) % 5) - 2) * 1.1, r: ((h % 13) - 6) * 0.9 };
 }
 function lastTrickHTML() {
   const last = M().history[M().history.length - 1];
   const cards = last ? last.cards.map((x, i) => {
     const p = pileSpot(x.seat, x.card);
+    // A big number on each card so the values read at a glance, even where cards overlap.
     return `<div class="clastcard${x.seat === last.winner ? ' won' : ''}" style="transform:translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) rotate(${p.r.toFixed(1)}deg);z-index:${i + 1}">${cardHTML(x.card, 'sm')}</div>`;
+  }).join('') + last.cards.map((x) => {
+    // The value badges sit on the outer edge of each card, above the whole pile, so none is hidden.
+    const p = pileSpot(x.seat, x.card), [dx, dy] = PILE_DIR[spot(x.seat)] || [0, 0];
+    return `<b class="clastv v-${K.suitOf(x.card)}${x.seat === last.winner ? ' won' : ''}" style="transform:translate(calc(-50% + ${(p.x + dx * 14).toFixed(1)}px),calc(-50% + ${(p.y + dy * 18).toFixed(1)}px))">${K.valOf(x.card)}</b>`;
   }).join('') : '';
-  return `<div class="clast" id="clast">${last ? `<span class="clastcap">Last trick · ${esc(seatName(last.winner))}</span>` : ''}${cards}</div>`;
+  return `<div class="clast" id="clast" role="button" aria-label="Show the last trick">${last ? `<span class="clastcap">Last trick · ${esc(seatName(last.winner))}</span>` : ''}${cards}</div>`;
+}
+// Tap the pile to see the last trick laid out large, each card by its player's name.
+function showLastTrick() {
+  const last = M().history[M().history.length - 1];
+  if (!last) return;
+  const el = document.createElement('div');
+  el.className = 'cbrief clastbig';
+  el.innerHTML = `<div class="cbbox"><div class="cbkick">Last trick</div><div class="clastrow">${last.cards.map((x) => `<div class="clastone${x.seat === last.winner ? ' won' : ''}">${cardHTML(x.card)}<span>${esc(seatName(x.seat))}${x.seat === last.winner ? ' won it' : ''}</span></div>`).join('')}</div><button class="cbtn" id="cbgo">Close</button></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.querySelector('#cbgo').onclick = close;
+  el.onclick = (ev) => { if (ev.target === el) close(); };
 }
 function renderTable() {
   const m = M(), el = document.getElementById('ctable');
@@ -292,6 +309,7 @@ function renderTable() {
   ring.insertAdjacentHTML('afterend', `${others.map(seatHTML).join('')}<div class="ccenter" id="ccenter">${center}</div>${lastTrickHTML()}<div class="cme" id="cme"></div>`);
   renderMe();
   el.querySelectorAll('[data-pi]').forEach((t) => (t.onclick = () => tapPool(+t.dataset.pi)));
+  const pile = document.getElementById('clast'); if (pile) pile.onclick = showLastTrick;
 }
 function toggleTalk() { st.mode = st.mode === 'comm' ? null : 'comm'; st.sel = null; renderMe(); renderPanel(); renderHand(); }
 function renderMe() {
