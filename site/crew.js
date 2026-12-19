@@ -317,10 +317,12 @@ function tapPool(i) {
 function pickMission() {
   const crew = st.row.crew_id;
   const reached = st.crewReached || 50;
-  C.openSheet(`<h3>Pick a mission</h3><div class="cmgrid">${[...Array(K.LAST_MISSION)].map((_, i) => `<button class="cmb" data-m="${i + 1}" ${crew && i + 1 > reached ? 'disabled' : ''}>${i + 1}</button>`).join('')}</div>`, (s) => {
-    s.querySelectorAll('[data-m]').forEach((b) => (b.onclick = () => { C.closeSheet(); send({ t: 'again', mission: +b.dataset.m }); }));
+  C.openSheet(`<div class="cpick"><h3>Pick a mission</h3>${missionScroller(M().mission, crew ? reached : K.LAST_MISSION, st.crewLog || {})}</div>`, (s) => {
+    s.querySelectorAll('[data-mis]').forEach((b) => (b.onclick = () => { C.closeSheet(); send({ t: 'again', mission: +b.dataset.mis }); }));
+    const sel = s.querySelector('.mcard.sel');
+    if (sel) s.querySelector('#mscroll').scrollLeft = sel.offsetLeft - 20;
   });
-  if (crew && !st.crewReached) C.sb.from('crew_crews').select('progress').eq('id', crew).single().then(({ data }) => { if (data && st) { st.crewReached = data.progress.reached; pickMission(); } });
+  if (crew && !st.crewReached) C.sb.from('crew_crews').select('progress').eq('id', crew).single().then(({ data }) => { if (data && st) { st.crewReached = data.progress.reached; st.crewLog = data.progress.log; pickMission(); } });
 }
 function missionSheet() {
   const m = M();
@@ -555,6 +557,28 @@ function banner(text, win) {
 }
 
 // ================================================================ lobby
+// A short name for each special mission, for the mission cards.
+const SPECIAL_NAME = {
+  sick: 'One crew member is sick', ones1: 'Win a trick with a one', mute: 'Radio silence for one', swap: 'Steal a card',
+  rockets: 'Every rocket wins', nonine: 'No nines', decision: 'One takes it all', swaptokens: 'Swap two tokens',
+  cdist: 'Commander hands out tasks', ones2: 'Two ones win', balance: 'Keep it even', one: 'Exactly one trick',
+  balancecmd: 'Commander first and last', movetoken: 'Move a token', firstlast: 'First and last only',
+  rocketsorder: 'Rockets in order', pink: 'All the pinks', omegalast: 'Omega in the last trick', fourlast: 'First four, then the last',
+};
+function missionCard(n, sel, locked, done) {
+  const m = K.MISSIONS[n];
+  const title = SPECIAL_NAME[m.special] || `${m.tasks} task${m.tasks > 1 ? 's' : ''}`;
+  // A little picture of what the mission asks: its task cards (with their tokens), or a symbol.
+  let pic = '';
+  if (m.tasks) pic = `<div class="mtasks">${[...Array(m.tasks)].map((_, i) => `<span class="mt">${m.tokens && m.tokens[i] ? `<i>${K.tokenLabel(m.tokens[i])}</i>` : ''}</span>`).join('')}</div>`;
+  else pic = `<div class="msym">${{ ones1: '1', ones2: '1 1', rockets: '🚀', rocketsorder: '1 2 3 4', nonine: '9', pink: '●', balance: '⚖', balancecmd: '⚖', sick: '✚', one: '1×', firstlast: '⇤ ⇥', fourlast: '4 + 1' }[m.special] || '★'}</div>`;
+  const flags = [m.dead ? 'Dead zone' : '', m.disrupt ? `Radio from trick ${m.disrupt}` : '', m.tasks && m.special ? SPECIAL_NAME[m.special] : ''].filter(Boolean);
+  const text = K.missionText(n).filter((t) => !/^\d+ tasks?$/.test(t) && !t.startsWith('Task tokens') && !t.startsWith('Dead zone') && !t.startsWith('Disruption'))[0] || (m.tokens ? 'Win the tasks in the order their tokens show.' : 'Each task must be won by whoever took it.');
+  return `<button class="mcard${sel ? ' sel' : ''}${locked ? ' locked' : ''}" data-mis="${n}" ${locked ? 'disabled' : ''}><span class="mnum">${n}</span>${done ? '<span class="mdone">✓</span>' : ''}<div class="mpic">${pic}</div><b>${esc(m.tasks && m.special ? `${m.tasks} tasks` : title)}</b>${flags.length ? `<em>${esc(flags.join(' · '))}</em>` : ''}<small>${esc(text)}</small></button>`;
+}
+function missionScroller(sel, reached = K.LAST_MISSION, log = {}) {
+  return `<div class="mscroll" id="mscroll">${[...Array(K.LAST_MISSION)].map((_, i) => missionCard(i + 1, i + 1 === sel, i + 1 > reached, log[i + 1]?.done)).join('')}</div>`;
+}
 function starfield(k = 70) {
   let s = '';
   let seed = 7;
@@ -607,17 +631,16 @@ export async function crewLobby(ctx) {
       <div class="cmode"><button class="on" data-mode="campaign">New crew<small>Missions 1 to 50 in order</small></button><button data-mode="quick">Quick game<small>Any mission</small></button></div>
       <div class="sub">Pick 2 or 3 friends</div><div class="fchips">${friends.map((p) => `<button class="fchip" data-f="${p.id}">${esc(p.name)}</button>`).join('')}</div>
       <div id="campopts"><input class="cin" id="cname" maxlength="40" placeholder="Crew name (optional)"></div>
-      <div id="quickopts" hidden><div class="steprow"><span>Mission</span><div class="step"><button id="qminus">-</button><span id="qn">1</span><button id="qplus">+</button></div></div></div>
+      <div id="quickopts" hidden><div class="sub">Pick a mission</div>${missionScroller(1)}</div>
       <button class="cbtn" id="invite" disabled>Send invites</button>
-      <div class="testrow"><div><b>Test table</b><small>Play every seat yourself</small></div>
-        <div class="step"><button id="tminus">-</button><span id="tn">4</span><button id="tplus">+</button></div>
-        <div class="step"><button id="tmminus">-</button><span id="tm">M1</span><button id="tmplus">+</button></div><button class="cbtn ghost" id="test">Start</button></div>
+      <div class="testrow"><div><b>Test table</b><small>Play every seat yourself: <span id="tmis">mission 1</span> (pick it under Quick game)</small></div>
+        <div class="step"><button id="tminus">-</button><span id="tn">4</span><button id="tplus">+</button></div><button class="cbtn ghost" id="test">Start</button></div>
     </div></div></div>
     </div></div>`;
   window.scrollTo(0, 0);
   const ng = document.getElementById('newgame'), nbody = document.getElementById('newbody');
   ng.onclick = () => { const open = !nbody.classList.contains('open'); nbody.classList.toggle('open', open); ng.setAttribute('aria-expanded', open); };
-  let mode = 'campaign', qm = 1, tn = 4, tm = 1;
+  let mode = 'campaign', qm = 1, tn = 4;
   const pick = new Set();
   const inv = document.getElementById('invite');
   const sync = () => { inv.disabled = pick.size < 2; inv.textContent = pick.size >= 2 ? `Send ${pick.size} invites` : 'Pick 2 or 3 friends'; };
@@ -627,6 +650,14 @@ export async function crewLobby(ctx) {
     document.querySelectorAll('[data-mode]').forEach((x) => x.classList.toggle('on', x === b));
     document.getElementById('campopts').hidden = mode !== 'campaign';
     document.getElementById('quickopts').hidden = mode !== 'quick';
+    if (mode === 'quick') centreMission();
+  }));
+  // The mission cards: tap one to pick it (for a quick game and for the test table).
+  const centreMission = () => { const s = document.querySelector('.mcard.sel'); if (s) document.getElementById('mscroll').scrollLeft = s.offsetLeft - 20; };
+  document.querySelectorAll('[data-mis]').forEach((b) => (b.onclick = () => {
+    qm = +b.dataset.mis;
+    document.querySelectorAll('[data-mis]').forEach((x) => x.classList.toggle('sel', x === b));
+    document.getElementById('tmis').textContent = 'mission ' + qm;
   }));
   document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => {
     const id = b.dataset.f;
@@ -635,16 +666,14 @@ export async function crewLobby(ctx) {
     sync();
   }));
   const stepper = (minus, plus, get, set, lo, hi, show) => { document.getElementById(minus).onclick = () => { set(Math.max(lo, get() - 1)); show(); }; document.getElementById(plus).onclick = () => { set(Math.min(hi, get() + 1)); show(); }; };
-  stepper('qminus', 'qplus', () => qm, (v) => (qm = v), 1, 50, () => (document.getElementById('qn').textContent = qm));
   stepper('tminus', 'tplus', () => tn, (v) => (tn = v), 3, 4, () => (document.getElementById('tn').textContent = tn));
-  stepper('tmminus', 'tmplus', () => tm, (v) => (tm = v), 1, 50, () => (document.getElementById('tm').textContent = 'M' + tm));
   const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { C.toast(e.message); btn.disabled = false; } };
   inv.onclick = () => busy(inv, async () => {
     await call('create', mode === 'campaign' ? { invite: [...pick], campaign: true, name: document.getElementById('cname').value } : { invite: [...pick], mission: qm });
     C.toast('Invites sent.'); crewLobby(C);
   });
   const tb = document.getElementById('test');
-  tb.onclick = () => busy(tb, async () => { const r = await call('create', { test: tn, mission: tm }); location.hash = '#crew/' + r.game.id; });
+  tb.onclick = () => busy(tb, async () => { const r = await call('create', { test: tn, mission: qm }); location.hash = '#crew/' + r.game.id; });
   document.querySelectorAll('[data-yes]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('answer', { gameId: b.dataset.yes, accept: true }); if (r.game.status === 'active') location.hash = '#crew/' + r.game.id; else { C.toast('You are in. The mission starts when everyone has answered.'); crewLobby(C); } })));
   document.querySelectorAll('[data-no]').forEach((b) => (b.onclick = () => busy(b, async () => { await call('answer', { gameId: b.dataset.no, accept: false }); crewLobby(C); })));
   document.querySelectorAll('[data-start]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('start', { gameId: b.dataset.start }); location.hash = '#crew/' + r.game.id; })));
