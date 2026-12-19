@@ -58,7 +58,7 @@ export function missionText(n) {
   if (m.tasks) parts.push(`${m.tasks} task${m.tasks > 1 ? 's' : ''}`);
   const extra = {
     sick: 'One crew member is sick. The commander asks everyone how they feel, then picks another crew member who must not win a single trick.',
-    ones1: 'A colour card with a value of one must win a trick.',
+    ones1: 'A color card with a value of one must win a trick.',
     mute: 'The commander picks a crew member who must not communicate this mission.',
     swap: 'After the first trick, everyone takes a random card from the crew member on their right.',
     rockets: 'The crew must win a trick with each of the four rockets.',
@@ -66,7 +66,7 @@ export function missionText(n) {
     decision: 'The tasks lie face down. The commander asks everyone if they are up for it, then picks another crew member to take on every task.',
     swaptokens: 'Before the tasks are taken, the commander may swap two task tokens.',
     cdist: 'Task by task, the commander asks who wants it, then hands it out. Nobody may end up with two tasks more than anyone else.',
-    ones2: 'Two tricks must each be won with a colour one.',
+    ones2: 'Two tricks must each be won with a color one.',
     balance: 'At no time may a crew member have won two tricks more than another.',
     one: 'The commander asks everyone if they are up for it, then picks another crew member who must win exactly one trick, and not with a rocket.',
     balancecmd: 'The commander must win the first and the last trick, and at no time may a crew member have won two tricks more than another.',
@@ -382,7 +382,7 @@ function comm(game, seat, { card }) {
   const { pub } = game;
   if (!canComm(pub, seat)) fail(pub.roles.mute === seat ? 'You must not communicate this mission.' : 'You cannot communicate right now.');
   const pos = commPos(game.hands[seat], card);
-  if (!pos) fail(isRocket(card) ? 'Rockets can never be communicated.' : 'You can only communicate your highest, lowest or only card of a colour.');
+  if (!pos) fail(isRocket(card) ? 'Rockets can never be communicated.' : 'You can only communicate your highest, lowest or only card of a color.');
   log(pub, { t: 'comm', seat, card, pos: MISSIONS[pub.mission].dead ? 'hidden' : pos });
 }
 function distress(game, seat, { dir }) {
@@ -515,7 +515,7 @@ function checkSpecial(game, top) {
     case 'ones1': case 'ones2': {
       const need = sp === 'ones1' ? 1 : 2;
       const got = h.filter((x) => !isRocket(x.by) && valOf(x.by) === 1).length;
-      if (got < need && got + colorOnesLeft() < need) return need === 1 ? 'No colour one can win a trick any more.' : 'Two colour ones can no longer each win a trick.';
+      if (got < need && got + colorOnesLeft() < need) return need === 1 ? 'No color one can win a trick any more.' : 'Two color ones can no longer each win a trick.';
       break;
     }
     case 'rockets': case 'rocketsorder': {

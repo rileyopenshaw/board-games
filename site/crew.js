@@ -270,7 +270,7 @@ function renderPanel() {
       const tools = [];
       if (K.canComm(m, me)) tools.push(`<button class="cbtn sm ${st.mode === 'comm' ? '' : 'ghost'}" id="commbtn">${st.mode === 'comm' ? 'Cancel' : 'Communicate'}</button>`);
       if (K.canDistress(m)) tools.push(`<button class="cbtn sm ghost" id="sosbtn">${st.mode === 'sos' ? 'Cancel' : 'Distress signal'}</button>`);
-      if (st.mode === 'comm') h = `<p>Pick a card to show the crew: your highest, lowest or only card of a colour. Not a rocket.${K.MISSIONS[m.mission].dead ? ' Dead zone: they will not see which.' : ''}</p>`;
+      if (st.mode === 'comm') h = `<p>Pick a card to show the crew: your highest, lowest or only card of a color. Not a rocket.${K.MISSIONS[m.mission].dead ? ' Dead zone: they will not see which.' : ''}</p>`;
       else if (st.mode === 'sos') h = `<p>Send a distress signal? Everyone passes one card the same way.${m.distress ? '' : ' It adds one attempt to this mission.'}</p><div class="crow2"><button class="cbtn" data-sos="1">Pass left</button><button class="cbtn" data-sos="-1">Pass right</button></div>`;
       else if (m.turn === me) h = `<p>${m.trick.length ? 'Tap a card, then tap it again to play it.' : 'You lead: tap a card, then tap it again to play it.'}</p>`;
       if (tools.length) h += `<div class="ctools">${tools.join('')}</div>`;
@@ -328,7 +328,7 @@ function missionSheet() {
   const m = M();
   C.openSheet(`<div class="cms"><h3>Mission ${m.mission}</h3><ul>${K.missionText(m.mission).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
     <p class="muted">Attempt ${m.attempt}. ${m.distress ? 'Distress signal active: each attempt may start by passing a card.' : ''}</p>
-    <h3>How a trick works</h3><ul><li>Follow the colour that was led if you can. Otherwise play anything.</li><li>The highest card of the led colour wins, unless a rocket was played: the highest rocket always wins.</li><li>Win a trick holding your task card to complete that task. If anyone else wins it, the mission fails.</li><li>Once per attempt you may communicate one colour card before a trick: your highest, lowest or only card of that colour.</li></ul></div>`);
+    <h3>How a trick works</h3><ul><li>Follow the color that was led if you can. Otherwise play anything.</li><li>The highest card of the led color wins, unless a rocket was played: the highest rocket always wins.</li><li>Win a trick holding your task card to complete that task. If anyone else wins it, the mission fails.</li><li>Once per attempt you may communicate one color card before a trick: your highest, lowest or only card of that color.</li></ul></div>`);
 }
 
 // ---------------------------------------------------------------- your hand
