@@ -163,14 +163,15 @@ const radioUp = (m = M()) => { const d = K.MISSIONS[m.mission].disrupt; return !
 // A communicated card lies in front of its player with their token on it.
 function commCardHTML(s) {
   const c = M().crew[s];
-  if (!c.comm || c.comm.played) return '';
-  const pos = c.comm.pos;
-  return `<div class="ccommcard">${cardHTML(c.comm.card, 'cm')}<span class="radio ${pos === 'hidden' ? 'red at-only' : `green at-${pos}`}" title="${pos === 'hidden' ? 'Dead zone: placed face down' : `Their ${pos === 'only' ? 'only' : pos === 'top' ? 'highest' : 'lowest'} card of this color`}"></span></div>`;
+  if (!c.comm) return '';
+  const pos = c.comm.pos, played = c.comm.played;
+  // Once played it stays where it was, faded and marked, so the crew still remembers what was said.
+  return `<div class="ccommcard${played ? ' played' : ''}" title="${played ? 'Communicated, already played' : ''}">${cardHTML(c.comm.card, 'cm')}<span class="radio ${pos === 'hidden' ? 'red at-only' : `green at-${pos}`}" title="${pos === 'hidden' ? 'Dead zone: placed face down' : `Their ${pos === 'only' ? 'only' : pos === 'top' ? 'highest' : 'lowest'} card of this color`}"></span>${played ? '<span class="cplayed">Played</span>' : ''}</div>`;
 }
 // The communication token next to a name: green while they still can, faded red once used, none while it sits on a card.
 function radioHTML(s) {
   const m = M(), c = m.crew[s];
-  if (c.comm && !c.comm.played) return '';
+  if (c.comm) return '';
   if (m.roles.mute === s) return '';
   if (c.commUsed) return '<span class="radio red used" title="Has communicated"></span>';
   if (!radioUp(m)) return '';
@@ -197,9 +198,9 @@ function isWaiting(s) { return st.shown === st.pub.seq && K.waitingOn(M()).inclu
 function seatHTML(s) {
   const c = M().crew[s];
   return `<div class="cseat sp-${spot(s)}${isWaiting(s) ? ' turn' : ''}" data-seat="${s}">
-    <div class="cwho"><div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${esc(seatName(s))}</b>${radioHTML(s)}</div>
+    <div class="cwho"><div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${esc(seatName(s))}</b></div>
     ${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>
-    <div class="cset"><div class="cfront">${astroHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}</div>
+    <div class="cset"><div class="cfront">${astroHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}${radioHTML(s)}</div>
   </div>`;
 }
 // The words over the task cards while they are handed out.
@@ -650,7 +651,7 @@ async function animate(e) {
     case 'comm': {
       const from = e.seat === st.view ? handCardRect(e.card) || backsRect(e.seat) : backsRect(e.seat);
       // The card lands in front of them, then their token drops onto it.
-      const tok = seatEl(e.seat)?.querySelector('.cplate .radio'), tr = rectOf(tok), fr = rectOf(seatEl(e.seat)?.querySelector('.cfront'));
+      const tok = [...(seatEl(e.seat)?.querySelectorAll('.radio') || [])].find((r) => !r.closest('.ccommcard')), tr = rectOf(tok), fr = rectOf(seatEl(e.seat)?.querySelector('.cfront'));
       const f = await fly(cardHTML(e.card, 'cm'), from, fr ? { left: fr.left + fr.width / 2 - 19, top: fr.top + fr.height / 2 - 27, width: 38, height: 54 } : null, { ms: 620 });
       if (tok) tok.style.visibility = 'hidden';
       apply(); done(f);
