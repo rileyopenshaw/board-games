@@ -338,3 +338,9 @@ body.increw, body.increw * { touch-action: manipulation; }
 .cbhow li { margin: 4px 0; }
 .cbbox #cbgo { width: 100%; }
 .cset .castro { transform: rotate(calc(var(--rot) * -1)); margin: 0 2px; }
+
+/* a move waiting for End turn */
+.ctask.gone { visibility: hidden; }
+.cslotcard.pending .ccard, .ctask.pending { box-shadow: 0 0 0 2.5px var(--gold), 0 0 16px rgba(240, 189, 42, .55); animation: cpend 1.4s ease-in-out infinite; }
+@keyframes cpend { 50% { box-shadow: 0 0 0 2.5px rgba(240, 189, 42, .45), 0 0 6px rgba(240, 189, 42, .2); } }
+html.idle .cslotcard.pending .ccard, html.idle .ctask.pending { animation: none; }

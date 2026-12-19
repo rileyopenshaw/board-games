@@ -209,6 +209,7 @@ function poolCap() {
   let t = '';
   if (m.phase === 'draft') {
     if (m.turn !== st.view || !idle()) t = `${esc(seatName(m.turn))} is choosing a task`;
+    else if (st.pending) t = 'Press End turn to keep it';
     else if (st.poolSel != null) { const x = m.pool[st.poolSel]; t = `Tap again to take ${x && x.card ? 'the ' + esc(K.cardName(x.card)) : 'it'}`; }
     else t = 'Your pick: tap a task';
   } else if (m.phase === 'ask' || m.phase === 'choose') t = 'Tasks for this mission';
@@ -236,12 +237,13 @@ function renderTable() {
   const slots = [...Array(N()).keys()].map((s) => `<div class="cslot sl-${spot(s)}" data-slot="${s}"></div>`).join('');
   if (['play', 'over', 'pass'].includes(m.phase)) {
     center = slots + m.trick.map((x, i) => `<div class="cslotcard sl-${spot(x.seat)}" style="z-index:${i + 1}">${cardHTML(x.card, 'tr')}</div>`).join('');
+    if (st.pending?.t === 'play') center += `<div class="cslotcard sl-me pending" style="z-index:9">${cardHTML(st.pending.card, 'tr')}</div>`;
     if (m.phase === 'play' && !m.trick.length && m.history.length) center += `<div class="cnote">Trick ${m.trickNo + 1} of ${m.totalTricks}</div>`;
     if (m.phase === 'play' && !m.trick.length && !m.history.length) center += `<div class="cnote">${esc(seatName(m.turn))} leads the first trick</div>`;
   } else {
     // Before play: the task cards wait in the middle.
     const pick = st.mode === 'tweak' ? st.picks : m.phase === 'draft' && st.poolSel != null ? [st.poolSel] : [];
-    center = slots + `<div class="cpool">${poolCap()}${m.pool.map((t, i) => taskHTML(t, `${pick.includes(i) ? 'picked' : ''}${m.phase === 'cask' && i === 0 ? ' up' : ''}`, i)).join('')}</div>`;
+    center = slots + `<div class="cpool">${poolCap()}${m.pool.map((t, i) => taskHTML(t, `${st.pending?.t === 'take' && st.pending.i === i ? 'gone ' : ''}${pick.includes(i) ? 'picked' : ''}${m.phase === 'cask' && i === 0 ? ' up' : ''}`, i)).join('')}</div>`;
     if (!m.pool.length && m.phase === 'ask') center += `<div class="cnote">${esc(seatName(m.commander))} is asking the crew</div>`;
   }
   el.className = `ctable n${N()}`;
@@ -258,7 +260,8 @@ function renderMe() {
   if (!el) return;
   el.className = `cme${isWaiting(s) ? ' turn' : ''}`;
   // Your own seat sits at the bottom of the table; your hand is below it.
-  el.innerHTML = `<div class="cfront">${astroHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>
+  const extra = st.pending?.t === 'take' && M().pool[st.pending.i] ? taskHTML(M().pool[st.pending.i], 'sm pending') : '';
+  el.innerHTML = `<div class="cfront">${astroHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
     <div class="cwho"><div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${mySeats().length > 1 ? esc(seatName(s)) : 'You'}</b>${radioHTML(s)}</div>${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>`;
 }
 
@@ -283,6 +286,7 @@ function statusLine() {
 }
 
 // ---------------------------------------------------------------- your panel
+const confirmHTML = (q) => `<p>${q}</p><div class="crow2"><button class="cbtn" id="endturn">End turn</button><button class="cbtn ghost" id="undo">Take back</button></div>`;
 function renderPanel() {
   const el = document.getElementById('cpanel');
   if (!el) return;
@@ -313,7 +317,7 @@ function renderPanel() {
         h = `<p>${sp === 'swaptokens' ? 'You may swap two task tokens: tap two tasks with tokens.' : 'You may move one task token: tap a task with a token, then one without.'}</p><div class="crow2"><button class="cbtn" id="tweakok" ${st.picks.length === 2 ? '' : 'disabled'}>${sp === 'swaptokens' ? 'Swap them' : 'Move it'}</button><button class="cbtn ghost" id="tweakskip">Leave them</button></div>`;
       }
       break;
-    case 'draft': break;
+    case 'draft': if (st.pending && m.turn === me) { const x = m.pool[st.pending.i]; h = confirmHTML(`Take ${x && x.card ? 'the ' + esc(K.cardName(x.card)) : 'this task'}?`); } break;
     case 'cask':
       if (!K.cdistReady(m) && w.includes(me)) h = `<p>Do you want this task?</p><div class="crow2"><button class="cbtn" data-cans="yes">Yes</button><button class="cbtn ghost" data-cans="no">No</button></div>`;
       else if (K.cdistReady(m) && commander) h = `<p>Who gets this task?</p>${seatBtns((s) => K.canAssign(m, s), 'assign')}`;
@@ -331,6 +335,7 @@ function renderPanel() {
       if (K.canComm(m, me)) tools.push(`<button class="cbtn sm ${st.mode === 'comm' ? '' : 'ghost'}" id="commbtn">${st.mode === 'comm' ? 'Cancel' : 'Communicate'}</button>`);
       if (st.mode === 'comm') h = `<p>Pick a card to show the crew: your highest, lowest or only card of a color. Not a rocket.${K.MISSIONS[m.mission].dead ? ' Dead zone: they will not see which.' : ''}</p>`;
       else if (st.mode === 'sos') h = `<p>Send a distress signal? Everyone passes one card the same way.${m.distress ? '' : ' It adds one attempt to this mission.'}</p><div class="crow2"><button class="cbtn" data-sos="1">Pass left</button><button class="cbtn" data-sos="-1">Pass right</button></div>`;
+      else if (m.turn === me && st.pending) { h = confirmHTML(`Play the ${esc(K.cardName(st.pending.card))}?`); tools.length = 0; }
       else if (m.turn === me) h = `<p>${m.trick.length ? 'Tap a card, then tap it again to play it.' : 'You lead: tap a card, then tap it again to play it.'}</p>`;
       if (tools.length) h += `<div class="ctools">${tools.join('')}</div>`;
       break;
@@ -353,6 +358,8 @@ function renderPanel() {
   on('[data-vote]', (b) => send({ t: 'vote', yes: b.dataset.vote === '1' }));
   on('[data-sos]', (b) => { st.mode = null; send({ t: 'distress', dir: +b.dataset.sos }); });
   on('[data-again]', (b) => send({ t: 'again', mission: +b.dataset.again }));
+  on('#endturn', endTurn);
+  on('#undo', takeBack);
   on('#commbtn', () => { st.mode = st.mode === 'comm' ? null : 'comm'; st.sel = null; renderPanel(); renderHand(); });
   on('#sosbtn', () => { st.mode = st.mode === 'sos' ? null : 'sos'; renderPanel(); });
   on('#tweakok', () => { const [a, b] = st.picks; st.picks = []; st.mode = null; send(K.MISSIONS[m.mission].special === 'swaptokens' ? { t: 'tweak', swap: [a, b] } : { t: 'tweak', move: [a, b] }); });
@@ -363,7 +370,14 @@ function tapPool(i) {
   const m = M();
   if (!idle()) return;
   if (m.phase === 'draft' && m.turn === st.view) {
-    if (st.poolSel === i) { st.poolSel = null; return send({ t: 'take', i }); }
+    if (st.pending) return;
+    if (st.poolSel === i) {
+      const from = rectOf(document.querySelector(`.cpool [data-pi="${i}"]`));
+      st.poolSel = null; st.pending = { t: 'take', i }; renderAll();
+      const el = document.querySelector('#cme .ctask.pending'), to = rectOf(el);
+      if (from && to) { el.style.visibility = 'hidden'; fly(taskHTML(M().pool[i]), from, to, { ms: 380 }).then((f) => { done(f); el.style.visibility = ''; }); }
+      return;
+    }
     st.poolSel = i; renderTable(); renderPanel(); return;
   }
   if (m.phase === 'tweak' && m.commander === st.view) {
@@ -412,7 +426,7 @@ function missionSheet() { briefing(true); }
 function renderHand() {
   const el = document.getElementById('chand');
   if (!el) return;
-  const m = M(), me = st.view, hand = handAt(me);
+  const m = M(), me = st.view, hand = handAt(me).filter((c) => !(st.pending?.t === 'play' && st.pending.card === c));
   let ok = new Set();
   const live = idle();
   if (live && m.phase === 'play' && !m.proposal) {
@@ -430,13 +444,29 @@ function renderHand() {
   el.querySelectorAll('[data-c]').forEach((b) => (b.onclick = () => tapCard(b.dataset.c, ok)));
 }
 function tapCard(c, ok) {
-  if (!ok.has(c) || !idle()) return;
+  if (!ok.has(c) || !idle() || st.pending) return;
   if (st.sel !== c) { st.sel = c; renderHand(); return; }
   st.sel = null;
   const m = M();
   if (m.phase === 'pass') return send({ t: 'pass', card: c });
   if (st.mode === 'comm') { st.mode = null; return send({ t: 'comm', card: c }); }
-  send({ t: 'play', card: c });
+  // The card goes to the middle, but the turn only ends when they press End turn.
+  const from = handCardRect(c);
+  st.pending = { t: 'play', card: c };
+  renderAll();
+  const to = rectOf(document.querySelector('.cslotcard.pending'));
+  if (from && to) { const el = document.querySelector('.cslotcard.pending'); el.style.visibility = 'hidden'; fly(cardHTML(c, 'tr'), from, to, { ms: 380 }).then((f) => { done(f); el.style.visibility = ''; }); }
+}
+// End turn sends the move they set up; Take back puts it back.
+function endTurn() { const p = st.pending; if (!p || !idle()) return; send(p.t === 'play' ? { t: 'play', card: p.card } : { t: 'take', i: p.i }); }
+function takeBack() {
+  const p = st.pending; if (!p) return;
+  const from = rectOf(document.querySelector(p.t === 'play' ? '.cslotcard.pending' : '#cme .ctask.pending'));
+  st.pending = null; if (p.t === 'take') st.poolSel = p.i;
+  renderAll();
+  const to = p.t === 'play' ? handCardRect(p.card) : rectOf(document.querySelector(`.cpool [data-pi="${p.i}"]`));
+  const el = p.t === 'play' ? document.querySelector(`#chand [data-c="${p.card}"]`) : document.querySelector(`.cpool [data-pi="${p.i}"]`);
+  if (from && to && el) { el.style.visibility = 'hidden'; fly(p.t === 'play' ? cardHTML(p.card, 'tr') : taskHTML(M().pool[p.i]), from, to, { ms: 320 }).then((f) => { done(f); el.style.visibility = ''; }); }
 }
 // A tap anywhere else puts a raised card back down.
 document.addEventListener('click', (ev) => {
@@ -493,6 +523,7 @@ function finish() {
   if (M().phase !== 'tweak' && M().phase !== 'roles') st.picks = [];
   if (st.mode && M().phase !== 'play') st.mode = null;
   if (M().phase !== 'draft' || M().turn !== st.view) st.poolSel = null;
+  if (st.pending && (M().turn !== st.view || (st.pending.t === 'play' ? M().phase !== 'play' : M().phase !== 'draft'))) st.pending = null;
   renderAll();
   if (!st.busy) briefing();
 }
@@ -561,7 +592,9 @@ async function animate(e) {
       return;
     }
     case 'play': {
-      const from = e.seat === st.view ? handCardRect(e.card) || backsRect(e.seat) : backsRect(e.seat);
+      const pend = e.seat === st.view && rectOf(document.querySelector('.cslotcard.pending'));
+      if (e.seat === st.view) { st.pending = null; document.querySelector('.cslotcard.pending')?.remove(); }
+      const from = pend || (e.seat === st.view ? handCardRect(e.card) || backsRect(e.seat) : backsRect(e.seat));
       if (e.seat === st.view) document.querySelector(`#chand [data-c="${e.card}"]`)?.style.setProperty('visibility', 'hidden');
       const to = slotRect(e.seat);
       const f = await fly(cardHTML(e.card, 'tr'), from, to, { ms: 600, rot: e.seat === st.view ? 0 : (rel(e.seat) === 1 ? -25 : 25) });
@@ -601,7 +634,9 @@ async function animate(e) {
       return;
     }
     case 'take': {
-      const from = rectOf(document.querySelector(`.cpool [data-pi="${e.i}"]`));
+      const pt = e.seat === st.view && document.querySelector('#cme .ctask.pending');
+      const from = rectOf(pt) || rectOf(document.querySelector(`.cpool [data-pi="${e.i}"]`));
+      if (e.seat === st.view) { st.pending = null; pt?.remove(); }
       const t = m.pool[e.i];
       const dest = seatEl(e.seat)?.querySelector('.ctasks');
       const r = rectOf(dest);
