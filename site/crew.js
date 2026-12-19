@@ -356,6 +356,8 @@ function renderPanel() {
       break;
     }
   }
+  // The result floats over the table instead of pushing it smaller.
+  el.classList.toggle('cover', m.phase === 'over');
   el.innerHTML = h;
   const on = (sel, fn) => el.querySelectorAll(sel).forEach((b) => (b.onclick = () => fn(b)));
   on('[data-ans]', (b) => send({ t: 'answer', ans: b.dataset.ans }));
