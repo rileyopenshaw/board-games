@@ -490,3 +490,5 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .cfighint { margin-top: 6px; font: 600 12px/1.2 "Source Sans 3", sans-serif; color: #9aa3cf; }
 .cfigview.out .cfigname, .cfigview.out .cfighint, .cfigview.out .cfigglow { opacity: 0; transition: opacity .2s; }
 @media (prefers-reduced-motion: reduce) { .cfig { animation: none; } }
+.cpin:not(.cbox) { pointer-events: none; } .cpin:not(.cbox) > * { pointer-events: auto; } .crow2 { pointer-events: none; } .crow2 > * { pointer-events: auto; }
+.cpanel .cpin .crow2 { pointer-events: none; } .cpanel .cpin .crow2 > * { pointer-events: auto; }

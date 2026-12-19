@@ -343,6 +343,7 @@ function renderMe() {
   el.innerHTML = `${astroHTML(s)}${tok}<div class="cfront">${trickCountHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
     <div class="cwho">${who}${bubble(s)}</div>`;
   el.querySelector('#ctalk')?.addEventListener('click', toggleTalk);
+  const fig = el.querySelector('.castro'); if (fig) fig.onclick = () => showFigure(fig);
   el.querySelector('#cnotalk')?.addEventListener('click', () => {
     const m = M();
     C.toast(m.phase === 'play' && m.trick.length ? "Can't communicate now: a trick is under way" : m.phase !== 'play' ? "Can't communicate until play starts" : "Can't communicate now");
