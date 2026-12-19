@@ -302,7 +302,7 @@ function renderPanel() {
   if (!el) return;
   const m = M(), me = st.view, w = K.waitingOn(m), commander = m.commander === me;
   let h = '';
-  if (!idle()) { el.innerHTML = st.sending ? '<div class="cwait">Sending…</div>' : ''; return; }
+  if (!idle()) { el.innerHTML = st.sending ? '<div class="cpin"><div class="cwait">Sending…</div></div>' : ''; return; }
   const seatBtns = (ok, data) => `<div class="cchips">${[...Array(N()).keys()].filter(ok).map((s) => `<button class="cchip" data-${data}="${s}">${esc(seatName(s))}${s === me && mySeats().length === 1 ? ' (you)' : ''}</button>`).join('')}</div>`;
   switch (m.phase) {
     case 'ask':
@@ -357,8 +357,8 @@ function renderPanel() {
     }
   }
   // The result floats over the table instead of pushing it smaller.
-  el.classList.toggle('cover', m.phase === 'over');
-  el.innerHTML = h;
+  // Everything here floats over a fixed strip, so nothing that pops up can resize the table.
+  el.innerHTML = !h ? '' : m.phase === 'over' ? `<div class="cresult">${h}</div>` : `<div class="cpin${/<p|cchips|<dl/.test(h) ? ' cbox' : ''}">${h}</div>`;
   const on = (sel, fn) => el.querySelectorAll(sel).forEach((b) => (b.onclick = () => fn(b)));
   on('[data-ans]', (b) => send({ t: 'answer', ans: b.dataset.ans }));
   on('[data-choose]', (b) => send({ t: 'choose', target: +b.dataset.choose }));
