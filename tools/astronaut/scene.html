@@ -57,7 +57,11 @@ for (const s of [-1, 1]) add(new THREE.SphereGeometry(0.17, 20, 16), suitShade, 
 // thigh pocket
 add(new RoundedBoxGeometry(0.17, 0.24, 0.06, 2, 0.02), suitShade, 0.33, 1.06, 0.18, 0, 0.3, 0);
 // torso
-add(new RoundedBoxGeometry(0.78, 0.82, 0.5, 6, 0.2), suit, 0, 1.66, 0);
+{
+  const pts = [[0,0],[0.3,0.01],[0.34,0.08],[0.33,0.25],[0.36,0.45],[0.4,0.62],[0.41,0.72],[0.36,0.82],[0.24,0.88],[0,0.9]].map(([x,y]) => new THREE.Vector2(x, y));
+  const t = add(new THREE.LatheGeometry(new THREE.SplineCurve(pts).getPoints(40), 48), suit, 0, 1.24, 0);
+  t.scale.set(1, 1, 0.66);
+}
 add(new RoundedBoxGeometry(0.62, 0.06, 0.44, 2, 0.03), tan, 0, 1.3, 0.04);
 // chest box and knobs
 add(new RoundedBoxGeometry(0.32, 0.2, 0.12, 3, 0.03), suitShade, 0, 1.86, 0.28);
@@ -65,7 +69,7 @@ add(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 16), blue, -0.18, 1.62, 0.27, M
 add(new THREE.CylinderGeometry(0.05, 0.05, 0.05, 16), red, -0.16, 1.47, 0.27, Math.PI / 2);
 add(new THREE.CylinderGeometry(0.04, 0.04, 0.05, 16), blue, 0.1, 1.62, 0.27, Math.PI / 2);
 // shoulder patch (generic mission patch)
-add(new THREE.CylinderGeometry(0.07, 0.07, 0.02, 20), blue, -0.42, 1.88, 0.12, 0, 0, Math.PI / 2 - 0.2);
+{ const pt = add(new THREE.CylinderGeometry(0.06, 0.06, 0.02, 20), blue, -0.5, 1.84, 0.1, 0, 0, Math.PI / 2 - 0.35); }
 // backpack
 add(new RoundedBoxGeometry(0.72, 0.86, 0.36, 5, 0.08), suit, 0, 1.78, -0.4);
 add(new RoundedBoxGeometry(0.6, 0.16, 0.3, 3, 0.05), suitShade, 0, 2.27, -0.42);
@@ -73,13 +77,25 @@ add(new THREE.CylinderGeometry(0.012, 0.012, 0.5, 6), dark, 0.22, 2.55, -0.45);
 // hose loops
 add(new THREE.TorusGeometry(0.17, 0.035, 8, 24, Math.PI * 1.2), hose, -0.38, 1.45, 0.12, 0, Math.PI / 2, 0.3);
 add(new THREE.TorusGeometry(0.17, 0.035, 8, 24, Math.PI * 1.2), hose, 0.38, 1.45, 0.12, 0, -Math.PI / 2, -0.3);
-// arms: left hangs, right bent across
-cap(0.14, 0.34, suit, -0.53, 1.78, 0.02, 0, 0, -0.22);
-cap(0.13, 0.3, suit, -0.6, 1.36, 0.08, -0.25, 0, -0.06);
-add(new RoundedBoxGeometry(0.17, 0.2, 0.14, 3, 0.05), glove, -0.62, 1.12, 0.14, -0.2, 0, 0);
-cap(0.14, 0.34, suit, 0.53, 1.76, 0.02, 0.2, 0, 0.22);
-cap(0.13, 0.3, suit, 0.38, 1.5, 0.32, 1.25, 0.6, 0);
-add(new RoundedBoxGeometry(0.17, 0.2, 0.14, 3, 0.05), glove, 0.18, 1.56, 0.42, 0.4, 0.5, 0.2);
+// arms: rounded shoulder caps, tapered sleeves with bellows rings, gloves
+const sleeve = (len, r0, r1) => { const pts = []; for (let k = 0; k <= 12; k++) { const t = k / 12; pts.push(new THREE.Vector2(r0 + (r1 - r0) * t + Math.sin(t * Math.PI) * 0.015, -len * t)); } pts.unshift(new THREE.Vector2(0, 0)); pts.push(new THREE.Vector2(0, -len)); return new THREE.LatheGeometry(pts, 28); };
+const joint = (x, y, z, r, p = fig) => add(new THREE.SphereGeometry(r, 28, 20), suit, x, y, z, 0, 0, 0, p);
+const ring = (r, p, y) => { const m = new THREE.Mesh(new THREE.TorusGeometry(r, 0.022, 8, 28), suitShade); m.rotation.x = Math.PI / 2; m.position.y = y; m.castShadow = true; p.add(m); };
+const arm = (side, upperRot, foreRot, gloveTilt) => {
+  // shoulder cap: a squashed dome that blends into the torso
+  const cap = joint(side * 0.4, 1.9, 0, 0.2); cap.scale.set(1.05, 0.9, 1.1);
+  const up = new THREE.Group(); up.position.set(side * 0.47, 1.88, 0); up.rotation.set(upperRot[0], 0, upperRot[1]); fig.add(up);
+  const u = new THREE.Mesh(sleeve(0.42, 0.155, 0.125), suit); u.castShadow = true; up.add(u);
+  ring(0.15, up, -0.1); ring(0.135, up, -0.3);
+  joint(0, -0.43, 0, 0.13, up);
+  const fo = new THREE.Group(); fo.position.y = -0.43; fo.rotation.set(foreRot[0], foreRot[1], foreRot[2]); up.add(fo);
+  const f = new THREE.Mesh(sleeve(0.34, 0.125, 0.105), suit); f.castShadow = true; fo.add(f);
+  ring(0.115, fo, -0.08); ring(0.11, fo, -0.3);
+  const cuff = new THREE.Mesh(new THREE.CylinderGeometry(0.11, 0.11, 0.05, 20), dark); cuff.position.y = -0.34; fo.add(cuff);
+  const gl = new THREE.Mesh(new RoundedBoxGeometry(0.17, 0.2, 0.14, 3, 0.05), glove); gl.position.y = -0.46; gl.rotation.x = gloveTilt; gl.castShadow = true; fo.add(gl);
+};
+arm(-1, [0.05, -0.16], [-0.25, 0, 0.06], 0.1);
+arm(1, [-0.15, 0.18], [-1.45, 0, -0.55], 0.2);
 // neck ring and helmet
 add(new THREE.TorusGeometry(0.24, 0.05, 10, 32), suitShade, 0, 2.12, 0.02, Math.PI / 2);
 add(new THREE.SphereGeometry(0.36, 40, 32), suit, 0, 2.42, -0.02);
