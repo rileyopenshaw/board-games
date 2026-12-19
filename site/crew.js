@@ -53,7 +53,7 @@ const symSVG = (s, cls = '') => `<svg class="csym ${cls}" viewBox="0 0 24 24" ar
 // A playing card. size: '' (hand), 'sm' (table), 'xs' (communicated / won).
 export function cardHTML(card, cls = '') {
   const s = K.suitOf(card), v = K.valOf(card);
-  return `<div class="ccard s-${s} ${cls}" data-card="${card}" aria-label="${K.cardName(card)}"><i class="cv tl">${v}</i>${symSVG(s, 'mini')}${s === 'r' ? rocketArt(+v) : symSVG(s)}<i class="cv br">${v}</i></div>`;
+  return `<div class="ccard s-${s} ${cls}" data-card="${card}" aria-label="${K.cardName(card)}"><i class="cv tl">${v}</i>${s === 'r' ? rocketArt(+v) : symSVG(s, 'mini') + symSVG(s)}<i class="cv br">${v}</i></div>`;
 }
 const backHTML = (cls = '') => `<div class="ccard back ${cls}"><span class="bplanet"></span></div>`;
 const tokenHTML = (t) => (t ? `<span class="ctok${t === 'O' ? ' om' : t.startsWith('>') ? ' ar' : ''}">${K.tokenLabel(t)}</span>` : '');
