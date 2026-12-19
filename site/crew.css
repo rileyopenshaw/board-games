@@ -124,7 +124,12 @@ html.idle .csat { animation: none; }
 .cme .cwho { position: relative; }
 .cme .cwho { flex-direction: row; flex-wrap: wrap; justify-content: center; gap: 6px; }
 .cme .cbub { top: auto; bottom: 34px; }
-.ccap { text-align: center; font: 600 15px 'Source Sans 3', sans-serif; color: var(--gold); min-height: 22px; margin-top: 4px; }
+.ccap { display: flex; justify-content: center; min-height: 34px; margin: 6px 0 2px; }
+.cpill { display: inline-flex; align-items: center; gap: 8px; padding: 6px 16px; border-radius: 999px; font: 600 14px/1.2 'Source Sans 3', sans-serif; color: var(--mut); background: rgba(255, 255, 255, .05); box-shadow: inset 0 0 0 1px var(--line); }
+.ccap.mine .cpill { font: 600 16px/1.2 Oswald, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #2a1d00; padding: 7px 20px; background: linear-gradient(#ffd96a, #eaa91a); box-shadow: 0 0 0 1px rgba(255, 230, 150, .6), 0 4px 18px rgba(240, 189, 42, .45); }
+.cdot { width: 8px; height: 8px; border-radius: 50%; background: #2a1d00; animation: cdot 1.3s ease-in-out infinite; }
+@keyframes cdot { 50% { transform: scale(.55); opacity: .55; } }
+html.idle .cdot { animation: none; }
 .cpanel { padding: 4px 14px 0; text-align: center; min-height: 10px; }
 .cpanel p { margin: 6px 0 2px; color: var(--ink); }
 .cwait { color: var(--mut); padding: 8px; }

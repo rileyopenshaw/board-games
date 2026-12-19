@@ -145,7 +145,15 @@ function renderAll() {
   const m = M();
   document.getElementById('cmis').innerHTML = `Mission <b>${m.mission}</b><small>Attempt ${m.attempt}</small>`;
   renderTable(); renderMe(); renderPanel(); renderHand();
-  document.getElementById('ccap').innerHTML = statusLine();
+  // The turn banner: a calm pill while others act, a bright one when the table waits on you.
+  const cap = document.getElementById('ccap'), text = statusLine(), mine = isWaiting(st.view);
+  const key = (mine ? '1' : '0') + text;
+  if (cap.dataset.k !== key) {
+    cap.dataset.k = key;
+    cap.className = `ccap${mine ? ' mine' : ''}`;
+    cap.innerHTML = text ? `<span class="cpill">${mine ? '<i class="cdot"></i>' : ''}${text}</span>` : '';
+    if (mine && !reduce()) cap.firstChild?.animate([{ transform: 'translateY(8px) scale(.9)', opacity: 0 }, { transform: 'scale(1.06)', opacity: 1, offset: 0.6 }, { transform: 'none', opacity: 1 }], { duration: 420, easing: 'ease-out' });
+  }
 }
 
 // ---------------------------------------------------------------- the table
@@ -278,12 +286,12 @@ function statusLine() {
     case 'choose': return `${esc(who(m.commander))} ${(m.commander === me && mySeats().length === 1) ? 'pick' : 'is picking'} a crew member`;
     case 'roles': return `${esc(who(m.commander))} ${(m.commander === me && mySeats().length === 1) ? 'hand' : 'is handing'} out the roles`;
     case 'tweak': return `${esc(who(m.commander))} may change the task tokens`;
-    case 'draft': return m.turn === me ? 'Your pick: take a task' : `${esc(seatName(m.turn))} is taking a task`;
+    case 'draft': return m.turn === me ? 'Your pick' : `${esc(seatName(m.turn))} is taking a task`;
     case 'cask': return !K.cdistReady(m) ? 'Who wants this task?' : `${esc(who(m.commander))} ${(m.commander === me && mySeats().length === 1) ? 'hand' : 'is handing'} it out`;
     case 'pass': return 'Distress signal: everyone passes one card';
     case 'play':
       if (m.proposal) return `${esc(seatName(m.proposal.by))} wants to send a distress signal`;
-      return m.turn === me ? (m.trick.length ? 'Your turn: follow suit if you can' : 'Your lead') : `${esc(seatName(m.turn))} to play`;
+      return m.turn === me ? (m.trick.length ? 'Your turn' : 'Your lead') : `${esc(seatName(m.turn))} to play`;
     case 'over': return m.result.win ? 'Mission complete!' : 'Mission failed';
   }
   return '';
