@@ -115,7 +115,6 @@ function renderShell() {
       <div class="cmis" id="cmis"></div><button class="cbtn sm ghost" id="cinfo">Mission</button></div>
     <div class="ctable" id="ctable"></div>
     <div class="ccap" id="ccap"></div>
-    <div class="cme" id="cme"></div>
     <div class="cpanel" id="cpanel"></div>
     <div class="chand" id="chand"></div>
   </div>`;
@@ -173,14 +172,13 @@ function bubble(s) {
   return t ? `<span class="cbub">${esc(t)}</span>` : '';
 }
 function isWaiting(s) { return st.shown === st.pub.seq && K.waitingOn(M()).includes(s); }
+// A seat at the table: the name stays upright, while the cards in front of them turn to face the middle.
 function seatHTML(s) {
   const c = M().crew[s];
   return `<div class="cseat sp-${spot(s)}${isWaiting(s) ? ' turn' : ''}" data-seat="${s}">
-    <div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${esc(seatName(s))}</b></div>
-    ${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>
-    ${fanHTML(s)}
-    <div class="cfront">${radioHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>
-    ${bubble(s)}
+    <div class="cwho"><div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${esc(seatName(s))}</b></div>
+    ${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>
+    <div class="cset"><div class="cfront">${radioHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}</div>
   </div>`;
 }
 function renderTable() {
@@ -190,7 +188,7 @@ function renderTable() {
   let center = '';
   const slots = [...Array(N()).keys()].map((s) => `<div class="cslot sl-${spot(s)}" data-slot="${s}"></div>`).join('');
   if (['play', 'over', 'pass'].includes(m.phase)) {
-    center = slots + m.trick.map((x, i) => `<div class="cslotcard sl-${spot(x.seat)}" style="z-index:${i + 1}">${cardHTML(x.card, 'sm')}</div>`).join('');
+    center = slots + m.trick.map((x, i) => `<div class="cslotcard sl-${spot(x.seat)}" style="z-index:${i + 1}">${cardHTML(x.card, 'tr')}</div>`).join('');
     if (m.phase === 'play' && !m.trick.length && m.history.length) center += `<div class="cnote">Trick ${m.trickNo + 1} of ${m.totalTricks}</div>`;
     if (m.phase === 'play' && !m.trick.length && !m.history.length) center += `<div class="cnote">${esc(seatName(m.turn))} leads the first trick</div>`;
   } else {
@@ -200,14 +198,17 @@ function renderTable() {
     if (!m.pool.length && m.phase === 'ask') center += `<div class="cnote">${esc(seatName(m.commander))} is asking the crew</div>`;
   }
   el.className = `ctable n${N()}`;
-  el.innerHTML = `<div class="cring"><div class="cstars"></div></div>${others.map(seatHTML).join('')}<div class="ccenter" id="ccenter">${center}</div>${m.distress ? '<div class="csat" title="Distress signal active"></div>' : ''}`;
+  el.innerHTML = `<div class="cring"><div class="cstars"></div></div>${others.map(seatHTML).join('')}<div class="ccenter" id="ccenter">${center}</div>${m.distress ? '<div class="csat" title="Distress signal active"></div>' : ''}<div class="cme" id="cme"></div>`;
+  renderMe();
   el.querySelectorAll('[data-pi]').forEach((t) => (t.onclick = () => tapPool(+t.dataset.pi)));
 }
 function renderMe() {
   const s = st.view, c = M().crew[s], el = document.getElementById('cme');
+  if (!el) return;
   el.className = `cme${isWaiting(s) ? ' turn' : ''}`;
-  el.innerHTML = `<div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${mySeats().length > 1 ? esc(seatName(s)) : 'You'}</b>${wonHTML(s)}${seatBadges(s)}</div>
-    <div class="crow">${radioHTML(s)}<div class="ctasks">${c.tasks.length ? c.tasks.map((t) => taskHTML(t, 'sm')).join('') : '<small class="muted">No tasks</small>'}</div></div>${bubble(s)}`;
+  // Your own seat sits at the bottom of the table; your hand is below it.
+  el.innerHTML = `<div class="cfront">${radioHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>
+    <div class="cwho"><div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${mySeats().length > 1 ? esc(seatName(s)) : 'You'}</b></div>${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>`;
 }
 
 function statusLine() {
@@ -500,7 +501,7 @@ async function animate(e) {
       const from = e.seat === st.view ? handCardRect(e.card) || backsRect(e.seat) : backsRect(e.seat);
       if (e.seat === st.view) document.querySelector(`#chand [data-c="${e.card}"]`)?.style.setProperty('visibility', 'hidden');
       const to = slotRect(e.seat);
-      const f = await fly(cardHTML(e.card, 'sm'), from, to, { ms: 600, rot: e.seat === st.view ? 0 : (rel(e.seat) === 1 ? -25 : 25) });
+      const f = await fly(cardHTML(e.card, 'tr'), from, to, { ms: 600, rot: e.seat === st.view ? 0 : (rel(e.seat) === 1 ? -25 : 25) });
       apply(); done(f);
       await sleep(120);
       return;
