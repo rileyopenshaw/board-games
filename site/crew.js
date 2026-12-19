@@ -38,11 +38,22 @@ const SYM = {
   diamond: '<path d="M12 3.6 L19.4 12 L12 20.4 L4.6 12 Z"/>',
   rocket: '<path d="M12 2.6c3.4 2.8 4.4 7.2 3.7 11.6H8.3C7.6 9.8 8.6 5.4 12 2.6z"/><path d="M8.3 12.4 5 17.6h3.6zM15.7 12.4 19 17.6h-3.6z"/><path d="M10 15.4h4l-2 5.6z" fill="#f0bd2a"/><circle cx="12" cy="8.4" r="1.6" fill="#2a2e45"/>',
 };
+// Each rocket card has its own ship, growing from a little probe (1) to a heavy launcher (4).
+// Drawn on a 40 x 60 field with the same base line, so a bigger number is a bigger rocket.
+const RK = { hull: '#eef0fb', shade: '#b9bfe0', line: '#0d1238', red: '#e5483d', gold: '#f0bd2a', glass: '#5fb8f0', flame: '#ffb03a', flame2: '#ffe27a' };
+const flame = (x, y, w, h) => `<path d="M${x - w / 2} ${y}q${w / 2} ${h * 1.1} ${w} 0z" fill="${RK.flame}"/><path d="M${x - w / 4} ${y}q${w / 4} ${h * .7} ${w / 2} 0z" fill="${RK.flame2}"/>`;
+const ROCKET_ART = {
+  1: `${flame(20, 47, 6, 7)}<path d="M20 30c3.6 2.6 4.6 7.4 4 12.6l-1 4.4h-6l-1-4.4c-.6-5.2.4-10 4-12.6z" fill="${RK.hull}" stroke="${RK.line}" stroke-width="1.1"/><path d="M16.2 42.6 13 47.4h4.4M23.8 42.6 27 47.4h-4.4" fill="${RK.red}" stroke="${RK.line}" stroke-width="1"/><circle cx="20" cy="38" r="2" fill="${RK.glass}" stroke="${RK.line}" stroke-width=".9"/>`,
+  2: `${flame(20, 49, 7, 8)}<path d="M20 20c4.4 3.6 5.6 10.6 5 19l-.8 10h-8.4l-.8-10c-.6-8.4.6-15.4 5-19z" fill="${RK.hull}" stroke="${RK.line}" stroke-width="1.2"/><path d="M15.6 25.4c1.2-2.4 2.6-4.2 4.4-5.4 1.8 1.2 3.2 3 4.4 5.4z" fill="${RK.red}" stroke="${RK.line}" stroke-width="1"/><path d="M15.4 40 11 49.4h5M24.6 40 29 49.4h-5" fill="${RK.red}" stroke="${RK.line}" stroke-width="1.1"/><path d="M20 41v8.4" stroke="${RK.line}" stroke-width="1"/><circle cx="20" cy="32" r="2.4" fill="${RK.glass}" stroke="${RK.line}" stroke-width="1"/>`,
+  3: `${flame(20, 51, 9, 9)}<path d="M20 10c5.4 4.4 7 12.6 6.4 22.4l-.4 18.6h-12l-.4-18.6C13 22.6 14.6 14.4 20 10z" fill="${RK.hull}" stroke="${RK.line}" stroke-width="1.3"/><path d="M13.8 34h12.4M13.9 38h12.2" stroke="${RK.gold}" stroke-width="2"/><path d="M15 16.6c1.4-2.8 3-5 5-6.6 2 1.6 3.6 3.8 5 6.6z" fill="${RK.gold}" stroke="${RK.line}" stroke-width="1"/><circle cx="20" cy="22.6" r="2.6" fill="${RK.glass}" stroke="${RK.line}" stroke-width="1"/><circle cx="20" cy="29" r="1.8" fill="${RK.glass}" stroke="${RK.line}" stroke-width=".9"/><path d="M14 41 9 51h5.4M26 41l5 10h-5.4" fill="${RK.red}" stroke="${RK.line}" stroke-width="1.1"/><path d="M17.6 51h4.8l-.6 2h-3.6z" fill="${RK.shade}" stroke="${RK.line}" stroke-width=".9"/>`,
+  4: `${flame(20, 54, 10, 7)}${flame(10.4, 53, 6, 6)}${flame(29.6, 53, 6, 6)}<path d="M10.4 24c2.6 2.2 3.4 6 3.2 10.6V53H7.2V34.6c-.2-4.6.6-8.4 3.2-10.6zM29.6 24c2.6 2.2 3.4 6 3.2 10.6V53h-6.4V34.6c-.2-4.6.6-8.4 3.2-10.6z" fill="${RK.shade}" stroke="${RK.line}" stroke-width="1.1"/><path d="M8.4 27.6c.6-1.4 1.2-2.6 2-3.6.8 1 1.4 2.2 2 3.6zM27.6 27.6c.6-1.4 1.2-2.6 2-3.6.8 1 1.4 2.2 2 3.6z" fill="${RK.red}" stroke="${RK.line}" stroke-width=".9"/><path d="M20 3c5 4.2 6.6 11.4 6.2 20.6V54H13.8V23.6C13.4 14.4 15 7.2 20 3z" fill="${RK.hull}" stroke="${RK.line}" stroke-width="1.3"/><path d="M15.6 9.6C16.8 7 18.2 4.8 20 3c1.8 1.8 3.2 4 4.4 6.6z" fill="${RK.red}" stroke="${RK.line}" stroke-width="1"/><path d="M13.9 30h12.2M13.9 44h12.2" stroke="${RK.red}" stroke-width="2.2"/><path d="M13.9 34h12.2" stroke="${RK.gold}" stroke-width="1.6"/><circle cx="20" cy="16" r="2.8" fill="${RK.glass}" stroke="${RK.line}" stroke-width="1"/><circle cx="20" cy="23" r="2" fill="${RK.glass}" stroke="${RK.line}" stroke-width=".9"/><path d="M17.4 54h5.2l-.6 2h-4z" fill="${RK.shade}" stroke="${RK.line}" stroke-width=".9"/>`,
+};
+const rocketArt = (v) => `<svg class="csym rkt" viewBox="0 0 40 60" aria-hidden="true">${ROCKET_ART[v] || ROCKET_ART[1]}</svg>`;
 const symSVG = (s, cls = '') => `<svg class="csym ${cls}" viewBox="0 0 24 24" aria-hidden="true">${SYM[K.SUIT[s].sym]}</svg>`;
 // A playing card. size: '' (hand), 'sm' (table), 'xs' (communicated / won).
 export function cardHTML(card, cls = '') {
   const s = K.suitOf(card), v = K.valOf(card);
-  return `<div class="ccard s-${s} ${cls}" data-card="${card}" aria-label="${K.cardName(card)}"><i class="cv tl">${v}</i>${symSVG(s, 'mini')}${symSVG(s)}<i class="cv br">${v}</i></div>`;
+  return `<div class="ccard s-${s} ${cls}" data-card="${card}" aria-label="${K.cardName(card)}"><i class="cv tl">${v}</i>${symSVG(s, 'mini')}${s === 'r' ? rocketArt(+v) : symSVG(s)}<i class="cv br">${v}</i></div>`;
 }
 const backHTML = (cls = '') => `<div class="ccard back ${cls}"><span class="bplanet"></span></div>`;
 const tokenHTML = (t) => (t ? `<span class="ctok${t === 'O' ? ' om' : t.startsWith('>') ? ' ar' : ''}">${K.tokenLabel(t)}</span>` : '');
