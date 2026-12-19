@@ -27,7 +27,7 @@ export function crewCleanup() {
   if (lobbyCh) { C.sb.removeChannel(lobbyCh); lobbyCh = null; }
   if (st) { st.dead = true; if (st.ch) C.sb.removeChannel(st.ch); st = null; }
   document.body.classList.remove('increw');
-  document.querySelectorAll('.cfly, .cbanner, .cbrief').forEach((e) => e.remove());
+  document.querySelectorAll('.cfly, .cbanner, .cbrief, .cfigview').forEach((e) => e.remove());
 }
 
 // ================================================================ cards
@@ -66,7 +66,7 @@ function taskHTML(t, cls = '', i = null) {
 // The commander's astronaut: a rendered 3D figurine on a moon-rock stand, seen from above, beside the commander's cards.
 // Rendered from six sides so the figurine always faces the middle of the table from its seat.
 const ASTRO_FACING = { top: 'down', left: 'right', right: 'left', me: 'up', tl: 'downright', tr: 'downleft' };
-const ASTRO = (sp) => `<img class="castro" src="icons/astronaut-${ASTRO_FACING[sp] || 'down'}.webp" alt="Commander" title="Commander" draggable="false">`;
+const ASTRO = (sp) => `<img class="castro" role="button" tabindex="0" src="icons/astronaut-${ASTRO_FACING[sp] || 'down'}.webp" alt="Commander" title="Commander" draggable="false">`;
 
 // ================================================================ the open game
 const mySeats = (pub = st.pub) => pub.seats.map((x, i) => (x.pid === C.player.id ? i : -1)).filter((i) => i >= 0);
@@ -278,6 +278,26 @@ function showLastTrick() {
   el.querySelector('#cbgo').onclick = close;
   el.onclick = (ev) => { if (ev.target === el) close(); };
 }
+// Tap the commander's figurine: it rises off the table, grows, and turns slowly on its stand so you can see it.
+const SPIN = { w: 185, h: 260, n: 24 };
+function showFigure(img) {
+  if (document.querySelector('.cfigview')) return;
+  const from = img.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'cfigview';
+  el.innerHTML = `<div class="cfigglow"></div><div class="cfig" style="--fw:${SPIN.w}px;--fh:${SPIN.h}px;--fn:${SPIN.n}"></div><div class="cfigname">Commander ${esc(seatName(M().commander))}</div><div class="cfighint">Tap to put it back</div>`;
+  document.body.appendChild(el);
+  const fig = el.querySelector('.cfig'), to = fig.getBoundingClientRect();
+  const sx = from.width / to.width, dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  if (!reduce()) fig.animate([{ transform: `translate(${dx}px,${dy}px) scale(${sx})`, opacity: .6 }, { transform: 'translate(0,-30px) scale(1.08)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], { duration: 700, easing: 'cubic-bezier(.3,.8,.3,1)' });
+  img.style.visibility = 'hidden';
+  el.onclick = async () => {
+    const back = img.getBoundingClientRect(), now = fig.getBoundingClientRect();
+    el.classList.add('out');
+    if (!reduce()) await fig.animate([{ transform: 'none' }, { transform: `translate(${back.left + back.width / 2 - (now.left + now.width / 2)}px,${back.top + back.height / 2 - (now.top + now.height / 2)}px) scale(${back.width / now.width})`, opacity: .7 }], { duration: 450, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'forwards' }).finished.catch(() => {});
+    img.style.visibility = ''; el.remove();
+  };
+}
 function renderTable() {
   const m = M(), el = document.getElementById('ctable');
   if (!el) return;
@@ -306,6 +326,7 @@ function renderTable() {
   renderMe();
   el.querySelectorAll('[data-pi]').forEach((t) => (t.onclick = () => tapPool(+t.dataset.pi)));
   const pile = document.getElementById('clast'); if (pile) pile.onclick = showLastTrick;
+  document.querySelectorAll('#ctable .castro').forEach((img) => (img.onclick = () => showFigure(img)));
 }
 function toggleTalk() { st.mode = st.mode === 'comm' ? null : 'comm'; st.sel = null; renderMe(); renderPanel(); renderHand(); }
 function renderMe() {

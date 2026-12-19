@@ -476,3 +476,17 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .clastone { display: flex; flex-direction: column; align-items: center; gap: 6px; font: 600 12px/1.2 'Source Sans 3', sans-serif; color: var(--mut); }
 .clastone.won { color: var(--gold); }
 .clastone.won .ccard { box-shadow: 0 0 0 3px var(--gold), 0 6px 14px rgba(0, 0, 0, .5); }
+/* the commander's figurine up close: tap it and it rises from the table and turns on its stand */
+.castro { pointer-events: auto; cursor: pointer; }
+.cfigview { position: fixed; inset: 0; z-index: 45; display: flex; flex-direction: column; align-items: center; justify-content: center; background: rgba(2, 3, 10, .72); backdrop-filter: blur(3px); animation: cfigbg .3s ease-out; cursor: pointer; }
+.cfigview.out { animation: cfigbgout .45s ease-in forwards; }
+@keyframes cfigbg { from { background: rgba(2, 3, 10, 0); } }
+@keyframes cfigbgout { to { background: rgba(2, 3, 10, 0); backdrop-filter: blur(0); } }
+.cfig { width: var(--fw); height: var(--fh); background: url(icons/astronaut-spin.webp) 0 0 / calc(var(--fw) * var(--fn)) var(--fh) no-repeat; animation: cfigspin 4.8s steps(24) infinite, cfigbob 3.2s ease-in-out infinite; filter: drop-shadow(0 18px 24px rgba(0, 0, 0, .7)); }
+@keyframes cfigspin { to { background-position-x: calc(var(--fw) * var(--fn) * -1); } }
+@keyframes cfigbob { 50% { translate: 0 -6px; } }
+.cfigglow { position: absolute; width: 300px; height: 300px; border-radius: 50%; background: radial-gradient(closest-side, rgba(240, 189, 42, .22), rgba(110, 80, 230, .12) 60%, transparent); pointer-events: none; }
+.cfigname { margin-top: 18px; font: 600 20px/1.2 Oswald, sans-serif; letter-spacing: .06em; text-transform: uppercase; color: #f0bd2a; text-shadow: 0 2px 10px #000; }
+.cfighint { margin-top: 6px; font: 600 12px/1.2 "Source Sans 3", sans-serif; color: #9aa3cf; }
+.cfigview.out .cfigname, .cfigview.out .cfighint, .cfigview.out .cfigglow { opacity: 0; transition: opacity .2s; }
+@media (prefers-reduced-motion: reduce) { .cfig { animation: none; } }
