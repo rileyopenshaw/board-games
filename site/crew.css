@@ -406,3 +406,8 @@ html.idle .cseat.turn .cset::before, html.idle .cme.turn::before, html.idle .cha
 .radio.used { opacity: .7; }
 .radio.tap.on { filter: drop-shadow(0 0 4px var(--gold)) drop-shadow(0 0 8px rgba(240, 189, 42, .8)); }
 .ctalkcap { font: 600 15px/1.2 'Source Sans 3', sans-serif; color: var(--gold); margin: 4px 0 2px; }
+/* cards in front of the player across from you (and the two across in a 3-player game) turn to face you; side seats stay sideways */
+.sp-top .cfront > .ccommcard, .sp-top .cfront .ctask { transform: rotate(180deg); }
+.sp-tl .cfront > .ccommcard, .sp-tl .cfront .ctask { transform: rotate(-135deg); }
+.sp-tr .cfront > .ccommcard, .sp-tr .cfront .ctask { transform: rotate(135deg); }
+.sp-tl .cfront, .sp-tr .cfront { gap: 12px; } .sp-tl .cfront .ctasks, .sp-tr .cfront .ctasks { gap: 9px; }
