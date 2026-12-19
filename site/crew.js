@@ -717,7 +717,7 @@ export async function crewLobby(ctx) {
       <div id="campopts"><input class="cin" id="cname" maxlength="40" placeholder="Crew name (optional)"></div>
       <div id="quickopts" hidden><div class="sub">Pick a mission</div><div id="mpick"></div></div>
       <button class="cbtn" id="invite" disabled>Send invites</button>
-      <div class="testrow"><div><b>Test table</b><small>Play every seat yourself: <span id="tmis">mission 1</span>. <button class="clink" id="tchange">Change mission</button></small></div>
+      <div class="testrow"><div><b>Test table</b><small>Play every seat yourself: <span id="tmis">mission 1</span></small></div>
         <div class="step"><button id="tminus">-</button><span id="tn">4</span><button id="tplus">+</button></div><button class="cbtn ghost" id="test">Start</button></div>
     </div></div></div>
     </div></div>`;
@@ -737,7 +737,6 @@ export async function crewLobby(ctx) {
   }));
   // The picked mission is used for a quick game and for the test table.
   missionPicker(document.getElementById('mpick'), { sel: qm, onPick: (n) => { qm = n; document.getElementById('tmis').textContent = 'mission ' + n; } });
-  document.getElementById('tchange').onclick = () => { document.querySelector('[data-mode="quick"]').click(); document.getElementById('quickopts').scrollIntoView({ behavior: reduce() ? 'auto' : 'smooth', block: 'start' }); };
   document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => {
     const id = b.dataset.f;
     if (pick.has(id)) pick.delete(id); else if (pick.size < 3) pick.add(id);
