@@ -104,7 +104,7 @@ if (player) sb.from('players').select('id, name').eq('id', player.id).maybeSingl
 const SHELF_GAMES = [
   { id: 'undaunted', href: '#undaunted', title: 'Undaunted', sub: 'Normandy', color: '#4b5a3a', dark: '#2f3a24', ink: '#f3e9cf', accent: '#e0b04a', icon: 'icons/undaunted-192.png', h: 196, w: 54 },
   { id: 'acquire', href: '#acquire', title: 'Acquire', sub: 'Classic', color: '#5a2d91', dark: '#371a5c', ink: '#f6efff', accent: '#e8c35a', icon: 'icons/acquire.svg', h: 186, w: 58 },
-  { id: 'crew', href: '#crew', title: 'The Crew', sub: 'Planet Nine', color: '#1b2260', dark: '#0e1338', ink: '#e8ecff', accent: '#f0bd2a', icon: 'icons/crew.svg', h: 118, w: 36, shelf: 3 }, // a smaller box, as on the real shelf
+  { id: 'crew', href: '#crew', title: 'The Crew', sub: 'Planet Nine', color: '#1b2260', dark: '#0e1338', ink: '#e8ecff', accent: '#f0bd2a', icon: 'icons/crew.svg', h: 118, w: 29, shelf: 3 }, // a smaller box, as on the real shelf
 ];
 
 // A bonsai in a glazed pot: gnarled trunk, cloud-shaped foliage pads, moss on the soil.
@@ -329,14 +329,14 @@ function bookcaseSVG(games) {
         <rect x="${x}" y="${top}" width="5" height="${h}" fill="rgba(255,255,255,.08)"/>
         <rect x="${x}" y="${y - 16}" width="${w}" height="16" fill="${g.accent}" opacity=".9"/>
         <image href="${g.icon}" x="${x + (w - Math.min(38, w - 6)) / 2}" y="${top + 7}" width="${Math.min(38, w - 6)}" height="${Math.min(38, w - 6)}"/>
-        <text transform="translate(${x + w / 2 - 3} ${y - 22}) rotate(-90)" font-family="Oswald, sans-serif" font-weight="600" font-size="${w < 50 ? 16 : 19}" letter-spacing="2" fill="${g.ink}" textLength="${w < 50 ? h - 64 : h - 82}" lengthAdjust="spacingAndGlyphs">${esc(g.title.toUpperCase())}</text>
-        <text transform="translate(${x + w / 2 + 12} ${y - 22}) rotate(-90)" font-family="Oswald, sans-serif" font-size="${w < 50 ? 8.5 : 10}" letter-spacing="${w < 50 ? 1.4 : 3}" fill="${g.accent}">${esc((g.sub || '').toUpperCase())}</text>
+        <text transform="translate(${x + w / 2 - (w < 50 ? 2 : 3)} ${y - 22}) rotate(-90)" font-family="Oswald, sans-serif" font-weight="600" font-size="${w < 50 ? 13 : 19}" letter-spacing="2" fill="${g.ink}" textLength="${w < 50 ? h - 64 : h - 82}" lengthAdjust="spacingAndGlyphs">${esc(g.title.toUpperCase())}</text>
+        <text transform="translate(${x + w / 2 + (w < 50 ? 9 : 12)} ${y - 22}) rotate(-90)" font-family="Oswald, sans-serif" font-size="${w < 50 ? 7.5 : 10}" letter-spacing="${w < 50 ? 1.4 : 3}" fill="${g.accent}">${esc((g.sub || '').toUpperCase())}</text>
         <g class="gbadge" data-badge="${g.id}" transform="translate(${x + w + 2} ${top - 4})"></g>
       </g></a>`;
       x += w + 8;
     }
     // A baseball at the left end of the bottom shelf, just above the drawer.
-    if (shelf === 4) out += baseballSVG(items[4].length ? inR(y) - 40 : inL(y) + 40, y);
+    if (shelf === 4) out += baseballSVG(inR(y) - 40, y); // the baseball sits at the right end of the bottom shelf
     if (shelf === bonsaiShelf) out += bonsaiSVG(Math.max(inR(y) - 64, x + 58), y);
     return out;
   };
