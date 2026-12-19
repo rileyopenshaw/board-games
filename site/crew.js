@@ -272,8 +272,11 @@ function renderMe() {
   // Your own seat sits at the bottom of the table; your hand is below it.
   const extra = st.pending?.t === 'take' && M().pool[st.pending.i] ? taskHTML(M().pool[st.pending.i], 'sm pending') : '';
   const canTalk = idle() && !st.pending && K.canComm(M(), s);
-  el.innerHTML = `<div class="cfront">${astroHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
-    <div class="cwho"><div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${mySeats().length > 1 ? esc(seatName(s)) : 'You'}</b>${canTalk ? `<button class="radio green tap${st.mode === 'comm' ? ' on' : ''}" id="ctalk" aria-label="${st.mode === 'comm' ? 'Cancel communicating' : 'Communicate a card'}"></button>` : radioHTML(s)}</div>${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>`;
+  // No name plate here: just your token, the commander's astronaut, a communicated card and your tasks.
+  const tok = canTalk ? `<button class="radio green tap${st.mode === 'comm' ? ' on' : ''}" id="ctalk" aria-label="${st.mode === 'comm' ? 'Cancel communicating' : 'Communicate a card'}"></button>` : radioHTML(s);
+  const who = [mySeats().length > 1 ? `<span class="cmename">${esc(seatName(s))}</span>` : '', wonHTML(s), seatBadges(s) ? `<div class="cbadges">${seatBadges(s)}</div>` : ''].join('');
+  el.innerHTML = `<div class="cfront">${tok}${astroHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
+    <div class="cwho">${who}${bubble(s)}</div>`;
   el.querySelector('#ctalk')?.addEventListener('click', toggleTalk);
 }
 
