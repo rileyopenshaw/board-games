@@ -593,7 +593,7 @@ export async function crewLobby(ctx) {
   };
   const openNew = !invites.length && !active.length && !pending.length && !(crews || []).length;
   C.$app.innerHTML = `<div class="crewlobby">
-    <div class="chero"><a class="back" href="#" aria-label="Back to the shelf"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M15 4 L7 12 L15 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+    <div class="chero"><a class="back" href="#" aria-label="Back to the shelf"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 2.5 L4 21.5 M19 2.5 L20 21.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4.6 8 H19.4 M4.3 14 H19.7 M4 20 H20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="7" y="3.6" width="2.2" height="4" rx=".4" fill="currentColor"/><rect x="10" y="4.4" width="2" height="3.2" rx=".4" fill="currentColor" opacity=".7"/><rect x="13" y="10" width="2.2" height="3.6" rx=".4" fill="currentColor"/><circle cx="8" cy="18.2" r="1.5" fill="currentColor"/></svg></a>
       <div class="cfield">${starfield()}</div><div class="cplanet"><span class="ring"></span></div><div class="crocket"></div>
       <h1>THE CREW<small>THE QUEST FOR PLANET NINE</small></h1></div>
     <div class="cbody">
