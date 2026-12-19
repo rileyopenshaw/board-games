@@ -60,7 +60,7 @@ html.idle .csat { animation: none; }
 .cpool { position: absolute; transform: translate(-50%, -50%); display: flex; flex-wrap: wrap; justify-content: center; gap: 7px; width: 124px; }
 .ctable.n3 .cpool { width: 190px; transform: translate(-50%, -30%); }
 .cpool .ctask { width: 32px; height: 44px; }
-.cpool .ctask b { font-size: 13px; }
+.cpool .ctask b { font-size: 25px; }
 
 /* seats around the table: names stay upright, the cards in front of each player turn to face the middle */
 .cseat { position: absolute; inset: 0; pointer-events: none; text-align: center; }
@@ -77,7 +77,7 @@ html.idle .csat { animation: none; }
 .cfront .ctasks { margin: 0; max-width: 72px; justify-content: center; gap: 3px; }
 .cfront > .radio { margin-bottom: 8px; }
 .cseat .ctask.sm { width: 22px; height: 31px; }
-.cseat .ctask.sm b { font-size: 10px; left: 3px; top: 2px; }
+.cseat .ctask.sm b { font-size: 18px; }
 .sp-top { --ax: 50%; --ay: 70px; --rot: 180deg; }
 .sp-top .cwho { left: 50%; top: 0; transform: translateX(-50%); }
 .sp-left { --ax: 26px; --ay: 47%; --rot: 90deg; }
@@ -178,7 +178,7 @@ html.idle .csat { animation: none; }
 .ctask { position: relative; width: 38px; height: 52px; border-radius: 6px; background: #fbf8ff; box-shadow: 0 2px 4px rgba(0, 0, 0, .4); flex: none; }
 .ctask::before { content: ''; position: absolute; inset: 3px; border-radius: 4px; background: var(--c); }
 .ctask.s-p { --c: #e0479e; } .ctask.s-b { --c: #2f7fd6; } .ctask.s-g { --c: #37a35a; } .ctask.s-y { --c: #f0bd2a; }
-.ctask b { position: absolute; left: 5px; top: 4px; font: 600 14px/1 Oswald, sans-serif; color: #fff; }
+.ctask b { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 600 29px/1 Oswald, sans-serif; color: #fff; text-shadow: 0 1px 2px rgba(0, 0, 0, .25); }
 .ctask.s-y b { color: #4a3600; }
 .ctask .csym { position: absolute; left: 50%; top: 56%; width: 16px; height: 16px; margin: -8px 0 0 -8px; fill: rgba(255, 255, 255, .85); }
 .ctask.s-y .csym { fill: rgba(74, 54, 0, .65); }
@@ -187,11 +187,11 @@ html.idle .csat { animation: none; }
 .ctask.hidden .q { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 600 18px Oswald, sans-serif; color: #c9d1ff; }
 .ctask.sm { width: 26px; height: 36px; border-radius: 4px; }
 .ctask.sm::before { inset: 2px; border-radius: 3px; }
-.ctask.sm b { font-size: 11px; left: 4px; top: 3px; }
+.ctask.sm b { font-size: 21px; }
 .ctask.sm .csym { width: 11px; height: 11px; margin: -5px 0 0 -5px; top: 62%; }
 .ctask.done { filter: saturate(.5); }
-.ctask .tick { position: absolute; inset: 0; display: flex; align-items: center; justify-content: center; font: 700 20px/1 sans-serif; color: #8af0a8; text-shadow: 0 0 4px #000, 0 0 2px #000; }
-.ctask.sm .tick { font-size: 15px; }
+.ctask .tick { position: absolute; right: -5px; bottom: -5px; width: 16px; height: 16px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font: 700 11px/1 sans-serif; color: #0b2a14; background: #8af0a8; box-shadow: 0 0 0 1.5px #0b0f2c; z-index: 2; }
+.ctask.sm .tick { width: 13px; height: 13px; font-size: 9px; right: -4px; bottom: -4px; }
 .ctask.picked { box-shadow: 0 0 0 3px var(--gold); }
 .ctask.up { box-shadow: 0 0 0 3px var(--gold), 0 0 14px rgba(255, 212, 92, .7); transform: scale(1.15); }
 .cpool .ctask { cursor: pointer; }
@@ -349,5 +349,13 @@ html.idle .cslotcard.pending .ccard, html.idle .ctask.pending { animation: none;
 .cset > .radio { position: absolute; left: 50%; bottom: -15px; margin-left: -8px; }
 /* a communicated card that has since been played */
 .ccommcard.played .ccard { opacity: .58; filter: saturate(.55) brightness(.85); }
-.ccommcard.played .radio { opacity: .5; filter: saturate(.4); }
+.ccommcard.played .radio { opacity: 1; }
 .cplayed { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-24deg); font: 700 8.5px/1 'Source Sans 3', sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #fff; background: rgba(7, 10, 31, .82); padding: 2px 4px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); white-space: nowrap; }
+
+/* your token: tap it to communicate */
+.cme .cplate .radio { width: 22px; height: 22px; }
+.radio.tap { border: 0; padding: 0; cursor: pointer; animation: ctalk 2.2s ease-in-out infinite; }
+.radio.tap.on { box-shadow: inset 0 0 0 2px #fff, 0 0 0 3px var(--gold), 0 0 14px rgba(240, 189, 42, .7); animation: none; }
+@keyframes ctalk { 50% { box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .45), 0 0 10px 2px rgba(138, 240, 168, .55); } }
+html.idle .radio.tap { animation: none; }
+.ctask b.u { text-decoration: underline; text-decoration-thickness: 2px; text-underline-offset: 2px; }

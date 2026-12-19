@@ -49,7 +49,7 @@ const tokenHTML = (t) => (t ? `<span class="ctok${t === 'O' ? ' om' : t.startsWi
 function taskHTML(t, cls = '', i = null) {
   if (!t.card) return `<div class="ctask hidden ${cls}"${i != null ? ` data-pi="${i}"` : ''}><span class="q">?</span>${tokenHTML(t.token)}</div>`;
   const s = K.suitOf(t.card);
-  return `<div class="ctask s-${s} ${t.done ? 'done' : ''} ${cls}"${i != null ? ` data-pi="${i}"` : ''} aria-label="Task: ${K.cardName(t.card)}"><b>${K.valOf(t.card)}</b>${symSVG(s)}${tokenHTML(t.token)}${t.done ? '<span class="tick">✓</span>' : ''}</div>`;
+  return `<div class="ctask s-${s} ${t.done ? 'done' : ''} ${cls}"${i != null ? ` data-pi="${i}"` : ''} aria-label="Task: ${K.cardName(t.card)}"><b${[6, 9].includes(+K.valOf(t.card)) ? ' class="u"' : ''}>${K.valOf(t.card)}</b>${tokenHTML(t.token)}${t.done ? '<span class="tick">✓</span>' : ''}</div>`;
 }
 
 // The commander's astronaut: stands in the commander's spot at the table.
@@ -166,7 +166,7 @@ function commCardHTML(s) {
   if (!c.comm) return '';
   const pos = c.comm.pos, played = c.comm.played;
   // Once played it stays where it was, faded and marked, so the crew still remembers what was said.
-  return `<div class="ccommcard${played ? ' played' : ''}" title="${played ? 'Communicated, already played' : ''}">${cardHTML(c.comm.card, 'cm')}<span class="radio ${pos === 'hidden' ? 'red at-only' : `green at-${pos}`}" title="${pos === 'hidden' ? 'Dead zone: placed face down' : `Their ${pos === 'only' ? 'only' : pos === 'top' ? 'highest' : 'lowest'} card of this color`}"></span>${played ? '<span class="cplayed">Played</span>' : ''}</div>`;
+  return `<div class="ccommcard${played ? ' played' : ''}" title="${played ? 'Communicated, already played' : ''}">${cardHTML(c.comm.card, 'cm')}<span class="radio ${pos === 'hidden' || played ? 'red' : 'green'} at-${pos === 'hidden' ? 'only' : pos}" title="${pos === 'hidden' ? 'Dead zone: placed face down' : `Their ${pos === 'only' ? 'only' : pos === 'top' ? 'highest' : 'lowest'} card of this color`}"></span>${played ? '<span class="cplayed">Played</span>' : ''}</div>`;
 }
 // The communication token next to a name: green while they still can, faded red once used, none while it sits on a card.
 function radioHTML(s) {
@@ -256,14 +256,17 @@ function renderTable() {
   renderMe();
   el.querySelectorAll('[data-pi]').forEach((t) => (t.onclick = () => tapPool(+t.dataset.pi)));
 }
+function toggleTalk() { st.mode = st.mode === 'comm' ? null : 'comm'; st.sel = null; renderMe(); renderPanel(); renderHand(); }
 function renderMe() {
   const s = st.view, c = M().crew[s], el = document.getElementById('cme');
   if (!el) return;
   el.className = `cme${isWaiting(s) ? ' turn' : ''}`;
   // Your own seat sits at the bottom of the table; your hand is below it.
   const extra = st.pending?.t === 'take' && M().pool[st.pending.i] ? taskHTML(M().pool[st.pending.i], 'sm pending') : '';
+  const canTalk = idle() && !st.pending && K.canComm(M(), s);
   el.innerHTML = `<div class="cfront">${astroHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
-    <div class="cwho"><div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${mySeats().length > 1 ? esc(seatName(s)) : 'You'}</b>${radioHTML(s)}</div>${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>`;
+    <div class="cwho"><div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${mySeats().length > 1 ? esc(seatName(s)) : 'You'}</b>${canTalk ? `<button class="radio green tap${st.mode === 'comm' ? ' on' : ''}" id="ctalk" aria-label="${st.mode === 'comm' ? 'Cancel communicating' : 'Communicate a card'}"></button>` : radioHTML(s)}</div>${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>`;
+  el.querySelector('#ctalk')?.addEventListener('click', toggleTalk);
 }
 
 function statusLine() {
@@ -272,11 +275,11 @@ function statusLine() {
   const who = (s) => (s === me && mySeats().length === 1 ? 'You' : seatName(s));
   switch (m.phase) {
     case 'ask': return w.includes(me) ? `${esc(seatName(m.commander))} asks the crew` : `Waiting for ${w.map((s) => esc(seatName(s))).join(' and ')} to answer`;
-    case 'choose': return `${esc(who(m.commander))} ${m.commander === me ? 'pick' : 'is picking'} a crew member`;
-    case 'roles': return `${esc(who(m.commander))} ${m.commander === me ? 'hand' : 'is handing'} out the roles`;
+    case 'choose': return `${esc(who(m.commander))} ${(m.commander === me && mySeats().length === 1) ? 'pick' : 'is picking'} a crew member`;
+    case 'roles': return `${esc(who(m.commander))} ${(m.commander === me && mySeats().length === 1) ? 'hand' : 'is handing'} out the roles`;
     case 'tweak': return `${esc(who(m.commander))} may change the task tokens`;
     case 'draft': return m.turn === me ? 'Your pick: take a task' : `${esc(seatName(m.turn))} is taking a task`;
-    case 'cask': return !K.cdistReady(m) ? 'Who wants this task?' : `${esc(who(m.commander))} ${m.commander === me ? 'hand' : 'is handing'} it out`;
+    case 'cask': return !K.cdistReady(m) ? 'Who wants this task?' : `${esc(who(m.commander))} ${(m.commander === me && mySeats().length === 1) ? 'hand' : 'is handing'} it out`;
     case 'pass': return 'Distress signal: everyone passes one card';
     case 'play':
       if (m.proposal) return `${esc(seatName(m.proposal.by))} wants to send a distress signal`;
@@ -333,11 +336,10 @@ function renderPanel() {
         break;
       }
       const tools = [];
-      if (K.canComm(m, me)) tools.push(`<button class="cbtn sm ${st.mode === 'comm' ? '' : 'ghost'}" id="commbtn">${st.mode === 'comm' ? 'Cancel' : 'Communicate'}</button>`);
-      if (st.mode === 'comm') h = `<p>Pick a card to show the crew: your highest, lowest or only card of a color. Not a rocket.${K.MISSIONS[m.mission].dead ? ' Dead zone: they will not see which.' : ''}</p>`;
+      if (st.mode === 'comm') h = `<p>Pick a card to show the crew: your highest, lowest or only card of a color. Not a rocket.${K.MISSIONS[m.mission].dead ? ' Dead zone: they will not see which.' : ''} Tap your token again to cancel.</p>`;
       else if (st.mode === 'sos') h = `<p>Send a distress signal? Everyone passes one card the same way.${m.distress ? '' : ' It adds one attempt to this mission.'}</p><div class="crow2"><button class="cbtn" data-sos="1">Pass left</button><button class="cbtn" data-sos="-1">Pass right</button></div>`;
       else if (m.turn === me && st.pending) { h = confirmHTML(`Play the ${esc(K.cardName(st.pending.card))}?`); tools.length = 0; }
-      else if (m.turn === me) h = `<p>${m.trick.length ? 'Tap a card, then tap it again to play it.' : 'You lead: tap a card, then tap it again to play it.'}</p>`;
+      else if (m.turn === me) h = `<p>${m.trick.length ? 'Tap a card, then tap it again to play it.' : 'You lead: tap a card, then tap it again to play it.'}${K.canComm(m, me) ? ' Tap your green token to communicate.' : ''}</p>`;
       if (tools.length) h += `<div class="ctools">${tools.join('')}</div>`;
       break;
     }
@@ -361,7 +363,6 @@ function renderPanel() {
   on('[data-again]', (b) => send({ t: 'again', mission: +b.dataset.again }));
   on('#endturn', endTurn);
   on('#undo', takeBack);
-  on('#commbtn', () => { st.mode = st.mode === 'comm' ? null : 'comm'; st.sel = null; renderPanel(); renderHand(); });
   on('#sosbtn', () => { st.mode = st.mode === 'sos' ? null : 'sos'; renderPanel(); });
   on('#tweakok', () => { const [a, b] = st.picks; st.picks = []; st.mode = null; send(K.MISSIONS[m.mission].special === 'swaptokens' ? { t: 'tweak', swap: [a, b] } : { t: 'tweak', move: [a, b] }); });
   on('#tweakskip', () => { st.picks = []; st.mode = null; send({ t: 'tweak', skip: true }); });
