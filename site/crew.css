@@ -405,3 +405,4 @@ html.idle .cseat.turn .cset::before, html.idle .cme.turn::before, html.idle .cha
 .ccommcard .radio.at-top { top: -10px; } .ccommcard .radio.at-only { top: 16px; } .ccommcard .radio.at-bottom { bottom: -10px; }
 .radio.used { opacity: .7; }
 .radio.tap.on { filter: drop-shadow(0 0 4px var(--gold)) drop-shadow(0 0 8px rgba(240, 189, 42, .8)); }
+.ctalkcap { font: 600 15px/1.2 'Source Sans 3', sans-serif; color: var(--gold); margin: 4px 0 2px; }
