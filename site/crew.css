@@ -457,3 +457,10 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .sp-top .cfront > .ctricks { transform: rotate(180deg); }
 .sp-tl .cfront > .ctricks { transform: rotate(-135deg); }
 .sp-tr .cfront > .ctricks { transform: rotate(135deg); }
+/* the last trick, in a loose pile in the lower left of the table */
+.clast { position: absolute; left: 10px; top: calc(50% + 24% + 4px); width: 110px; height: 120px; pointer-events: none; }
+.clastcap { position: absolute; left: 0; right: 0; top: -14px; text-align: center; font: 600 10.5px/1.2 'Source Sans 3', sans-serif; color: var(--mut); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+.clastcard { position: absolute; left: 50%; top: 50%; width: 46px; height: 64px; margin: -32px 0 0 -23px; }
+.clastcard .ccard { box-shadow: 0 3px 8px rgba(0, 0, 0, .55); }
+.clastcard.won .ccard { box-shadow: 0 0 0 2px var(--gold), 0 3px 8px rgba(0, 0, 0, .55); }
+.ctable.n3 .clast { top: calc(53% + 22% + 6px); }

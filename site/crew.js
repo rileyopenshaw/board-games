@@ -245,6 +245,22 @@ function tableStars() {
   }
   return starsHTML;
 }
+// The last trick lies in a loose pile in the lower left of the table. Each card keeps
+// the side of the pile its player sits on, with a little jitter so it looks tossed.
+const PILE_DIR = { top: [0, -1], left: [-1, 0], right: [1, 0], me: [0, 1], tl: [-0.75, -0.75], tr: [0.75, -0.75] };
+function pileSpot(seat, card) {
+  let h = 0; for (const ch of card) h = (h * 31 + ch.charCodeAt(0)) % 9973;
+  const [dx, dy] = PILE_DIR[spot(seat)] || [0, 0];
+  return { x: dx * 22 + ((h % 7) - 3) * 1.6, y: dy * 19 + (((h >> 3) % 7) - 3) * 1.4, r: ((h % 23) - 11) * 1.3 };
+}
+function lastTrickHTML() {
+  const last = M().history[M().history.length - 1];
+  const cards = last ? last.cards.map((x, i) => {
+    const p = pileSpot(x.seat, x.card);
+    return `<div class="clastcard${x.seat === last.winner ? ' won' : ''}" style="transform:translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) rotate(${p.r.toFixed(1)}deg);z-index:${i + 1}">${cardHTML(x.card, 'sm')}</div>`;
+  }).join('') : '';
+  return `<div class="clast" id="clast">${last ? `<span class="clastcap">Last trick · ${esc(seatName(last.winner))}</span>` : ''}${cards}</div>`;
+}
 function renderTable() {
   const m = M(), el = document.getElementById('ctable');
   if (!el) return;
@@ -269,7 +285,7 @@ function renderTable() {
   let ring = el.querySelector('.cring');
   if (!ring) { el.innerHTML = `<div class="cring"><div class="cstars">${tableStars()}</div></div>`; ring = el.firstChild; }
   [...el.children].forEach((x) => x !== ring && x.remove());
-  ring.insertAdjacentHTML('afterend', `${others.map(seatHTML).join('')}<div class="ccenter" id="ccenter">${center}</div><div class="cme" id="cme"></div>`);
+  ring.insertAdjacentHTML('afterend', `${others.map(seatHTML).join('')}<div class="ccenter" id="ccenter">${center}</div>${lastTrickHTML()}<div class="cme" id="cme"></div>`);
   renderMe();
   el.querySelectorAll('[data-pi]').forEach((t) => (t.onclick = () => tapPool(+t.dataset.pi)));
 }
@@ -647,12 +663,16 @@ async function animate(e) {
       const win = document.querySelector(`.cslotcard.sl-${spot(e.winner)} .ccard`);
       win?.classList.add('winner');
       await sleep(650);
-      const target = rectOf(e.winner === st.view ? seatEl(e.winner)?.querySelector('.cplate') : seatEl(e.winner)?.querySelector('.cbacks')) || rectOf(seatEl(e.winner));
+      // The cards sweep into the last-trick pile, each to its player's side of it.
+      const pile = rectOf(document.getElementById('clast'));
+      document.querySelectorAll('#clast .clastcard').forEach((x) => x.animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' }));
       const cards = [...document.querySelectorAll('.cslotcard .ccard')];
+      const bySeat = new Map(e.cards.map((x) => [x.card, x.seat]));
       const flights = cards.map((el, i) => {
-        const r = rectOf(el), card = el.dataset.card;
+        const r = rectOf(el), card = el.dataset.card, p = pileSpot(bySeat.get(card) ?? e.winner, card);
         el.style.visibility = 'hidden';
-        return sleep(i * 50).then(() => fly(cardHTML(card, 'sm'), r, { left: target.left + target.width / 2 - 12, top: target.top + target.height / 2 - 17, width: 24, height: 34 }, { ms: 520, easing: 'cubic-bezier(.5,0,.6,1)', fade: true }));
+        const to = pile ? { left: pile.left + pile.width / 2 - 23 + p.x, top: pile.top + pile.height / 2 - 32 + p.y, width: 46, height: 64 } : r;
+        return sleep(i * 60).then(() => fly(cardHTML(card, 'sm'), r, to, { ms: 560, easing: 'cubic-bezier(.5,0,.4,1)', rot: 0 }));
       });
       // Flown in reverse: the copies start at the slot and shrink into the winner's pile.
       const fs = await Promise.all(flights.map((p) => p));
