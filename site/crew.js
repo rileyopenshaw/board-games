@@ -143,15 +143,25 @@ function seatBadges(s) {
   if (r.pink === s) out.push('<span class="cbadge role pink">All the pinks</span>');
   return out.join('');
 }
+// Is the radio on yet? On missions with a disruption nobody may communicate before that trick.
+const radioUp = (m = M()) => { const d = K.MISSIONS[m.mission].disrupt; return !d || (m.phase === 'play' || m.phase === 'over' ? m.trickNo + 1 >= d : false); };
+// The communication token in front of a seat: on its communicated card, spent, ready, or not there yet.
 function radioHTML(s) {
-  const c = M().crew[s];
-  const live = c.comm && !c.comm.played;
-  let h = '';
-  if (live) {
+  const m = M(), c = m.crew[s];
+  if (c.comm && !c.comm.played) {
     const pos = c.comm.pos;
-    h = `<div class="ccommcard">${cardHTML(c.comm.card, 'xs')}${pos === 'hidden' ? '<span class="radio red side"></span>' : `<span class="radio green at-${pos}"></span>`}</div>`;
-  } else h = `<span class="radio ${c.commUsed ? 'red' : 'green'}" title="${c.commUsed ? 'Has communicated' : 'Can still communicate'}"></span>`;
-  return h;
+    return `<div class="ccommcard">${cardHTML(c.comm.card, 'cm')}<span class="radio ${pos === 'hidden' ? 'red at-only' : `green at-${pos}`}" title="${pos === 'hidden' ? 'Dead zone: placed face down' : `Their ${pos === 'only' ? 'only' : pos === 'top' ? 'highest' : 'lowest'} card of this color`}"></span></div>`;
+  }
+  if (m.roles.mute === s) return '';
+  if (c.commUsed) return '<span class="radio red used" title="Has communicated"></span>';
+  if (!radioUp(m)) return '';
+  return '<span class="radio green" title="Can still communicate"></span>';
+}
+const wonHTML = (s) => { const n = M().crew[s].won; return `<span class="cwon" title="Tricks won">${n ? `${n} trick${n === 1 ? '' : 's'}` : ''}</span>`; };
+// Their hand, face down and fanned out on the table.
+function fanHTML(s) {
+  const n = M().crew[s].n, k = n - 1;
+  return `<div class="cbacks" data-n="${n}">${[...Array(n)].map((_, i) => `<i style="left:calc(50% + ${((i - k / 2) * 5 - 11).toFixed(1)}px);transform:rotate(${((i - k / 2) * 6).toFixed(1)}deg)"></i>`).join('')}</div>`;
 }
 function bubble(s) {
   const m = M();
@@ -165,13 +175,11 @@ function bubble(s) {
 function isWaiting(s) { return st.shown === st.pub.seq && K.waitingOn(M()).includes(s); }
 function seatHTML(s) {
   const c = M().crew[s];
-  const backs = Math.min(c.n, 7);
   return `<div class="cseat sp-${spot(s)}${isWaiting(s) ? ' turn' : ''}" data-seat="${s}">
     <div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${esc(seatName(s))}</b></div>
-    <div class="cbadges">${seatBadges(s)}</div>
-    <div class="crow"><div class="cbacks" data-n="${c.n}">${[...Array(backs)].map((_, i) => `<i style="--i:${i}"></i>`).join('')}<em>${c.n}</em></div>
-      <div class="cwon" title="Tricks won"><i></i><em>${c.won}</em></div>${radioHTML(s)}</div>
-    <div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div>
+    ${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>
+    ${fanHTML(s)}
+    <div class="cfront">${radioHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>
     ${bubble(s)}
   </div>`;
 }
@@ -198,8 +206,8 @@ function renderTable() {
 function renderMe() {
   const s = st.view, c = M().crew[s], el = document.getElementById('cme');
   el.className = `cme${isWaiting(s) ? ' turn' : ''}`;
-  el.innerHTML = `<div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${mySeats().length > 1 ? esc(seatName(s)) : 'You'}</b>${seatBadges(s)}</div>
-    <div class="crow"><div class="cwon" title="Tricks won"><i></i><em>${c.won}</em></div>${radioHTML(s)}<div class="ctasks">${c.tasks.length ? c.tasks.map((t) => taskHTML(t, 'sm')).join('') : '<small class="muted">No tasks</small>'}</div></div>${bubble(s)}`;
+  el.innerHTML = `<div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${mySeats().length > 1 ? esc(seatName(s)) : 'You'}</b>${wonHTML(s)}${seatBadges(s)}</div>
+    <div class="crow">${radioHTML(s)}<div class="ctasks">${c.tasks.length ? c.tasks.map((t) => taskHTML(t, 'sm')).join('') : '<small class="muted">No tasks</small>'}</div></div>${bubble(s)}`;
 }
 
 function statusLine() {
@@ -451,6 +459,22 @@ async function fly(html, from, to, { ms = 520, rot = 0, flip = false, easing = '
 const done = (f) => f && f.remove();
 function bump(el) { if (el) el.animate([{ transform: 'scale(1)' }, { transform: 'scale(1.35)' }, { transform: 'scale(1)' }], { duration: 420, easing: 'ease-out' }); }
 
+// The radio comes back on: every crew member's token flies in from the middle of the table.
+async function radioIn() {
+  const c = rectOf(document.getElementById('ccenter'));
+  const toks = [...document.querySelectorAll('.cseat .radio.green, #cme .radio.green')];
+  if (!c || !toks.length) return;
+  const note = document.createElement('div');
+  note.className = 'cnote radioon'; note.textContent = 'Radio back on';
+  document.getElementById('ccenter')?.appendChild(note);
+  await Promise.all(toks.map((t, i) => {
+    const r = rectOf(t);
+    const dx = c.left - (r.left + r.width / 2), dy = c.top - (r.top + r.height / 2);
+    return t.animate([{ transform: `translate(${dx}px,${dy}px) scale(.4)`, opacity: 0 }, { transform: `translate(${dx}px,${dy}px) scale(1.4)`, opacity: 1, offset: 0.25 }, { transform: 'none', opacity: 1 }],
+      { duration: 900, delay: i * 120, easing: 'cubic-bezier(.4,0,.3,1)', fill: 'backwards' }).finished.catch(() => {});
+  }));
+  note.remove();
+}
 async function animate(e) {
   const m = st.model;
   const apply = () => { K.applyEvent(m, e); renderAll(); };
@@ -487,7 +511,7 @@ async function animate(e) {
       const win = document.querySelector(`.cslotcard.sl-${spot(e.winner)} .ccard`);
       win?.classList.add('winner');
       await sleep(650);
-      const target = rectOf(seatEl(e.winner)?.querySelector('.cwon')) || rectOf(seatEl(e.winner));
+      const target = rectOf(e.winner === st.view ? seatEl(e.winner)?.querySelector('.cplate') : seatEl(e.winner)?.querySelector('.cbacks')) || rectOf(seatEl(e.winner));
       const cards = [...document.querySelectorAll('.cslotcard .ccard')];
       const flights = cards.map((el, i) => {
         const r = rectOf(el), card = el.dataset.card;
@@ -497,8 +521,10 @@ async function animate(e) {
       // Flown in reverse: the copies start at the slot and shrink into the winner's pile.
       const fs = await Promise.all(flights.map((p) => p));
       fs.forEach(done);
+      const radioWasUp = radioUp(m);
       apply();
       bump(seatEl(e.winner)?.querySelector('.cwon'));
+      if (!radioWasUp && radioUp(m)) await radioIn();
       if (e.done.length) {
         await sleep(150);
         for (const d of e.done) {
@@ -524,10 +550,12 @@ async function animate(e) {
     }
     case 'comm': {
       const from = e.seat === st.view ? handCardRect(e.card) || backsRect(e.seat) : backsRect(e.seat);
-      const to = rectOf(seatEl(e.seat)?.querySelector('.radio'));
-      const f = await fly(cardHTML(e.card, 'xs'), from, to ? { left: to.left - 6, top: to.top - 10, width: 26, height: 36 } : null, { ms: 620 });
+      // The card lands in front of them, then their token drops onto it.
+      const tok = seatEl(e.seat)?.querySelector('.radio'), to = rectOf(tok);
+      if (tok) tok.style.visibility = 'hidden';
+      const f = await fly(cardHTML(e.card, 'cm'), from, to ? { left: to.left + to.width / 2 - 19, top: to.top + to.height / 2 - 27, width: 38, height: 54 } : null, { ms: 620 });
       apply(); done(f);
-      bump(seatEl(e.seat)?.querySelector('.ccommcard'));
+      seatEl(e.seat)?.querySelector('.ccommcard .radio')?.animate([{ transform: 'translateY(-26px) scale(1.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)' });
       await sleep(300);
       return;
     }

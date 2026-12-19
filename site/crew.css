@@ -51,14 +51,26 @@ html.idle .csat { animation: none; }
 .cpool .ctask b { font-size: 13px; }
 
 /* seats around the table */
-.cseat { position: absolute; width: 106px; text-align: center; padding: 6px 6px 7px; border-radius: 14px; background: rgba(18, 24, 66, .78); box-shadow: inset 0 0 0 1px var(--line); transition: box-shadow .3s; }
-.cseat.turn, .cme.turn { box-shadow: inset 0 0 0 2px var(--gold), 0 0 18px rgba(240, 189, 42, .35); }
-.cseat.sp-top { left: 50%; top: 0; transform: translateX(-50%); width: 200px; }
-.cseat.sp-top .crow { flex-wrap: wrap; }
-.cseat.sp-left { left: 0; top: 37%; }
-.cseat.sp-right { right: 0; top: 37%; }
-.cseat.sp-tl { left: 0; top: 4%; }
-.cseat.sp-tr { right: 0; top: 4%; }
+.cseat { position: absolute; width: 112px; text-align: center; }
+.cseat .cplate { display: inline-flex; padding: 3px 9px 3px 3px; border-radius: 999px; background: rgba(7, 10, 31, .55); transition: box-shadow .3s; }
+.cseat.turn .cplate { box-shadow: inset 0 0 0 2px var(--gold), 0 0 14px rgba(240, 189, 42, .45); }
+.cme.turn { box-shadow: inset 0 0 0 2px var(--gold), 0 0 18px rgba(240, 189, 42, .35); }
+.cwon { display: block; font: 600 11px/1.2 'Source Sans 3', sans-serif; color: var(--mut); min-height: 0; }
+.cwon:empty { display: none; }
+.cme .cwon { display: inline; margin-left: 2px; }
+.cfront { display: flex; align-items: flex-start; justify-content: center; gap: 7px; margin-top: 4px; }
+.cfront .ctasks { margin: 0; max-width: 64px; justify-content: flex-start; }
+.cfront > .radio { margin-top: 10px; }
+.cseat.sp-top { left: 50%; top: 0; transform: translateX(-50%); width: 230px; display: grid; grid-template-columns: auto auto; justify-content: center; column-gap: 10px; align-items: center; }
+.cseat.sp-top > .cplate, .cseat.sp-top > .cwon, .cseat.sp-top > .cbadges { grid-column: 1 / -1; justify-self: center; }
+.cseat.sp-top .cfront .ctasks { max-width: 126px; }
+.cseat.sp-left { left: -4px; top: 30%; }
+.cseat.sp-right { right: -4px; top: 30%; }
+.cseat .ctask.sm { width: 22px; height: 31px; }
+.cseat .ctask.sm b { font-size: 10px; left: 3px; top: 2px; }
+.cseat.sp-tl { left: 0; top: 2%; width: 150px; }
+.cseat.sp-tr { right: 0; top: 2%; width: 150px; }
+.cseat.sp-tl .cfront .ctasks, .cseat.sp-tr .cfront .ctasks { max-width: 90px; }
 .cplate { display: flex; align-items: center; justify-content: center; gap: 6px; flex-wrap: wrap; }
 .cplate b { font: 600 14px/1.1 'Source Sans 3', sans-serif; max-width: 80px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
 .cav { width: 22px; height: 22px; border-radius: 50%; display: inline-flex; align-items: center; justify-content: center; background: #3b4bb0; color: #fff; font: 600 12px Oswald, sans-serif; flex: none; }
@@ -68,20 +80,23 @@ html.idle .csat { animation: none; }
 .cbadge.role { background: rgba(255, 138, 122, .22); color: #ffc2b8; }
 .cbadge.pink { background: rgba(224, 71, 158, .3); color: #ffc3e6; }
 .crow { display: flex; align-items: center; justify-content: center; gap: 8px; margin-top: 5px; }
-.cbacks { position: relative; width: 44px; height: 26px; }
-.cbacks i { position: absolute; left: calc(var(--i) * 4px); top: 0; width: 18px; height: 26px; border-radius: 3px; background: linear-gradient(135deg, #2b3a9a, #151c55); box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .35); }
-.cbacks em, .cwon em { position: absolute; right: -4px; bottom: -4px; font: 600 11px/1 Oswald, sans-serif; font-style: normal; background: #070a1f; border-radius: 8px; padding: 2px 4px; box-shadow: inset 0 0 0 1px var(--line); }
-.cwon { position: relative; width: 26px; height: 26px; }
-.cwon i { position: absolute; inset: 2px 4px; border-radius: 3px; background: repeating-linear-gradient(#c9d1ff 0 2px, #7b86c9 2px 4px); opacity: .8; }
+.cbacks { position: relative; width: 96px; height: 40px; margin: 5px auto 0; }
+.cbacks i { position: absolute; top: 4px; width: 22px; height: 31px; border-radius: 3px; transform-origin: 50% 140%; background: radial-gradient(circle at 50% 45%, #3b4bb0 0 18%, transparent 19%), repeating-linear-gradient(45deg, #1d2770 0 3px, #18205c 3px 6px); box-shadow: inset 0 0 0 1.2px rgba(220, 228, 255, .75), 0 1px 3px rgba(0, 0, 0, .5); }
+.cbacks em { position: absolute; right: -4px; bottom: -4px; font: 600 11px/1 Oswald, sans-serif; font-style: normal; background: #070a1f; border-radius: 8px; padding: 2px 4px; box-shadow: inset 0 0 0 1px var(--line); }
 .radio { display: inline-block; width: 16px; height: 16px; border-radius: 50%; flex: none; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .45); }
 .radio.green { background: radial-gradient(circle at 40% 35%, #8af0a8, #1f9b4a); }
 .radio.red { background: radial-gradient(circle at 40% 35%, #ff9a8a, #b8321f); }
-.ccommcard { position: relative; width: 26px; height: 36px; }
-.ccommcard .radio { position: absolute; left: 50%; width: 14px; height: 14px; margin-left: -7px; }
-.ccommcard .radio.at-top { top: -5px; }
-.ccommcard .radio.at-only { top: 11px; }
-.ccommcard .radio.at-bottom { bottom: -5px; }
-.ccommcard .radio.side { left: auto; right: -14px; top: 11px; margin: 0; }
+.radio.used { opacity: .55; filter: saturate(.6); }
+.ccommcard { position: relative; width: 38px; height: 54px; flex: none; }
+.ccommcard .radio { position: absolute; left: 50%; width: 16px; height: 16px; margin-left: -8px; box-shadow: inset 0 0 0 2px rgba(255, 255, 255, .6), 0 2px 4px rgba(0, 0, 0, .6); }
+.ccommcard .radio.at-top { top: -6px; }
+.ccommcard .radio.at-only { top: 19px; }
+.ccommcard .radio.at-bottom { bottom: -6px; }
+.ccard.cm { width: 38px; height: 54px; border-radius: 6px; }
+.ccard.cm .cv { font-size: 13px; } .ccard.cm .cv.tl { left: 5px; top: 4px; } .ccard.cm .cv.br { right: 5px; bottom: 4px; }
+.ccard.cm .csym { width: 17px; height: 17px; margin: -8.5px 0 0 -8.5px; }
+.ccard.cm .csym.mini { display: none; }
+.cnote.radioon { color: #8af0a8; font-size: 13px; animation: bubin .3s ease-out; }
 .ctasks { display: flex; flex-wrap: wrap; justify-content: center; gap: 4px; margin-top: 6px; }
 .cbub { position: absolute; left: 50%; top: -14px; transform: translateX(-50%); white-space: nowrap; background: #f3f0ff; color: #1b1f45; font: 600 11.5px/1 'Source Sans 3', sans-serif; padding: 5px 9px; border-radius: 10px; box-shadow: 0 3px 8px rgba(0, 0, 0, .35); animation: bubin .3s ease-out; }
 @keyframes bubin { from { transform: translate(-50%, 6px); opacity: 0; } }
