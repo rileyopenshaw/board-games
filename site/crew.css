@@ -433,3 +433,4 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 /* your token and the astronaut sit just above your hand, at either side */
 .cme > .radio { left: 5%; bottom: -54px; }
 .cme > .castro { right: 5%; bottom: -62px; }
+.cpanel { pointer-events: none; } .cpanel > * { pointer-events: auto; }
