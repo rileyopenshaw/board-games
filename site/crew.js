@@ -170,6 +170,10 @@ const radioUp = (m = M()) => { const d = K.MISSIONS[m.mission].disrupt; return !
 // A communicated card lies in front of its player with their token on it.
 function commCardHTML(s) {
   const c = M().crew[s];
+  if (st.pending?.t === 'comm' && s === st.view && !c.comm) {
+    const pos = K.MISSIONS[M().mission].dead ? 'hidden' : K.commPos(handAt(s), st.pending.card);
+    return `<div class="ccommcard pending">${cardHTML(st.pending.card, 'cm')}<span class="radio ${pos === 'hidden' ? 'red' : 'green'} at-${pos === 'hidden' ? 'only' : pos}"></span></div>`;
+  }
   if (!c.comm) return '';
   const pos = c.comm.pos, played = c.comm.played;
   // Once played it stays where it was, faded and marked, so the crew still remembers what was said.
@@ -336,7 +340,7 @@ const answerRow = (kind, opts) => {
   const p = st.pending && (st.pending.t === (kind === 'ans' ? 'answer' : 'cans')) ? st.pending.ans : null;
   return `<div class="crow2">${opts.map(([v, l]) => `<button class="cbtn ${p === v ? 'picked' : 'ghost'}" data-${kind}="${v}">${l}</button>`).join('')}</div>${p ? '<div class="crow2 cend"><button class="cbtn" id="endturn">End turn</button></div>' : ''}`;
 };
-const confirmHTML = () => `<div class="crow2"><button class="cbtn" id="endturn">End turn</button><button class="cbtn ghost" id="undo">Take back</button></div>`;
+const confirmHTML = (go) => `<div class="crow2"><button class="cbtn" id="endturn">${go === 'Communicate' ? 'Communicate' : 'End turn'}</button><button class="cbtn ghost" id="undo">Take back</button></div>`;
 function renderPanel() {
   const el = document.getElementById('cpanel');
   if (!el) return;
@@ -384,6 +388,7 @@ function renderPanel() {
       const tools = [];
       if (st.mode === 'comm') h = `<p class="ctalkcap">Communicate a card</p>${K.MISSIONS[m.mission].dead ? '<p>Dead zone: the crew will not see whether it is your highest, lowest or only card.</p>' : ''}`;
       else if (st.mode === 'sos') h = `<p>Send a distress signal? Everyone passes one card the same way.${m.distress ? '' : ' It adds one attempt to this mission.'}</p><div class="crow2"><button class="cbtn" data-sos="1">Pass left</button><button class="cbtn" data-sos="-1">Pass right</button></div>`;
+      else if (st.pending?.t === 'comm') h = confirmHTML('Communicate');
       else if (m.turn === me && st.pending) { h = confirmHTML(`Play the ${esc(K.cardName(st.pending.card))}?`); tools.length = 0; }
       if (tools.length) h += `<div class="ctools">${tools.join('')}</div>`;
       break;
@@ -500,7 +505,8 @@ function tapCard(c, ok) {
   st.sel = null;
   const m = M();
   if (m.phase === 'pass') return send({ t: 'pass', card: c });
-  if (st.mode === 'comm') { st.mode = null; return send({ t: 'comm', card: c }); }
+  // Communicating also waits for a confirm: the card is laid out with its token first.
+  if (st.mode === 'comm') { st.mode = null; st.sel = null; st.pending = { t: 'comm', card: c }; renderAll(); return; }
   // The card goes to the middle, but the turn only ends when they press End turn.
   const from = handCardRect(c);
   st.pending = { t: 'play', card: c };
@@ -509,9 +515,10 @@ function tapCard(c, ok) {
   if (from && to) { const el = document.querySelector('.cslotcard.pending'); el.style.visibility = 'hidden'; fly(cardHTML(c, 'tr'), from, to, { ms: 380 }).then((f) => { done(f); el.style.visibility = ''; }); }
 }
 // End turn sends the move they set up; Take back puts it back.
-function endTurn() { const p = st.pending; if (!p || !idle()) return; if (p.t === 'answer' || p.t === 'cans') { st.pending = null; return send({ t: p.t, ans: p.ans }); } send(p.t === 'play' ? { t: 'play', card: p.card } : { t: 'take', i: p.i }); }
+function endTurn() { const p = st.pending; if (!p || !idle()) return; if (p.t === 'comm') { st.pending = null; return send({ t: 'comm', card: p.card }); } if (p.t === 'answer' || p.t === 'cans') { st.pending = null; return send({ t: p.t, ans: p.ans }); } send(p.t === 'play' ? { t: 'play', card: p.card } : { t: 'take', i: p.i }); }
 function takeBack() {
   const p = st.pending; if (!p) return;
+  if (p.t === 'comm') { st.pending = null; renderAll(); return; }
   const from = rectOf(document.querySelector(p.t === 'play' ? '.cslotcard.pending' : '#cme .ctask.pending'));
   st.pending = null; if (p.t === 'take') st.poolSel = p.i;
   renderAll();
@@ -521,7 +528,10 @@ function takeBack() {
 }
 // A tap anywhere else puts a raised card back down.
 document.addEventListener('click', (ev) => {
-  if (!st || st.sel == null || ev.target.closest('.hslot')) return;
+  if (!st) return;
+  // While choosing a card to communicate, a tap anywhere but your hand or token cancels it.
+  if (st.mode === 'comm' && !ev.target.closest('.hslot, #ctalk')) { st.mode = null; st.sel = null; renderMe(); renderPanel(); renderHand(); return; }
+  if (st.sel == null || ev.target.closest('.hslot')) return;
   st.sel = null; renderHand();
 });
 
@@ -576,7 +586,7 @@ function finish() {
   if (M().phase !== 'draft' || M().turn !== st.view) st.poolSel = null;
   if (st.pending) {
     const p = st.pending, m = M();
-    const ok = p.t === 'answer' ? m.phase === 'ask' && K.waitingOn(m).includes(st.view) : p.t === 'cans' ? m.phase === 'cask' && K.waitingOn(m).includes(st.view) : m.turn === st.view && (p.t === 'play' ? m.phase === 'play' : m.phase === 'draft');
+    const ok = p.t === 'comm' ? m.phase === 'play' && K.canComm(m, st.view) : p.t === 'answer' ? m.phase === 'ask' && K.waitingOn(m).includes(st.view) : p.t === 'cans' ? m.phase === 'cask' && K.waitingOn(m).includes(st.view) : m.turn === st.view && (p.t === 'play' ? m.phase === 'play' : m.phase === 'draft');
     if (!ok) st.pending = null;
   }
   renderAll();

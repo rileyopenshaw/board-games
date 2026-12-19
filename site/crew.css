@@ -464,3 +464,5 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .clastcard .ccard { box-shadow: 0 3px 8px rgba(0, 0, 0, .55); }
 .clastcard.won .ccard { box-shadow: 0 0 0 2px var(--gold), 0 3px 8px rgba(0, 0, 0, .55); }
 .ctable.n3 .clast { top: calc(53% + 22% + 6px); }
+.ccommcard.pending .ccard { box-shadow: 0 0 0 2.5px var(--gold), 0 0 16px rgba(240, 189, 42, .55); animation: cpend 1.4s ease-in-out infinite; }
+.cme > .castro { right: -2px; height: 62px; } .cpanel .crow2 .cbtn { position: relative; z-index: 9; }
