@@ -167,36 +167,26 @@ function bonsaiSVG(x, y, k = 0.82) {
   </g>`;
 }
 
-// A model aluminium canoe on two little wooden cradles, seen side on: silver hull, one blue stripe, rivets and ribs.
+// A model aluminium canoe on two little wooden cradles, seen side on: silver hull, one blue stripe and
+// rivets. The outline follows a classic canoe silhouette: a long, nearly flat bottom, full rounded ends
+// that rise into upturned pointed tips, and a gunwale that sags gently through the middle.
 function canoeSVG(cx, y, k = 1) {
-  // Seen exactly side on: no inside showing. The gunwale dips to the middle and sweeps up at both
-  // ends into curved stems; the bottom has a little rocker.
-  // A deep, round-bellied hull whose gunwale stays low through the middle and sweeps up steeply into
-  // tall pointed tips at both ends.
-  const sheer = (x) => -35 - 27 * Math.pow(Math.abs(x) / 118, 4.5); // gunwale height along the hull
-  const keel = (x) => -1 - 25 * Math.pow(Math.abs(x) / 102, 2);
-  const pts = (f, x0, x1, n = 24) => [...Array(n + 1)].map((_, i) => { const x = x0 + ((x1 - x0) * i) / n; return `${x.toFixed(1)} ${f(x).toFixed(1)}`; });
-  const hull = `M${pts(sheer, -118, 118).join(' L')} C113 -46 108 -33 100 ${keel(100).toFixed(1)} L${pts(keel, 100, -100).join(' L')} C-108 -33 -113 -46 -118 ${sheer(-118).toFixed(1)} Z`;
-  // Stripes follow the gunwale, step down once like the real decals, and stop short of the ends.
-  const stripe = (dy, col) => {
-    const a = pts((x) => sheer(x) + 3 + dy + (x > -38 ? 2.4 : 0), -88, 62, 30);
-    return `<path d="M${a.join(' L')}" fill="none" stroke="${col}" stroke-width="1.6" stroke-linecap="butt"/>`;
-  };
-  let detail = '';
-  // Rivet rows: one under the gunwale, one along the keel line, and the ribs top to bottom.
-  for (let x = -108; x <= 108; x += 8) detail += `<circle cx="${x}" cy="${(sheer(x) + 2.6).toFixed(1)}" r=".75" fill="#79818a"/>`;
-  for (const rx of [-72, -36, 0, 36, 72]) for (let t = 0.22; t < 0.95; t += 0.2) detail += `<circle cx="${rx}" cy="${(sheer(rx) + (keel(rx) - sheer(rx)) * t).toFixed(1)}" r=".65" fill="#8b929a"/>`;
+  const hull = 'M-108 -51 C-100 -36 -90 -28 -70 -26 C-40 -24 40 -24 70 -26 C90 -28 100 -36 108 -51'
+    + ' C114 -40 120 -26 116 -15 C111 -4 97 0 80 0 L-80 0 C-97 0 -111 -4 -116 -15 C-120 -26 -114 -40 -108 -51 Z';
+  const gunwale = (dy) => `M-104 ${-47 + dy} C-97 ${-35 + dy} -88 ${-28 + dy} -70 ${-26 + dy} C-40 ${-24 + dy} 40 ${-24 + dy} 70 ${-26 + dy} C88 ${-28 + dy} 97 ${-35 + dy} 104 ${-47 + dy}`;
+  let rivets = '';
+  for (let x = -84; x <= 84; x += 8) rivets += `<circle cx="${x}" cy="${(-21.6 - 2.2 * Math.pow(Math.abs(x) / 84, 4)).toFixed(1)}" r=".75" fill="#79818a"/>`;
+  for (const rx of [-60, -30, 0, 30, 60]) for (let yy = -17; yy <= -3; yy += 4.6) rivets += `<circle cx="${rx}" cy="${yy.toFixed(1)}" r=".65" fill="#8b929a"/>`;
   return `<g class="canoe" transform="translate(${cx} ${y}) scale(${k})">
     <defs><linearGradient id="hullg" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#e9ecee"/><stop offset=".3" stop-color="#d3d8dc"/><stop offset=".55" stop-color="#f4f6f7"/><stop offset=".8" stop-color="#b9c0c6"/><stop offset="1" stop-color="#8e969d"/></linearGradient></defs>
     <ellipse cx="0" cy="1" rx="104" ry="4.5" fill="rgba(40,20,5,.25)"/>
-    <path d="${hull}" fill="url(#hullg)" stroke="#7d858c" stroke-width="1"/>
-    <path d="M${pts(sheer, -116, 116).join(' L')}" fill="none" stroke="#8f979e" stroke-width="2.6" stroke-linecap="round"/>
-    <path d="M${pts(sheer, -112, 112).join(' L')}" fill="none" stroke="#f7f8f9" stroke-width=".9" transform="translate(0 -.9)"/>
-    <path d="M${pts(keel, -92, 92).join(' L')}" fill="none" stroke="#7d858c" stroke-width="1.8" transform="translate(0 -.8)"/>
-    <path d="M109 -52 C106 -40 102 -31 95 -25 M-109 -52 C-106 -40 -102 -31 -95 -25" fill="none" stroke="#9aa1a8" stroke-width="1.1"/>
-    ${stripe(2.2, '#2f5fb3')}
-    ${detail}
-    <path d="M-72 1 L-70 -11 Q-57 -5 -44 -7 L-42 1 Z M42 1 L44 -7 Q57 -5 70 -11 L72 1 Z" fill="#7a4a24"/>
+    <path d="${hull}" fill="url(#hullg)" stroke="#7d858c" stroke-width="1.1" stroke-linejoin="round"/>
+    <path d="${gunwale(0)}" fill="none" stroke="#8f979e" stroke-width="2.4" stroke-linecap="round"/>
+    <path d="${gunwale(-0.9)}" fill="none" stroke="#f7f8f9" stroke-width=".9"/>
+    <path d="M-104 -12 C-98 -5 -90 -2.4 -78 -2.4 H78 C90 -2.4 98 -5 104 -12" fill="none" stroke="#7d858c" stroke-width="1.6"/>
+    <path d="M-86 -19 C-60 -17.6 60 -17.6 86 -19" fill="none" stroke="#2f5fb3" stroke-width="1.7"/>
+    ${rivets}
+    <path d="M-72 1 L-70 -7 Q-57 -4 -44 -5 L-42 1 Z M42 1 L44 -5 Q57 -4 70 -7 L72 1 Z" fill="#7a4a24"/>
     <path d="M-72 1 H-44 M44 1 H72" stroke="#5a3417" stroke-width="2"/>
   </g>`;
 }
