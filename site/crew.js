@@ -194,7 +194,7 @@ function seatHTML(s) {
   return `<div class="cseat sp-${spot(s)}${isWaiting(s) ? ' turn' : ''}" data-seat="${s}">
     <div class="cwho"><div class="cplate"><b>${esc(seatName(s))}</b></div>
     ${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>
-    ${astroHTML(s)}<div class="cset"><div class="cfront">${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}${radioHTML(s)}</div>
+    ${astroHTML(s)}<div class="cset"><div class="cfront">${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}</div>${radioHTML(s)}
   </div>`;
 }
 // The words over the task cards while they are handed out.
@@ -261,7 +261,7 @@ function renderMe() {
   // No name plate here: just your token, the commander's astronaut, a communicated card and your tasks.
   const tok = canTalk ? `<button class="radio green tap${st.mode === 'comm' ? ' on' : ''}" id="ctalk" aria-label="${st.mode === 'comm' ? 'Cancel communicating' : 'Communicate a card'}"></button>` : radioHTML(s);
   const who = [wonHTML(s), seatBadges(s) ? `<div class="cbadges">${seatBadges(s)}</div>` : ''].join('');
-  el.innerHTML = `${astroHTML(s)}<div class="cfront">${tok}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
+  el.innerHTML = `${astroHTML(s)}${tok}<div class="cfront">${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
     <div class="cwho">${who}${bubble(s)}</div>`;
   el.querySelector('#ctalk')?.addEventListener('click', toggleTalk);
 }

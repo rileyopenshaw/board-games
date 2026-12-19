@@ -356,14 +356,20 @@ body.increw, body.increw * { touch-action: manipulation; }
 html.idle .cslotcard.pending .ccard, html.idle .ctask.pending { animation: none; }
 
 /* a teammate's token waits just behind their hand */
-.cset > .radio { position: absolute; left: 50%; bottom: -15px; margin-left: -8px; }
+/* a teammate's token sits off to the side of their spot, upright */
+.cseat > .radio { position: absolute; width: 18px; height: 18px; }
+.sp-top > .radio { left: calc(50% - 82px); top: 58px; }
+.sp-left > .radio { left: 54px; top: calc(47% + 58px); }
+.sp-right > .radio { right: 54px; top: calc(47% + 58px); }
+.sp-tl > .radio { left: 66px; top: calc(27% + 66px); }
+.sp-tr > .radio { right: 66px; top: calc(27% + 66px); }
 /* a communicated card that has since been played */
 .ccommcard.played .ccard { opacity: .58; filter: saturate(.55) brightness(.85); }
 .ccommcard.played .radio { opacity: 1; }
 .cplayed { position: absolute; left: 50%; top: 50%; transform: translate(-50%, -50%) rotate(-24deg); font: 700 8.5px/1 'Source Sans 3', sans-serif; letter-spacing: .08em; text-transform: uppercase; color: #fff; background: rgba(7, 10, 31, .82); padding: 2px 4px; border-radius: 3px; box-shadow: inset 0 0 0 1px rgba(255, 255, 255, .4); white-space: nowrap; }
 
 /* your token: tap it to communicate */
-.cme .cfront > .radio { width: 26px; height: 26px; align-self: center; margin: 0 4px 0 0; }
+.cme > .radio { position: absolute; width: 26px; height: 26px; left: 10%; bottom: 14px; }
 .cmename { font: 600 12px/1.2 'Source Sans 3', sans-serif; color: var(--mut); }
 .cme .cwho:empty { display: none; }
 .cme .cbub { bottom: 6px; }
