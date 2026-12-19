@@ -27,7 +27,7 @@ export function crewCleanup() {
   if (lobbyCh) { C.sb.removeChannel(lobbyCh); lobbyCh = null; }
   if (st) { st.dead = true; if (st.ch) C.sb.removeChannel(st.ch); st = null; }
   document.body.classList.remove('increw');
-  document.querySelectorAll('.cfly, .cbanner').forEach((e) => e.remove());
+  document.querySelectorAll('.cfly, .cbanner, .cbrief').forEach((e) => e.remove());
 }
 
 // ================================================================ cards
@@ -51,6 +51,23 @@ function taskHTML(t, cls = '', i = null) {
   const s = K.suitOf(t.card);
   return `<div class="ctask s-${s} ${t.done ? 'done' : ''} ${cls}"${i != null ? ` data-pi="${i}"` : ''} aria-label="Task: ${K.cardName(t.card)}"><b>${K.valOf(t.card)}</b>${symSVG(s)}${tokenHTML(t.token)}${t.done ? '<span class="tick">✓</span>' : ''}</div>`;
 }
+
+// The commander's astronaut: stands in the commander's spot at the table.
+const ASTRO = `<svg class="castro" viewBox="0 0 40 52" role="img" aria-label="Commander"><title>Commander</title>
+  <defs><linearGradient id="avis" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#ffe28a"/><stop offset=".45" stop-color="#f0a52a"/><stop offset="1" stop-color="#7a3d0c"/></linearGradient>
+  <linearGradient id="asuit" x1="0" y1="0" x2="0" y2="1"><stop offset="0" stop-color="#ffffff"/><stop offset="1" stop-color="#c9cfe8"/></linearGradient></defs>
+  <rect x="9" y="19" width="22" height="17" rx="4" fill="#9aa3cf" stroke="#0d1238" stroke-width="1.2"/>
+  <path d="M11 22h18a3 3 0 0 1 3 3v12H8V25a3 3 0 0 1 3-3Z" fill="url(#asuit)" stroke="#0d1238" stroke-width="1.2"/>
+  <path d="M8 25 3.5 34a2.5 2.5 0 0 0 4.2 2.6L11 30M32 25l4.5 9a2.5 2.5 0 0 1-4.2 2.6L29 30" fill="url(#asuit)" stroke="#0d1238" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M10.5 37h8l-.6 9.5h-6.8ZM21.5 37h8l-.6 9.5h-6.8Z" fill="url(#asuit)" stroke="#0d1238" stroke-width="1.2" stroke-linejoin="round"/>
+  <path d="M10.6 45h7.6v3.2a1.5 1.5 0 0 1-1.5 1.5H12a1.5 1.5 0 0 1-1.5-1.5ZM21.8 45h7.6v3.2a1.5 1.5 0 0 1-1.5 1.5h-4.6a1.5 1.5 0 0 1-1.5-1.5Z" fill="#3b4bb0" stroke="#0d1238" stroke-width="1.1"/>
+  <rect x="15" y="26" width="10" height="6" rx="1.5" fill="#3b4bb0" stroke="#0d1238" stroke-width="1"/><circle cx="17.6" cy="29" r="1.1" fill="#ff6f5e"/><circle cx="20.6" cy="29" r="1.1" fill="#8af0a8"/><circle cx="23" cy="29" r=".9" fill="#ffd45c"/>
+  <circle cx="20" cy="13" r="11" fill="url(#asuit)" stroke="#0d1238" stroke-width="1.3"/>
+  <rect x="12" y="7.6" width="16" height="10.6" rx="5.3" fill="url(#avis)" stroke="#0d1238" stroke-width="1.2"/>
+  <path d="M15 10.4c1.4-1.3 3-1.7 4.6-1.6" stroke="#fff" stroke-width="1.3" stroke-linecap="round" fill="none" opacity=".85"/>
+  <path d="M20 2v-1.6" stroke="#0d1238" stroke-width="1.2"/><circle cx="20" cy="0.9" r="1.2" fill="#ff6f5e"/>
+  <path d="M5 2.5 6 5l2.6.2-2 1.7.6 2.5L5 8 2.8 9.4l.6-2.5-2-1.7L4 5Z" fill="#ffd45c"/>
+</svg>`;
 
 // ================================================================ the open game
 const mySeats = (pub = st.pub) => pub.seats.map((x, i) => (x.pid === C.player.id ? i : -1)).filter((i) => i >= 0);
@@ -126,7 +143,7 @@ function renderAll() {
   if (!st) return;
   window.bgWake?.();
   const m = M();
-  document.getElementById('cmis').innerHTML = `Mission <b>${m.mission}</b><small>Attempt ${m.attempt}${m.distress ? ' · <span class="sos">Distress signal</span>' : ''}</small>`;
+  document.getElementById('cmis').innerHTML = `Mission <b>${m.mission}</b><small>Attempt ${m.attempt}</small>`;
   renderTable(); renderMe(); renderPanel(); renderHand();
   document.getElementById('ccap').innerHTML = statusLine();
 }
@@ -134,7 +151,6 @@ function renderAll() {
 // ---------------------------------------------------------------- the table
 function seatBadges(s) {
   const m = M(), r = m.roles, out = [];
-  if (m.commander === s) out.push('<span class="cbadge cmd" title="Commander">Commander</span>');
   if (r.chosen === s) out.push(`<span class="cbadge role">${{ sick: 'Sick: no tricks', one: 'Wins 1 trick', firstlast: 'First and last', decision: 'All the tasks' }[K.MISSIONS[m.mission].special] || 'Chosen'}</span>`);
   if (r.mute === s) out.push('<span class="cbadge role">No radio</span>');
   if (r.four === s) out.push('<span class="cbadge role">First 4 tricks</span>');
@@ -144,18 +160,23 @@ function seatBadges(s) {
 }
 // Is the radio on yet? On missions with a disruption nobody may communicate before that trick.
 const radioUp = (m = M()) => { const d = K.MISSIONS[m.mission].disrupt; return !d || (m.phase === 'play' || m.phase === 'over' ? m.trickNo + 1 >= d : false); };
-// The communication token in front of a seat: on its communicated card, spent, ready, or not there yet.
+// A communicated card lies in front of its player with their token on it.
+function commCardHTML(s) {
+  const c = M().crew[s];
+  if (!c.comm || c.comm.played) return '';
+  const pos = c.comm.pos;
+  return `<div class="ccommcard">${cardHTML(c.comm.card, 'cm')}<span class="radio ${pos === 'hidden' ? 'red at-only' : `green at-${pos}`}" title="${pos === 'hidden' ? 'Dead zone: placed face down' : `Their ${pos === 'only' ? 'only' : pos === 'top' ? 'highest' : 'lowest'} card of this color`}"></span></div>`;
+}
+// The communication token next to a name: green while they still can, faded red once used, none while it sits on a card.
 function radioHTML(s) {
   const m = M(), c = m.crew[s];
-  if (c.comm && !c.comm.played) {
-    const pos = c.comm.pos;
-    return `<div class="ccommcard">${cardHTML(c.comm.card, 'cm')}<span class="radio ${pos === 'hidden' ? 'red at-only' : `green at-${pos}`}" title="${pos === 'hidden' ? 'Dead zone: placed face down' : `Their ${pos === 'only' ? 'only' : pos === 'top' ? 'highest' : 'lowest'} card of this color`}"></span></div>`;
-  }
+  if (c.comm && !c.comm.played) return '';
   if (m.roles.mute === s) return '';
   if (c.commUsed) return '<span class="radio red used" title="Has communicated"></span>';
   if (!radioUp(m)) return '';
   return '<span class="radio green" title="Can still communicate"></span>';
 }
+const astroHTML = (s) => (M().commander === s ? ASTRO : '');
 const wonHTML = (s) => { const n = M().crew[s].won; return `<span class="cwon" title="Tricks won">${n ? `${n} trick${n === 1 ? '' : 's'}` : ''}</span>`; };
 // Their hand, face down and fanned out on the table.
 function fanHTML(s) {
@@ -176,10 +197,24 @@ function isWaiting(s) { return st.shown === st.pub.seq && K.waitingOn(M()).inclu
 function seatHTML(s) {
   const c = M().crew[s];
   return `<div class="cseat sp-${spot(s)}${isWaiting(s) ? ' turn' : ''}" data-seat="${s}">
-    <div class="cwho"><div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${esc(seatName(s))}</b></div>
+    <div class="cwho"><div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${esc(seatName(s))}</b>${radioHTML(s)}</div>
     ${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>
-    <div class="cset"><div class="cfront">${radioHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}</div>
+    <div class="cset"><div class="cfront">${astroHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}</div>
   </div>`;
+}
+// The words over the task cards while they are handed out.
+function poolCap() {
+  const m = M();
+  if (!m.pool.length) return '';
+  let t = '';
+  if (m.phase === 'draft') {
+    if (m.turn !== st.view || !idle()) t = `${esc(seatName(m.turn))} is choosing a task`;
+    else if (st.poolSel != null) { const x = m.pool[st.poolSel]; t = `Tap again to take ${x && x.card ? 'the ' + esc(K.cardName(x.card)) : 'it'}`; }
+    else t = 'Your pick: tap a task';
+  } else if (m.phase === 'ask' || m.phase === 'choose') t = 'Tasks for this mission';
+  else if (m.phase === 'cask') t = 'Who takes this task?';
+  else if (m.phase === 'tweak') t = 'Task tokens';
+  return t ? `<div class="cpoolcap${m.phase === 'draft' && m.turn === st.view ? ' mine' : ''}">${t}</div>` : '';
 }
 function renderTable() {
   const m = M(), el = document.getElementById('ctable');
@@ -193,12 +228,12 @@ function renderTable() {
     if (m.phase === 'play' && !m.trick.length && !m.history.length) center += `<div class="cnote">${esc(seatName(m.turn))} leads the first trick</div>`;
   } else {
     // Before play: the task cards wait in the middle.
-    const pick = st.mode === 'tweak' ? st.picks : [];
-    center = slots + `<div class="cpool">${m.pool.map((t, i) => taskHTML(t, `${pick.includes(i) ? 'picked' : ''}${m.phase === 'cask' && i === 0 ? ' up' : ''}`, i)).join('')}</div>`;
+    const pick = st.mode === 'tweak' ? st.picks : m.phase === 'draft' && st.poolSel != null ? [st.poolSel] : [];
+    center = slots + `<div class="cpool">${poolCap()}${m.pool.map((t, i) => taskHTML(t, `${pick.includes(i) ? 'picked' : ''}${m.phase === 'cask' && i === 0 ? ' up' : ''}`, i)).join('')}</div>`;
     if (!m.pool.length && m.phase === 'ask') center += `<div class="cnote">${esc(seatName(m.commander))} is asking the crew</div>`;
   }
   el.className = `ctable n${N()}`;
-  el.innerHTML = `<div class="cring"><div class="cstars"></div></div>${others.map(seatHTML).join('')}<div class="ccenter" id="ccenter">${center}</div>${m.distress ? '<div class="csat" title="Distress signal active"></div>' : ''}<div class="cme" id="cme"></div>`;
+  el.innerHTML = `<div class="cring"><div class="cstars"></div></div>${others.map(seatHTML).join('')}<div class="ccenter" id="ccenter">${center}</div><div class="cme" id="cme"></div>`;
   renderMe();
   el.querySelectorAll('[data-pi]').forEach((t) => (t.onclick = () => tapPool(+t.dataset.pi)));
 }
@@ -207,8 +242,8 @@ function renderMe() {
   if (!el) return;
   el.className = `cme${isWaiting(s) ? ' turn' : ''}`;
   // Your own seat sits at the bottom of the table; your hand is below it.
-  el.innerHTML = `<div class="cfront">${radioHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>
-    <div class="cwho"><div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${mySeats().length > 1 ? esc(seatName(s)) : 'You'}</b></div>${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>`;
+  el.innerHTML = `<div class="cfront">${astroHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>
+    <div class="cwho"><div class="cplate"><span class="cav">${esc(seatName(s).slice(0, 1).toUpperCase())}</span><b>${mySeats().length > 1 ? esc(seatName(s)) : 'You'}</b>${radioHTML(s)}</div>${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>`;
 }
 
 function statusLine() {
@@ -262,7 +297,7 @@ function renderPanel() {
         h = `<p>${sp === 'swaptokens' ? 'You may swap two task tokens: tap two tasks with tokens.' : 'You may move one task token: tap a task with a token, then one without.'}</p><div class="crow2"><button class="cbtn" id="tweakok" ${st.picks.length === 2 ? '' : 'disabled'}>${sp === 'swaptokens' ? 'Swap them' : 'Move it'}</button><button class="cbtn ghost" id="tweakskip">Leave them</button></div>`;
       }
       break;
-    case 'draft': if (m.turn === me) h = '<p>Tap a task in the middle to take it.</p>'; break;
+    case 'draft': break;
     case 'cask':
       if (!K.cdistReady(m) && w.includes(me)) h = `<p>Do you want this task?</p><div class="crow2"><button class="cbtn" data-cans="yes">Yes</button><button class="cbtn ghost" data-cans="no">No</button></div>`;
       else if (K.cdistReady(m) && commander) h = `<p>Who gets this task?</p>${seatBtns((s) => K.canAssign(m, s), 'assign')}`;
@@ -278,7 +313,6 @@ function renderPanel() {
       }
       const tools = [];
       if (K.canComm(m, me)) tools.push(`<button class="cbtn sm ${st.mode === 'comm' ? '' : 'ghost'}" id="commbtn">${st.mode === 'comm' ? 'Cancel' : 'Communicate'}</button>`);
-      if (K.canDistress(m)) tools.push(`<button class="cbtn sm ghost" id="sosbtn">${st.mode === 'sos' ? 'Cancel' : 'Distress signal'}</button>`);
       if (st.mode === 'comm') h = `<p>Pick a card to show the crew: your highest, lowest or only card of a color. Not a rocket.${K.MISSIONS[m.mission].dead ? ' Dead zone: they will not see which.' : ''}</p>`;
       else if (st.mode === 'sos') h = `<p>Send a distress signal? Everyone passes one card the same way.${m.distress ? '' : ' It adds one attempt to this mission.'}</p><div class="crow2"><button class="cbtn" data-sos="1">Pass left</button><button class="cbtn" data-sos="-1">Pass right</button></div>`;
       else if (m.turn === me) h = `<p>${m.trick.length ? 'Tap a card, then tap it again to play it.' : 'You lead: tap a card, then tap it again to play it.'}</p>`;
@@ -288,7 +322,7 @@ function renderPanel() {
     case 'over': {
       const win = m.result.win, crew = !!st.row.crew_id;
       h = `<div class="cres ${win ? 'win' : 'lose'}"><b>${win ? 'Mission complete!' : 'Mission failed'}</b><p>${esc(m.result.reason)}</p></div><div class="crow2">`
-        + (win ? (m.mission < K.LAST_MISSION ? `<button class="cbtn" data-again="${m.mission + 1}">Mission ${m.mission + 1}</button>` : '') + `<button class="cbtn ghost" data-again="${m.mission}">Play it again</button>` : `<button class="cbtn" data-again="${m.mission}">Try again</button>`)
+        + (win ? (m.mission < K.LAST_MISSION ? `<button class="cbtn" data-again="${m.mission + 1}">Next mission</button>` : '') + `<button class="cbtn ghost" data-again="${m.mission}">Play it again</button>` : `<button class="cbtn" data-again="${m.mission}">Try again</button>`)
         + `<button class="cbtn ghost" id="pickmis">${crew ? 'Another mission' : 'Pick a mission'}</button></div>`;
       break;
     }
@@ -312,7 +346,10 @@ function renderPanel() {
 function tapPool(i) {
   const m = M();
   if (!idle()) return;
-  if (m.phase === 'draft' && m.turn === st.view) return send({ t: 'take', i });
+  if (m.phase === 'draft' && m.turn === st.view) {
+    if (st.poolSel === i) { st.poolSel = null; return send({ t: 'take', i }); }
+    st.poolSel = i; renderTable(); renderPanel(); return;
+  }
   if (m.phase === 'tweak' && m.commander === st.view) {
     const sp = K.MISSIONS[m.mission].special, t = m.pool[i];
     const p = st.picks;
@@ -340,13 +377,21 @@ async function pickMission() {
     go.onclick = () => { C.closeSheet(); send({ t: 'again', mission: n }); };
   });
 }
-function missionSheet() {
-  const m = M();
-  C.openSheet(`<div class="cms"><h3>Mission ${m.mission}</h3><ul>${K.missionText(m.mission).map((t) => `<li>${esc(t)}</li>`).join('')}</ul>
-    <p class="muted">Attempt ${m.attempt}. ${m.distress ? 'Distress signal active: each attempt may start by passing a card.' : ''}</p>
-    <h3>How a trick works</h3><ul><li>Follow the color that was led if you can. Otherwise play anything.</li><li>The highest card of the led color wins, unless a rocket was played: the highest rocket always wins.</li><li>Win a trick holding your task card to complete that task. If anyone else wins it, the mission fails.</li><li>Once per attempt you may communicate one color card before a trick: your highest, lowest or only card of that color.</li></ul></div>`);
+// The mission briefing: shown at the start of every attempt, and closed only with its button.
+function briefing(force) {
+  if (!st) return;
+  const m = M(), key = `crew-brief-${st.id}-${m.mission}-${m.attempt}`;
+  if (!force) { if (m.phase === 'over' || m.phase === 'none' || document.querySelector('.cbrief')) return; try { if (localStorage.getItem(key)) return; } catch {} }
+  const el = document.createElement('div');
+  el.className = 'cbrief';
+  el.innerHTML = `<div class="cbbox" role="dialog" aria-modal="true"><div class="cbkick">${m.attempt > 1 ? `Attempt ${m.attempt}` : 'New mission'}</div><div class="mbrief">${missionBrief(m.mission)}</div>
+    <details class="cbhow"><summary>How a trick works</summary><ul><li>Follow the color that was led if you can. Otherwise play anything.</li><li>The highest card of the led color wins, unless a rocket was played: the highest rocket always wins.</li><li>Win a trick holding your task card to complete that task. If anyone else wins it, the mission fails.</li><li>Once per attempt you may communicate one color card before a trick: your highest, lowest or only card of that color.</li></ul></details>
+    <button class="cbtn" id="cbgo">${force ? 'Close' : 'Start the mission'}</button></div>`;
+  document.body.appendChild(el);
+  el.querySelector('.cbbox').animate([{ transform: 'translateY(40px) scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 320, easing: 'ease-out' });
+  el.querySelector('#cbgo').onclick = () => { try { localStorage.setItem(key, '1'); } catch {} el.remove(); };
 }
-
+function missionSheet() { briefing(true); }
 // ---------------------------------------------------------------- your hand
 function renderHand() {
   const el = document.getElementById('chand');
@@ -431,7 +476,9 @@ function finish() {
   if (v !== st.view) { st.view = v; st.sel = null; st.mode = null; }
   if (M().phase !== 'tweak' && M().phase !== 'roles') st.picks = [];
   if (st.mode && M().phase !== 'play') st.mode = null;
+  if (M().phase !== 'draft' || M().turn !== st.view) st.poolSel = null;
   renderAll();
+  if (!st.busy) briefing();
 }
 
 // ---------------------------------------------------------------- animations
@@ -552,11 +599,13 @@ async function animate(e) {
     case 'comm': {
       const from = e.seat === st.view ? handCardRect(e.card) || backsRect(e.seat) : backsRect(e.seat);
       // The card lands in front of them, then their token drops onto it.
-      const tok = seatEl(e.seat)?.querySelector('.radio'), to = rectOf(tok);
+      const tok = seatEl(e.seat)?.querySelector('.cplate .radio'), tr = rectOf(tok), fr = rectOf(seatEl(e.seat)?.querySelector('.cfront'));
+      const f = await fly(cardHTML(e.card, 'cm'), from, fr ? { left: fr.left + fr.width / 2 - 19, top: fr.top + fr.height / 2 - 27, width: 38, height: 54 } : null, { ms: 620 });
       if (tok) tok.style.visibility = 'hidden';
-      const f = await fly(cardHTML(e.card, 'cm'), from, to ? { left: to.left + to.width / 2 - 19, top: to.top + to.height / 2 - 27, width: 38, height: 54 } : null, { ms: 620 });
       apply(); done(f);
-      seatEl(e.seat)?.querySelector('.ccommcard .radio')?.animate([{ transform: 'translateY(-26px) scale(1.6)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.3,1.4,.5,1)' });
+      // The token slides over from beside their name and settles on the card.
+      const nt = seatEl(e.seat)?.querySelector('.ccommcard .radio'), nr = rectOf(nt);
+      if (nt && tr && nr) await nt.animate([{ transform: `translate(${tr.left - nr.left}px,${tr.top - nr.top}px)` }, { transform: 'none' }], { duration: 520, easing: 'cubic-bezier(.4,0,.2,1)' }).finished.catch(() => {});
       await sleep(300);
       return;
     }
