@@ -592,7 +592,13 @@ const SPECIAL_PIC = {
   ones1: pic(mini(30, 22, BLUE, '1', 0, 20, 28)),
   ones2: pic(mini(19, 22, BLUE, '1', 0, 19, 27) + mini(41, 22, GREEN, '1', 0, 19, 27)),
   rockets: pic([9, 23, 37, 51].map((x) => mini(x, 22, NAVY, '', 0, 12.5, 22) + rocketAt(x, 22, 0.58)).join('')),
-  rocketsorder: pic([1, 2, 3, 4].map((n, i) => mini(9 + i * 14, 28 - i * 4, NAVY, n, 0, 12.5, 20)).join('')),
+  // Like mission 13's rocket cards, climbing 1 to 4 so the order shows.
+  rocketsorder: pic([1, 2, 3, 4].map((n, i) => { const x = 9 + i * 14, y = 27 - i * 4; return mini(x, y, NAVY, '', 0, 12.5, 22) + rocketAt(x, y - 3, 0.42) + `<text x="${x}" y="${y + 9}" text-anchor="middle" font-size="7.5" fill="${GOLD}">${n}</text>`; }).join('')),
+  // Face-down tasks, all going to one crew member.
+  decision: pic([0, 1, 2].map((i) => `<g transform="translate(${10 + i * 5} ${22 - i * 2}) rotate(${-8 + i * 8})"><rect x="-7.5" y="-10.5" width="15" height="21" rx="2.6" fill="#2b3a9a" stroke="#c9d1ff" stroke-width="1.1"/><text y="4.5" text-anchor="middle" font-size="12" fill="#c9d1ff">?</text></g>`).join('')
+    + `<path d="M28 22H39M35 18 39 22 35 26" fill="none" stroke="${GOLD}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="15" r="5" fill="#fff"/><path d="M41 34C41 26 45 22.5 50 22.5S59 26 59 34Z" fill="#fff"/>`),
+  // The Omega task goes in the very last trick: a row of tricks with the last one marked.
+  omegalast: pic([8, 17, 26, 35, 44].map((x) => slot(x, '', 18)).join('') + slot(54, GOLD, 28) + `<text x="54" y="9" text-anchor="middle" font-size="9" fill="#fff">Ω</text>`),
   balance: scales(),
   balancecmd: scales(`<path d="M30 1.5 32 6 36.8 6.4 33.1 9.6 34.3 14.3 30 11.8 25.7 14.3 26.9 9.6 23.2 6.4 28 6Z" fill="#fff"/>`),
   one: pic(slot(30, GOLD, 28) + dots([12, 18, 42, 48])),
@@ -605,7 +611,8 @@ const SPECIAL_PIC = {
 function missionPic(n) {
   const m = K.MISSIONS[n];
   if (!m.tasks) return m.special === 'nonine' ? noNine('big') : (SPECIAL_PIC[m.special] || '');
-  return `<span class="mtasks${m.tasks > 8 ? ' many' : ''}">${[...Array(m.tasks)].map((_, i) => `<span class="mt">${m.tokens && m.tokens[i] ? `<i>${K.tokenLabel(m.tokens[i])}</i>` : ''}</span>`).join('')}</span>${m.special === 'nonine' ? noNine() : ''}`;
+  if (m.special === 'decision') return SPECIAL_PIC.decision;
+  return `<span class="mtasks${m.tasks > 8 ? ' many' : ''}">${[...Array(m.tasks)].map((_, i) => `<span class="mt">${m.tokens && m.tokens[i] ? `<i>${K.tokenLabel(m.tokens[i])}</i>` : ''}</span>`).join('')}</span>${m.special === 'nonine' ? noNine() : ''}${m.special === 'omegalast' ? SPECIAL_PIC.omegalast : ''}`;
 }
 // What the task tokens on this mission mean, in words.
 function tokenText(tokens) {
@@ -628,7 +635,7 @@ function missionBrief(n, log = {}) {
   return `<div class="mbtop"><span class="mnum">${n}</span><div><b>${esc(missionTitle(n))}</b>${e ? `<small>${e.done ? '✓ Done' : 'Not done yet'} · ${e.attempts} attempt${e.attempts === 1 ? '' : 's'}</small>` : ''}</div></div>
     <div class="mpic">${missionPic(n)}</div><dl>${rows.map(([k, v]) => `<dt>${esc(k)}</dt><dd>${esc(v)}</dd>`).join('')}</dl>`;
 }
-// The mission picker: a scrolling grid with a tile for each mission, and the full briefing of the picked one.
+// The mission picker: one row of mission tiles to swipe through, and the full briefing of the picked one.
 function missionPicker(box, { sel = 1, reached = K.LAST_MISSION, log = {}, onPick = () => {} }) {
   const tile = (n) => {
     const m = K.MISSIONS[n], done = log[n]?.done, locked = n > reached;
@@ -639,7 +646,7 @@ function missionPicker(box, { sel = 1, reached = K.LAST_MISSION, log = {}, onPic
     <div class="mkey"><span><i class="tx"></i> extra rule &nbsp; <i class="tk"></i> set order</span><button data-rand>Surprise me</button></div>
     <div class="mbrief" aria-live="polite">${missionBrief(sel, log)}</div>`;
   const grid = box.querySelector('.mgrid');
-  const show = (smooth) => { const t = grid.querySelector('.mtile.sel'); grid.scrollTo({ top: t.offsetTop - (grid.clientHeight - t.offsetHeight) / 2, behavior: smooth && !reduce() ? 'smooth' : 'auto' }); };
+  const show = (smooth) => { const t = grid.querySelector('.mtile.sel'); grid.scrollTo({ left: t.offsetLeft - (grid.clientWidth - t.offsetWidth) / 2, behavior: smooth && !reduce() ? 'smooth' : 'auto' }); };
   const choose = (n) => {
     sel = n;
     grid.querySelectorAll('.mtile').forEach((t) => { const on = +t.dataset.mis === n; t.classList.toggle('sel', on); t.setAttribute('aria-pressed', on); });
