@@ -278,3 +278,6 @@ html.idle .crocket { animation: none; }
 .mtile .mart { width: 54px; height: 40px; max-width: 100%; }
 .mtile .mtasks.many { gap: 3px 2px; max-width: 46px; }
 .mtile .many .mt { width: 7px; }
+
+/* No double-tap zoom: quick taps on cards and buttons stay taps. */
+body.increw, body.increw * { touch-action: manipulation; }
