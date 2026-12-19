@@ -185,7 +185,14 @@ function radioHTML(s) {
   return '<span class="radio green" title="Can still communicate"></span>';
 }
 const astroHTML = (s) => (M().commander === s ? ASTRO(spot(s)) : '');
-const wonHTML = (s) => { const n = M().crew[s].won; return `<span class="cwon" title="Tricks won">${n ? `${n} trick${n === 1 ? '' : 's'}` : ''}</span>`; };
+// Trick counts only matter on some missions; there each player gets a counter where their tasks lie.
+const COUNT_TRICKS = new Set(['sick', 'one', 'balance', 'balancecmd']);
+const wonHTML = () => '';
+const trickCountHTML = (s) => {
+  if (!COUNT_TRICKS.has(K.MISSIONS[M().mission].special)) return '';
+  const n = M().crew[s].won;
+  return `<span class="ctricks${n ? '' : ' zero'}" title="Tricks won: ${n}"><b>${n}</b><i>tricks</i></span>`;
+};
 // Their hand, face down and fanned out on the table.
 function fanHTML(s) {
   const n = M().crew[s].n, k = n - 1;
@@ -208,7 +215,7 @@ function seatHTML(s) {
   return `<div class="cseat sp-${spot(s)}${isWaiting(s) ? ' turn' : ''}" data-seat="${s}">
     <div class="cwho"><div class="cplate"><b>${esc(seatName(s))}</b></div>
     ${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>
-    ${astroHTML(s)}<div class="cset"><div class="cfront">${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}</div>${radioHTML(s)}
+    ${astroHTML(s)}<div class="cset"><div class="cfront">${trickCountHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}</div>${radioHTML(s)}
   </div>`;
 }
 // The words over the task cards while they are handed out.
@@ -278,7 +285,7 @@ function renderMe() {
   const idleTok = !canTalk && /radio green/.test(radioHTML(s));
   const tok = idleTok ? '<button class="radio green" id="cnotalk" aria-label="Communicate a card"></button>' : canTalk ? `<button class="radio green tap${st.mode === 'comm' ? ' on' : ''}" id="ctalk" aria-label="${st.mode === 'comm' ? 'Cancel communicating' : 'Communicate a card'}"></button>` : radioHTML(s);
   const who = [wonHTML(s), seatBadges(s) ? `<div class="cbadges">${seatBadges(s)}</div>` : ''].join('');
-  el.innerHTML = `${astroHTML(s)}${tok}<div class="cfront">${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
+  el.innerHTML = `${astroHTML(s)}${tok}<div class="cfront">${trickCountHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
     <div class="cwho">${who}${bubble(s)}</div>`;
   el.querySelector('#ctalk')?.addEventListener('click', toggleTalk);
   el.querySelector('#cnotalk')?.addEventListener('click', () => {
@@ -652,7 +659,7 @@ async function animate(e) {
       fs.forEach(done);
       const radioWasUp = radioUp(m);
       apply();
-      bump(seatEl(e.winner)?.querySelector('.cwon'));
+      bump(seatEl(e.winner)?.querySelector('.ctricks'));
       if (!radioWasUp && radioUp(m)) await radioIn();
       if (e.done.length) {
         await sleep(150);
