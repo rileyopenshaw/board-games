@@ -263,10 +263,6 @@ function lastTrickHTML() {
     const p = pileSpot(x.seat, x.card);
     // A big number on each card so the values read at a glance, even where cards overlap.
     return `<div class="clastcard${x.seat === last.winner ? ' won' : ''}" style="transform:translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) rotate(${p.r.toFixed(1)}deg);z-index:${i + 1}">${cardHTML(x.card, 'sm')}</div>`;
-  }).join('') + last.cards.map((x) => {
-    // The value badges sit on the outer edge of each card, above the whole pile, so none is hidden.
-    const p = pileSpot(x.seat, x.card), [dx, dy] = PILE_DIR[spot(x.seat)] || [0, 0];
-    return `<b class="clastv v-${K.suitOf(x.card)}${x.seat === last.winner ? ' won' : ''}" style="transform:translate(calc(-50% + ${(p.x + dx * 14).toFixed(1)}px),calc(-50% + ${(p.y + dy * 18).toFixed(1)}px))">${K.valOf(x.card)}</b>`;
   }).join('') : '';
   return `<div class="clast" id="clast" role="button" aria-label="Show the last trick">${last ? `<span class="clastcap">Last trick · ${esc(seatName(last.winner))}</span>` : ''}${cards}</div>`;
 }
