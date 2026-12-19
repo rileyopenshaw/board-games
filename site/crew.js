@@ -587,6 +587,11 @@ const dots = (xs) => xs.map((x) => `<circle cx="${x}" cy="22" r="1.4" fill="#7f8
 const PINK = '#e0479e', BLUE = '#3f86e0', GREEN = '#35a05c', NAVY = '#4d5685', GOLD = '#f0bd2a';
 const scales = (extra = '') => pic(`<g fill="none" stroke="${GOLD}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M30 10V36M22 37H38M13 13H47"/><path d="M13 13 7 27H19ZM47 13 41 27H53Z" stroke-width="1.4"/></g><path d="M6 27H20A7 6 0 0 1 6 27ZM40 27H54A7 6 0 0 1 40 27Z" fill="${GOLD}"/>${extra || `<circle cx="30" cy="9" r="2.6" fill="${GOLD}"/>`}`);
 const rocketAt = (x, y, k) => `<g transform="translate(${x} ${y}) scale(${k}) translate(-12 -12)" fill="#fff">${SYM.rocket}</g>`;
+// A crew member, head and shoulders, centered on (x, y).
+const person = (x, y, k = 1) => `<g transform="translate(${x} ${y}) scale(${k})" fill="#fff"><circle cy="-7" r="5"/><path d="M-9 11C-9 3-5 -0.5 0 -0.5S9 3 9 11Z"/></g>`;
+const arrow = (x1, x2, y = 22) => `<path d="M${x1} ${y}H${x2}M${x2 - 4} ${y - 4} ${x2} ${y} ${x2 - 4} ${y + 4}" fill="none" stroke="${GOLD}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/>`;
+// Face-down tasks, as many as the mission has, all going to one crew member.
+const decisionPic = (n) => pic([...Array(n)].map((_, i) => { const a = n > 1 ? i / (n - 1) - 0.5 : 0; return `<g transform="translate(${15.5 + a * (n - 1) * 5.6} ${23 + Math.abs(a) * 3}) rotate(${a * 22})"><rect x="-6" y="-9" width="12" height="18" rx="2.2" fill="#2b3a9a" stroke="#c9d1ff" stroke-width="1.1"/><text y="3.8" text-anchor="middle" font-size="9.5" fill="#c9d1ff">?</text></g>`; }).join('') + arrow(32, 41) + person(51, 22));
 const SPECIAL_PIC = {
   sick: pic('<rect x="15" y="7" width="30" height="30" rx="8" fill="#fff"/><path d="M30 13V31M21 22H39" stroke="#e5483d" stroke-width="7"/>'),
   ones1: pic(mini(30, 22, BLUE, '1', 0, 20, 28)),
@@ -594,14 +599,12 @@ const SPECIAL_PIC = {
   rockets: pic([9, 23, 37, 51].map((x) => mini(x, 22, NAVY, '', 0, 12.5, 22) + rocketAt(x, 22, 0.58)).join('')),
   // Like mission 13's rocket cards, climbing 1 to 4 so the order shows.
   rocketsorder: pic([1, 2, 3, 4].map((n, i) => { const x = 9 + i * 14, y = 27 - i * 4; return mini(x, y, NAVY, '', 0, 12.5, 22) + rocketAt(x, y - 3, 0.42) + `<text x="${x}" y="${y + 9}" text-anchor="middle" font-size="7.5" fill="${GOLD}">${n}</text>`; }).join('')),
-  // Face-down tasks, all going to one crew member.
-  decision: pic([0, 1, 2].map((i) => `<g transform="translate(${10 + i * 5} ${22 - i * 2}) rotate(${-8 + i * 8})"><rect x="-7.5" y="-10.5" width="15" height="21" rx="2.6" fill="#2b3a9a" stroke="#c9d1ff" stroke-width="1.1"/><text y="4.5" text-anchor="middle" font-size="12" fill="#c9d1ff">?</text></g>`).join('')
-    + `<path d="M28 22H39M35 18 39 22 35 26" fill="none" stroke="${GOLD}" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"/><circle cx="50" cy="15" r="5" fill="#fff"/><path d="M41 34C41 26 45 22.5 50 22.5S59 26 59 34Z" fill="#fff"/>`),
   // The Omega task goes in the very last trick: a row of tricks with the last one marked.
   omegalast: pic([8, 17, 26, 35, 44].map((x) => slot(x, '', 18)).join('') + slot(54, GOLD, 28) + `<text x="54" y="9" text-anchor="middle" font-size="9" fill="#fff">Ω</text>`),
   balance: scales(),
   balancecmd: scales(`<path d="M30 1.5 32 6 36.8 6.4 33.1 9.6 34.3 14.3 30 11.8 25.7 14.3 26.9 9.6 23.2 6.4 28 6Z" fill="#fff"/>`),
-  one: pic(slot(30, GOLD, 28) + dots([12, 18, 42, 48])),
+  // One crew member wins exactly one trick.
+  one: pic(person(12, 22) + arrow(24, 35) + `<rect x="41" y="9" width="14" height="26" rx="2.6" fill="${GOLD}"/><text x="48" y="27" text-anchor="middle" font-size="14" font-weight="700" fill="#0d1238">1</text>`),
   // A row of tricks, first to last: the filled ones belong to the picked crew member.
   firstlast: pic(slot(8, GOLD, 28) + [19, 30, 41].map((x) => slot(x, '', 18)).join('') + slot(52, GOLD, 28)),
   fourlast: pic([6, 14, 22, 30].map((x) => slot(x, BLUE, 26)).join('') + dots([37.5, 42, 46.5]) + slot(54, GOLD, 26)),
@@ -611,7 +614,7 @@ const SPECIAL_PIC = {
 function missionPic(n) {
   const m = K.MISSIONS[n];
   if (!m.tasks) return m.special === 'nonine' ? noNine('big') : (SPECIAL_PIC[m.special] || '');
-  if (m.special === 'decision') return SPECIAL_PIC.decision;
+  if (m.special === 'decision') return decisionPic(m.tasks);
   return `<span class="mtasks${m.tasks > 8 ? ' many' : ''}">${[...Array(m.tasks)].map((_, i) => `<span class="mt">${m.tokens && m.tokens[i] ? `<i>${K.tokenLabel(m.tokens[i])}</i>` : ''}</span>`).join('')}</span>${m.special === 'nonine' ? noNine() : ''}${m.special === 'omegalast' ? SPECIAL_PIC.omegalast : ''}`;
 }
 // What the task tokens on this mission mean, in words.
