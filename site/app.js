@@ -405,12 +405,19 @@ async function pullFromShelf(a, g) {
   const box = a.querySelector('g');
   if (!box || reduceMotion()) return go();
   document.body.classList.add('pulling');
-  const r = box.getBoundingClientRect();
-  // An HTML copy of the box spine to fly; the one on the shelf leaves an empty space.
+  // A copy of the box exactly as drawn on the shelf flies off it (without its shadow or badge), so it
+  // looks the same whatever its size; the one on the shelf leaves an empty space.
+  const copy = box.cloneNode(true);
+  copy.querySelectorAll('ellipse, .gbadge').forEach((e) => e.remove());
+  const hide = [...box.querySelectorAll('ellipse, .gbadge')];
+  hide.forEach((e) => (e.style.display = 'none'));
+  const bb = box.getBBox(), r = box.getBoundingClientRect();
+  hide.forEach((e) => (e.style.display = ''));
+  const grain = box.ownerSVGElement.querySelector('#grain');
   const fly = document.createElement('div');
   fly.className = 'flybox';
-  fly.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px;--c:${g.color};--d:${g.dark};--ink:${g.ink};--acc:${g.accent}`;
-  fly.innerHTML = `<div class="fbspine"><img src="${g.icon}" alt=""><b>${esc(g.title)}</b><i>${esc(g.sub || '')}</i></div>`;
+  fly.style.cssText = `left:${r.left}px;top:${r.top}px;width:${r.width}px;height:${r.height}px`;
+  fly.innerHTML = `<svg viewBox="${bb.x} ${bb.y} ${bb.width} ${bb.height}" width="100%" height="100%" preserveAspectRatio="none"><defs>${grain ? grain.outerHTML : ''}</defs>${copy.outerHTML}</svg>`;
   document.body.appendChild(fly);
   box.style.visibility = 'hidden';
   const cx = innerWidth / 2 - (r.left + r.width / 2), cy = innerHeight / 2 - (r.top + r.height / 2);
