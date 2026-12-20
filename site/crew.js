@@ -681,14 +681,27 @@ async function animate(e) {
       const c = rectOf(document.getElementById('ccenter'));
       if (!c) return;
       const mid = { left: c.left + c.width / 2 - 20, top: c.top + c.height / 2 - 28, width: 40, height: 56 };
-      const hand = document.querySelector('#chand .chandrow');
-      if (hand) hand.style.opacity = '0';
+      // Dealt one card at a time around the table. Yours land in their own spots in your hand;
+      // everyone else's drop onto their fan as small backs.
+      const slots = [...document.querySelectorAll('#chand .hslot')];
+      slots.forEach((x) => (x.style.visibility = 'hidden'));
+      const counts = M().crew.map((x) => x.n), most = Math.max(...counts), gap = Math.max(22, 1500 / (most * N()));
       const jobs = [];
-      for (let k = 0; k < 3; k++) for (let s = 0; s < N(); s++) {
-        jobs.push(sleep((k * N() + s) * 70).then(async () => { const f = await fly(backHTML(), mid, backsRect(s) || mid, { ms: 380, rot: (s - 1) * 30 }); done(f); }));
+      let order = 0;
+      for (let k = 0; k < most; k++) for (let s = 0; s < N(); s++) {
+        if (k >= counts[s]) continue;
+        const delay = order++ * gap;
+        jobs.push(sleep(delay).then(async () => {
+          let to;
+          if (s === st.view) to = rectOf(slots[k]?.querySelector('.ccard'));
+          else { const r = backsRect(s); to = r && { left: r.left + r.width / 2 - 11 + ((k % 5) - 2) * 3, top: r.top + r.height / 2 - 15, width: 22, height: 31 }; }
+          const f = await fly(backHTML(s === st.view ? '' : 'tiny'), mid, to || mid, { ms: 340, rot: (s - 1) * 30 });
+          done(f);
+          if (s === st.view && slots[k]) slots[k].style.visibility = '';
+        }));
       }
       await Promise.all(jobs);
-      if (hand) hand.animate([{ opacity: 0, transform: 'translateY(30px)' }, { opacity: 1, transform: 'none' }], { duration: 420, easing: 'ease-out', fill: 'forwards' }).finished.then(() => (hand.style.opacity = ''));
+      slots.forEach((x) => (x.style.visibility = ''));
       await sleep(300);
       return;
     }
