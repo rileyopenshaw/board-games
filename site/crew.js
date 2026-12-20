@@ -56,7 +56,9 @@ export function cardHTML(card, cls = '') {
   return `<div class="ccard s-${s} ${cls}" data-card="${card}" aria-label="${K.cardName(card)}"><i class="cv tl">${v}</i>${s === 'r' ? rocketArt(+v) : symSVG(s, 'mini') + symSVG(s)}<i class="cv br">${v}</i></div>`;
 }
 const backHTML = (cls = '') => `<div class="ccard back ${cls}"><span class="bplanet"></span></div>`;
-const tokenHTML = (t) => (t ? `<span class="ctok${t === 'O' ? ' om' : t.startsWith('>') ? ' ar' : ''}">${K.tokenLabel(t)}</span>` : '');
+// Order chevrons are drawn one by one, with a gap between them, so two, three and four read at a glance.
+const chevrons = (n) => `<svg viewBox="0 0 ${n * 5 + 2} 8" width="${n * 5 + 2}" height="8" aria-label="${n} chevron${n > 1 ? 's' : ''}">${[...Array(n)].map((_, i) => `<path d="M${i * 5 + 1} 1 L${i * 5 + 4} 4 L${i * 5 + 1} 7" fill="none" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round"/>`).join('')}</svg>`;
+const tokenHTML = (t) => (t ? `<span class="ctok${t === 'O' ? ' om' : t.startsWith('>') ? ' ar' : ''}">${t.startsWith('>') ? chevrons(t.length) : K.tokenLabel(t)}</span>` : '');
 function taskHTML(t, cls = '', i = null) {
   if (!t.card) return `<div class="ctask hidden ${cls}"${i != null ? ` data-pi="${i}"` : ''}><span class="q">?</span>${tokenHTML(t.token)}</div>`;
   const s = K.suitOf(t.card);

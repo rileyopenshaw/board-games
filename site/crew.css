@@ -203,7 +203,10 @@ html.idle .cdot { animation: none; }
 .ctask.up { box-shadow: 0 0 0 3px var(--gold), 0 0 14px rgba(255, 212, 92, .7); transform: scale(1.15); }
 .cpool .ctask { cursor: pointer; }
 .ctok { position: absolute; right: -6px; top: -6px; min-width: 17px; height: 17px; padding: 0 3px; border-radius: 5px; background: linear-gradient(#4a3fb0, #2b237a); color: #fff; font: 600 11px/17px Oswald, sans-serif; text-align: center; box-shadow: 0 0 0 1.5px #c9c2ff; }
-.ctok.ar { letter-spacing: -2px; padding-right: 5px; }
+.ctok.ar { display: inline-flex; align-items: center; justify-content: center; padding: 0 4px; }
+.ctok.ar svg { display: block; }
+.ctask.sm .ctok.ar { padding: 0 3px; }
+.ctask.sm .ctok.ar svg { height: 7px; width: auto; }
 .ctok.om { background: linear-gradient(#7a2fb0, #4a1a7a); }
 .ctask.sm .ctok { min-width: 13px; height: 13px; font-size: 9px; line-height: 13px; right: -5px; top: -5px; }
 
