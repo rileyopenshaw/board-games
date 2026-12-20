@@ -113,16 +113,26 @@ export async function crewGame(ctx, id) {
   st.ch = C.sb.channel('crew-' + id)
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'crew_games', filter: `id=eq.${id}` }, (p) => {
       if (!st || st.id !== id || !p.new.pub || p.new.version <= st.row.version) return;
+      // Plays only take cards out of hands, so those are applied here and the table moves at once.
+      // Anything that deals or trades cards still fetches the hands first.
+      const fresh = p.new.pub.log.filter((e) => e.n > (st.handsN ?? 0));
       st.row = p.new; st.pub = p.new.pub;
-      loadHands().then(play);
+      const gap = !st.pub.log.length || st.pub.log[0].n > (st.handsN ?? 0) + 1;
+      if (st.handsN != null && !gap && fresh.every((e) => !['deal', 'swap', 'passed', 'distress'].includes(e.t))) {
+        for (const e of fresh) if (e.t === 'play' && st.hands[e.seat]) st.hands[e.seat] = st.hands[e.seat].filter((x) => x !== e.card);
+        st.handsN = st.pub.seq;
+        play();
+      } else loadHands().then(play);
     })
     .subscribe();
   play();
 }
 async function loadHands() {
+  const seq = st.pub.seq;
   const { data } = await C.sb.from('crew_hands').select('seat, cards').eq('game_id', st.id);
   if (!st) return;
   for (const h of data || []) st.hands[h.seat] = h.cards;
+  st.handsN = seq;
 }
 
 function renderShell() {
@@ -575,7 +585,18 @@ async function send(cmd) {
   if (!st || st.sending) return;
   st.sending = true; renderPanel();
   try {
-    await call('act', { gameId: st.id, seat: st.view, cmd });
+    const r = await call('act', { gameId: st.id, seat: st.view, cmd });
+    if (!st) return;
+    if (r && r.pub) {
+      // The server sends the new table back, so no second round trip is needed.
+      st.sending = false;
+      if (r.version > st.row.version) { st.row = { ...st.row, pub: r.pub, version: r.version }; st.pub = r.pub; }
+      for (const [s, cards] of Object.entries(r.hands || {})) st.hands[s] = cards;
+      for (const e of st.pub.log) if (e.n > (st.handsN ?? 0) && e.t === 'play' && !(e.seat in (r.hands || {})) && st.hands[e.seat]) st.hands[e.seat] = st.hands[e.seat].filter((x) => x !== e.card);
+      if (!st.pub.log.length || st.pub.log[0].n > (st.handsN ?? 0) + 1 || st.pub.log.some((e) => e.n > (st.handsN ?? 0) && ['deal', 'swap', 'passed', 'distress'].includes(e.t))) await loadHands(); else st.handsN = st.pub.seq;
+      play();
+      return;
+    }
     const { data } = await C.sb.from('crew_games').select('*').eq('id', st.id).single();
     await loadHands();
     if (!st) return;
@@ -711,7 +732,7 @@ async function animate(e) {
       const from = pend || (e.seat === st.view ? handCardRect(e.card) || backsRect(e.seat) : backsRect(e.seat));
       if (e.seat === st.view) document.querySelector(`#chand [data-c="${e.card}"]`)?.style.setProperty('visibility', 'hidden');
       const to = slotRect(e.seat);
-      const f = await fly(cardHTML(e.card, 'tr'), from, to, { ms: 600, rot: e.seat === st.view ? 0 : (rel(e.seat) === 1 ? -25 : 25) });
+      const f = await fly(cardHTML(e.card, 'tr'), from, to, { ms: 460, rot: e.seat === st.view ? 0 : (rel(e.seat) === 1 ? -25 : 25) });
       apply(); done(f);
       await sleep(120);
       return;

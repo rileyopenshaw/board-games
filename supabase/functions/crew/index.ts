@@ -187,8 +187,11 @@ Deno.serve(async (req) => {
       if (g.status !== 'active') return json({ error: 'This game is not being played.' }, 400);
       const cmd = body.cmd || {};
       for (let attempt = 0; attempt < 5; attempt++) {
-        const { data: cur } = await admin.from('crew_games').select('*').eq('id', g.id).single();
-        const { data: hrows } = await admin.from('crew_hands').select('seat, cards').eq('game_id', g.id);
+        // The table and the hands are read together to save a round trip.
+        const [{ data: cur }, { data: hrows }] = await Promise.all([
+          admin.from('crew_games').select('*').eq('id', g.id).single(),
+          admin.from('crew_hands').select('seat, cards').eq('game_id', g.id),
+        ]);
         const hands: string[][] = [];
         for (const h of hrows || []) hands[h.seat] = h.cards;
         const before = cur.pub, pub = structuredClone(cur.pub);
@@ -224,7 +227,8 @@ Deno.serve(async (req) => {
         await admin.from('crew_hands').upsert(game.hands.map((cards: string[], s: number) => ({ game_id: g.id, seat: s, pid: pub.seats[s].pid, cards, updated_at: new Date().toISOString() })));
         if (recorded && cur.crew_id && !cur.test) await record(cur.crew_id, pub);
         alerts(cur, before, pub, me.id);
-        return json({ ok: true, seq: pub.seq });
+        // Send the new table straight back so the player who moved does not have to fetch it again.
+        return json({ ok: true, seq: pub.seq, version: cur.version + 1, pub, hands: Object.fromEntries(mine.map((s: number) => [s, game.hands[s]])) });
       }
       return json({ error: 'The table was busy. Try again.' }, 409);
     }

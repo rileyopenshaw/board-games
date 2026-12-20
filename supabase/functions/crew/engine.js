@@ -229,6 +229,8 @@ function nextSetup(game) {
   if (sp === 'cdist' && pub.pool.length) {
     return setPhase(pub, { phase: 'cask', cdist: { answers: {} }, turn: null });
   }
+  // A single task has no choice in it: it goes straight to whoever would pick it.
+  if (pub.pool.length === 1) log(pub, { t: 'take', seat: pub.commander, i: 0, auto: true });
   if (pub.pool.length) return setPhase(pub, { phase: 'draft', turn: pub.commander });
   setPhase(pub, { phase: 'play', turn: pub.commander, lead: pub.commander, ask: null });
 }
@@ -347,7 +349,10 @@ function take(game, seat, { i }) {
   i = +i;
   if (!pub.pool[i]) fail('Pick a task.');
   log(pub, { t: 'take', seat, i });
-  if (pub.pool.length) return setPhase(pub, { turn: (seat + 1) % pub.seats.length });
+  const next = (seat + 1) % pub.seats.length;
+  // The last task left goes to the next player without asking.
+  if (pub.pool.length === 1) log(pub, { t: 'take', seat: next, i: 0, auto: true });
+  if (pub.pool.length) return setPhase(pub, { turn: next });
   setPhase(pub, { phase: 'play', turn: pub.commander, lead: pub.commander });
 }
 function cans(game, seat, { ans }) {
