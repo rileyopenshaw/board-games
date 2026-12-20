@@ -1012,17 +1012,26 @@ export async function crewLobby(ctx) {
   }).subscribe();
 }
 // A campaign crew's logbook: attempts for each mission, with the distress signal counted as one more.
+// The crew's logbook: a dark card with a tile for every mission, showing which are done and how many attempts each took.
 function logbook(c) {
-  const log = c.progress?.log || {};
-  let total = 0;
-  const rows = [...Array(K.LAST_MISSION)].map((_, i) => {
-    const e = log[i + 1];
-    if (!e) return `<tr class="${i + 1 > (c.progress?.reached || 1) ? 'locked' : ''}"><td>${i + 1}</td><td></td><td></td></tr>`;
-    const n = e.attempts + (e.distress ? 1 : 0);
-    if (e.done) total += n;
-    return `<tr><td>${i + 1}</td><td>${e.done ? '✓' : ''}</td><td>${n}${e.distress ? ' <small>(distress)</small>' : ''}</td></tr>`;
+  const log = c.progress?.log || {}, reached = c.progress?.reached || 1;
+  let total = 0, done = 0;
+  const tiles = [...Array(K.LAST_MISSION)].map((_, i) => {
+    const n = i + 1, e = log[n];
+    const tries = e ? e.attempts + (e.distress ? 1 : 0) : 0;
+    if (e?.done) { total += tries; done++; }
+    const cls = e?.done ? 'done' : n === reached ? 'now' : n > reached ? 'locked' : 'open';
+    return `<div class="clt ${cls}"><b>${n}</b><span>${e?.done ? `${tries} ${tries === 1 ? 'try' : 'tries'}` : n === reached ? (tries ? `${tries} so far` : 'next') : tries ? `${tries} so far` : ''}</span></div>`;
   }).join('');
-  C.openSheet(`<h3>${esc(c.name)}: logbook</h3><p class="muted">Total attempts on completed missions: <b>${total}</b></p><table class="clog"><tr><th>Mission</th><th>Done</th><th>Attempts</th></tr>${rows}</table>`);
+  const el = document.createElement('div');
+  el.className = 'cbrief';
+  el.innerHTML = `<div class="cbbox clogbox" role="dialog" aria-modal="true"><div class="cbkick">Logbook</div><h3 class="clogname">${esc(c.name)}</h3>
+    <div class="clogstats"><div><b>${done}</b><span>of ${K.LAST_MISSION} done</span></div><div><b>${total}</b><span>total attempts</span></div></div>
+    <div class="clgrid">${tiles}</div><button class="cbtn" id="cbgo">Close</button></div>`;
+  document.body.appendChild(el);
+  const close = () => el.remove();
+  el.querySelector('#cbgo').onclick = close;
+  el.onclick = (ev) => { if (ev.target === el) close(); };
 }
 
 // For the shelf: how many Crew games want something from you.
