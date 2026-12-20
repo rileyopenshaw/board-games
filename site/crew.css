@@ -509,3 +509,9 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .clt.now { background: rgba(240, 189, 42, .14); box-shadow: inset 0 0 0 2px #f0bd2a; }
 .clt.now span { color: #f0bd2a; }
 .clt.locked { opacity: .35; }
+/* a premoved card waits raised in your hand with a dashed gold edge */
+.hslot.queued { transform: translateY(-14px); }
+.hslot.queued .ccard { box-shadow: 0 0 0 2.5px #0b0f2c, 0 0 0 4.5px #f0bd2a, 0 8px 16px rgba(0, 0, 0, .5); }
+.hslot.queued::after { content: 'Next'; position: absolute; left: 50%; top: -10px; transform: translateX(-50%); padding: 1px 6px; border-radius: 8px; background: #f0bd2a; color: #2a1d00; font: 700 10px/1.4 'Source Sans 3', sans-serif; letter-spacing: .04em; text-transform: uppercase; }
+.cpre { align-items: center; gap: 10px; font: 600 13px/1.2 'Source Sans 3', sans-serif; color: #c9d1ff; }
+.cpre b { color: #f0bd2a; }

@@ -435,6 +435,7 @@ function renderPanel() {
       if (st.mode === 'comm') h = `<p class="ctalkcap">Communicate a card</p>${K.MISSIONS[m.mission].dead ? '<p>Dead zone: the crew will not see whether it is your highest, lowest or only card.</p>' : ''}`;
       else if (st.mode === 'sos') h = `<p>Send a distress signal? Everyone passes one card the same way.${m.distress ? '' : ' It adds one attempt to this mission.'}</p><div class="crow2"><button class="cbtn" data-sos="1">Pass left</button><button class="cbtn" data-sos="-1">Pass right</button></div>`;
       else if (st.pending?.t === 'comm') h = confirmHTML('Communicate');
+      else if (st.premove && m.turn !== me) h = `<div class="crow2 cpre"><span>Plays on your turn: <b>${esc(K.cardName(st.premove))}</b></span><button class="cbtn ghost sm" id="cprex">Cancel</button></div>`;
       else if (m.turn === me && st.pending) { h = confirmHTML(`Play the ${esc(K.cardName(st.pending.card))}?`); tools.length = 0; }
       if (tools.length) h += `<div class="ctools">${tools.join('')}</div>`;
       break;
@@ -460,6 +461,7 @@ function renderPanel() {
   on('[data-sos]', (b) => { st.mode = null; send({ t: 'distress', dir: +b.dataset.sos }); });
   on('[data-again]', (b) => send({ t: 'again', mission: +b.dataset.again }));
   on('#endturn', endTurn);
+  on('#cprex', () => { st.premove = null; renderHand(); renderPanel(); });
   on('#undo', takeBack);
   on('#sosbtn', () => { st.mode = st.mode === 'sos' ? null : 'sos'; renderPanel(); });
   on('#tweakok', () => { const [a, b] = st.picks; st.picks = []; st.mode = null; send(K.MISSIONS[m.mission].special === 'swaptokens' ? { t: 'tweak', swap: [a, b] } : { t: 'tweak', move: [a, b] }); });
@@ -532,21 +534,32 @@ function renderHand() {
   if (live && m.phase === 'play' && !m.proposal) {
     if (st.mode === 'comm') ok = new Set(hand.filter((c) => K.commPos(hand, c)));
     else if (m.turn === me) ok = new Set(K.legal(m, hand));
+    else if (canPremove(m)) ok = new Set(K.legal(m, hand));
   } else if (live && m.phase === 'pass' && !m.passed.includes(me)) ok = new Set(hand.filter((c) => !K.isRocket(c)));
   const choosing = ok.size > 0;
   // A soft glow behind your hand when it is up to you to play from it.
-  el.classList.toggle('go', choosing && !st.pending);
+  el.classList.toggle('go', choosing && !st.pending && m.turn === me);
   const commCard = m.crew[me].comm && !m.crew[me].comm.played ? m.crew[me].comm.card : null;
   // Overlap the cards so the whole hand fits the width.
   const w = Math.min(560, el.clientWidth || 360), cw = 58, gap = hand.length > 1 ? Math.min(cw + 4, (w - cw - 8) / (hand.length - 1)) : 0;
   el.innerHTML = `<div class="chandrow" style="width:${cw + gap * Math.max(0, hand.length - 1)}px">${hand.map((c, i) => {
-    const cls = [choosing ? (ok.has(c) ? 'can' : 'dim') : '', st.sel === c ? 'sel' : '', commCard === c ? 'shown' : ''].join(' ');
+    const pre = m.turn !== me && !st.mode;
+    const cls = [choosing && !pre ? (ok.has(c) ? 'can' : 'dim') : '', st.sel === c ? 'sel' : '', commCard === c ? 'shown' : '', st.premove === c ? 'queued' : ''].join(' ');
     return `<button class="hslot ${cls}" data-c="${c}" style="left:${i * gap}px;z-index:${i + 1}">${cardHTML(c)}</button>`;
   }).join('')}</div>`;
   el.querySelectorAll('[data-c]').forEach((b) => (b.onclick = () => tapCard(b.dataset.c, ok)));
 }
+// A premove: while a teammate is still to play, pick the card you will play when your turn comes.
+// It goes out by itself on your turn, if it is still allowed then.
+const canPremove = (m) => m.phase === 'play' && !m.proposal && m.turn !== st.view && mySeats().length === 1 && !m.trick.some((x) => x.seat === st.view);
 function tapCard(c, ok) {
   if (!ok.has(c) || !idle() || st.pending) return;
+  const m0 = M();
+  if (!st.mode && m0.phase === 'play' && m0.turn !== st.view) {
+    if (st.premove === c) { st.premove = null; st.sel = null; renderHand(); renderPanel(); return; }
+    if (st.sel !== c) { st.sel = c; renderHand(); return; }
+    st.sel = null; st.premove = c; renderHand(); renderPanel(); return;
+  }
   if (st.sel !== c) { st.sel = c; renderHand(); return; }
   st.sel = null;
   const m = M();
@@ -645,6 +658,16 @@ function finish() {
     const p = st.pending, m = M();
     const ok = p.t === 'comm' ? m.phase === 'play' && K.canComm(m, st.view) : p.t === 'answer' ? m.phase === 'ask' && K.waitingOn(m).includes(st.view) : p.t === 'cans' ? m.phase === 'cask' && K.waitingOn(m).includes(st.view) : m.turn === st.view && (p.t === 'play' ? m.phase === 'play' : m.phase === 'draft');
     if (!ok) st.pending = null;
+  }
+  // A premove goes out as soon as it is your turn, if the card is still allowed.
+  if (st.premove) {
+    const m = M();
+    if (m.phase !== 'play' || !handAt(st.view).includes(st.premove)) st.premove = null;
+    else if (m.turn === st.view && !m.proposal && !st.pending) {
+      const c = st.premove; st.premove = null;
+      if (K.legal(m, handAt(st.view)).includes(c)) { renderAll(); send({ t: 'play', card: c }); return; }
+      C.toast(`Premove cancelled: you have to follow ${K.SUIT[K.suitOf(m.trick[0].card)].name}.`);
+    }
   }
   renderAll();
   if (!st.busy) briefing();
