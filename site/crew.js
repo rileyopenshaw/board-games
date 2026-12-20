@@ -127,6 +127,22 @@ export async function crewGame(ctx, id) {
     .subscribe();
   play();
 }
+// The refresh button: ask the server for the table right now, in case an update was missed.
+async function refreshNow() {
+  const btn = document.getElementById('crefresh');
+  if (!st || !btn || btn.classList.contains('spin')) return;
+  btn.classList.add('spin');
+  try {
+    const { data } = await C.sb.from('crew_games').select('*').eq('id', st.id).single();
+    if (!st) return;
+    if (data && data.version > st.row.version) {
+      st.row = data; st.pub = data.pub;
+      await loadHands();
+      play();
+    } else C.toast('Up to date: nothing new yet.');
+  } catch { C.toast('Could not reach the server. Try again.'); }
+  setTimeout(() => btn.classList.remove('spin'), 400);
+}
 async function loadHands() {
   const seq = st.pub.seq;
   const { data } = await C.sb.from('crew_hands').select('seat, cards').eq('game_id', st.id);
@@ -138,13 +154,14 @@ async function loadHands() {
 function renderShell() {
   C.$app.innerHTML = `<div class="crew">
     <div class="ctop"><a class="cback" href="#crew" aria-label="Back to the lobby"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M15 4 L7 12 L15 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-      <div class="cmis" id="cmis"></div><button class="cbtn sm ghost" id="cinfo">Mission</button></div>
+      <div class="cmis" id="cmis"></div><button class="crefresh" id="crefresh" aria-label="Check for new moves"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="cbtn sm ghost" id="cinfo">Mission</button></div>
     <div class="ctable" id="ctable"></div>
     <div class="ccap" id="ccap"></div>
     <div class="cpanel" id="cpanel"></div>
     <div class="chand" id="chand"></div>
   </div>`;
   document.getElementById('cinfo').onclick = missionSheet;
+  document.getElementById('crefresh').onclick = refreshNow;
   renderAll();
 }
 window.crewBusy = () => !!(st && (st.busy || st.sending));
