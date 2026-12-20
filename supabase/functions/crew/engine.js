@@ -90,7 +90,7 @@ export function emptyModel(n) {
   return {
     mission: 1, attempt: 0, distress: false, proposal: null, crew: [...Array(n)].map(() => seatModel()), passedThisAttempt: false,
     pool: [], commander: 0, phase: 'none', turn: null, lead: null, trick: [], trickNo: 0, totalTricks: 0,
-    history: [], doneCount: 0, ask: null, roles: {}, cdist: null, passed: [], passDir: 0, result: null, tweaked: false,
+    history: [], doneCount: 0, ask: null, roles: {}, cdist: null, passed: [], passDir: 0, result: null, tweaked: false, check: null,
   };
 }
 const seatModel = () => ({ n: 0, tasks: [], comm: null, commUsed: false, won: 0 });
@@ -122,7 +122,13 @@ export function applyEvent(m, e) {
       break;
     }
     case 'cans': m.cdist.answers[e.seat] = e.ans; break;
-    case 'comm': m.crew[e.seat].comm = { card: e.card, pos: e.pos }; m.crew[e.seat].commUsed = true; break;
+    case 'comm':
+      m.crew[e.seat].comm = { card: e.card, pos: e.pos }; m.crew[e.seat].commUsed = true;
+      if (m.check && !m.check.ok.includes(e.seat)) m.check.ok.push(e.seat);
+      break;
+    case 'check': m.check = { by: e.seat, ok: [] }; break;
+    case 'ready': m.check.ok.push(e.seat); break;
+    case 'checked': m.check = null; break;
     case 'play': {
       m.trick.push({ seat: e.seat, card: e.card });
       m.crew[e.seat].n--;
@@ -244,6 +250,7 @@ export function waitingOn(pub) {
     case 'cask': { const w = all.filter((s) => s !== pub.commander && pub.cdist.answers[s] == null); return w.length ? w : [pub.commander]; }
     case 'pass': return all.filter((s) => !pub.passed.includes(s));
     case 'play': {
+      if (pub.check) return all.filter((s) => !pub.check.ok.includes(s));
       const w = pub.proposal ? all.filter((s) => !pub.proposal.yes.includes(s)) : [];
       return [...new Set([...w, pub.turn])];
     }
@@ -276,21 +283,30 @@ export function canComm(pub, seat) {
   const M = MISSIONS[pub.mission];
   if (pub.phase !== 'play' || pub.trick.length || pub.proposal) return false;
   if (pub.crew[seat].commUsed) return false;
+  if (pub.check && pub.check.ok.includes(seat)) return false;
   if (pub.roles.mute === seat) return false;
   if (M.disrupt && pub.trickNo + 1 < M.disrupt) return false;
   return true;
 }
 // The distress signal can go out after the tasks and before anyone communicates or plays.
-export const canDistress = (pub) => pub.phase === 'play' && pub.trickNo === 0 && !pub.trick.length && !pub.proposal && pub.crew.every((s) => !s.commUsed) && !pub.passedThisAttempt;
+// Communication check: anyone may call one before a trick starts. The trick then waits until
+// every crew member has said they are good to go or has communicated.
+export function canCheck(pub, seat) {
+  const M = MISSIONS[pub.mission];
+  if (pub.phase !== 'play' || pub.trick.length || pub.proposal || pub.check) return false;
+  if (M.disrupt && pub.trickNo + 1 < M.disrupt) return false;
+  return pub.crew.some((_, s) => s !== seat && canComm(pub, s));
+}
+export const canDistress = (pub) => pub.phase === 'play' && !pub.check && pub.trickNo === 0 && !pub.trick.length && !pub.proposal && pub.crew.every((s) => !s.commUsed) && !pub.passedThisAttempt;
 
 // ---------------------------------------------------------------- moves
 // cmd: { t: 'answer', ans } | { t: 'choose', target } | { t: 'roles', four, last } | { t: 'tweak', swap|move|skip }
 //    | { t: 'take', i } | { t: 'cans', ans } | { t: 'assign', target } | { t: 'comm', card } | { t: 'play', card }
-//    | { t: 'distress', dir } | { t: 'vote', yes } | { t: 'pass', card }
+//    | { t: 'check' } | { t: 'ready' } | { t: 'distress', dir } | { t: 'vote', yes } | { t: 'pass', card }
 export function act(game, seat, cmd, rng = Math.random) {
   const { pub } = game;
   if (pub.phase === 'over') fail('This attempt is over.');
-  const h = { answer, choose, roles, tweak, take, cans, assign, comm, play, distress, vote, pass }[cmd.t];
+  const h = { answer, choose, roles, tweak, take, cans, assign, comm, check, ready, play, distress, vote, pass }[cmd.t];
   if (!h) fail('Unknown move.');
   h(game, seat, cmd, rng);
   return game;
@@ -389,6 +405,28 @@ function comm(game, seat, { card }) {
   const pos = commPos(game.hands[seat], card);
   if (!pos) fail(isRocket(card) ? 'Rockets can never be communicated.' : 'You can only communicate your highest, lowest or only card of a color.');
   log(pub, { t: 'comm', seat, card, pos: MISSIONS[pub.mission].dead ? 'hidden' : pos });
+  checkDone(pub);
+}
+function check(game, seat) {
+  const { pub } = game;
+  if (!canCheck(pub, seat)) fail('A communication check can only be called before a trick, while someone can still communicate.');
+  log(pub, { t: 'check', seat });
+  // Anyone who has nothing they could communicate is good to go already.
+  pub.seats.forEach((_, s) => {
+    const hand = game.hands[s];
+    if (!canComm(pub, s) || !hand.some((c) => commPos(hand, c))) log(pub, { t: 'ready', seat: s, auto: true });
+  });
+  checkDone(pub);
+}
+function ready(game, seat) {
+  const { pub } = game;
+  if (pub.phase !== 'play' || !pub.check) fail('There is no communication check right now.');
+  if (pub.check.ok.includes(seat)) fail('You already answered.');
+  log(pub, { t: 'ready', seat });
+  checkDone(pub);
+}
+function checkDone(pub) {
+  if (pub.check && pub.check.ok.length === pub.seats.length) log(pub, { t: 'checked' });
 }
 function distress(game, seat, { dir }) {
   const { pub } = game;
@@ -441,6 +479,7 @@ function play(game, seat, { card }, rng) {
   const { pub } = game;
   need(pub, 'play'); isTurn(pub, seat);
   if (pub.proposal) fail('Answer the distress signal first.');
+  if (pub.check) fail('Wait for the communication check to finish.');
   const hand = game.hands[seat];
   if (!hand.includes(card)) fail('That card is not in your hand.');
   if (!legal(pub, hand).includes(card)) fail(`You have to follow suit: play a ${SUIT[suitOf(pub.trick[0].card)].name} card.`);

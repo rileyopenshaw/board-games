@@ -526,3 +526,6 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .ctrickhd span { color: #f0bd2a; }
 .ctrickrow .clastrow { margin: 0; gap: 8px; }
 .ctrickrow.last .ctrickhd { color: #e8ecff; }
+/* Communication check: a gold note in the middle while the crew answers. */
+.cnote.ccheckon { color: #f3c969; font-size: 13px; letter-spacing: .08em; text-transform: uppercase; animation: bubin .3s ease-out; }
+.cnote.ccheckon small { display: block; margin-top: 4px; font: 500 11px 'Source Sans 3', sans-serif; letter-spacing: .02em; text-transform: none; color: var(--mut); text-align: center; }
