@@ -62,7 +62,7 @@ const tokenHTML = (t) => (t ? `<span class="ctok${t === 'O' ? ' om' : t.startsWi
 function taskHTML(t, cls = '', i = null) {
   if (!t.card) return `<div class="ctask hidden ${cls}"${i != null ? ` data-pi="${i}"` : ''}><span class="q">?</span>${tokenHTML(t.token)}</div>`;
   const s = K.suitOf(t.card);
-  return `<div class="ctask s-${s} ${t.done ? 'done' : ''} ${cls}"${i != null ? ` data-pi="${i}"` : ''} aria-label="Task: ${K.cardName(t.card)}"><b${[6, 9].includes(+K.valOf(t.card)) ? ' class="u"' : ''}>${K.valOf(t.card)}</b>${tokenHTML(t.token)}${t.done ? '<span class="tick">✓</span>' : ''}</div>`;
+  return `<div class="ctask s-${s} ${t.done ? 'done' : ''} ${cls}"${i != null ? ` data-pi="${i}"` : ''} aria-label="Task: ${K.cardName(t.card)}"><b${[6, 9].includes(+K.valOf(t.card)) ? ' class="u"' : ''}>${K.valOf(t.card)}</b>${tokenHTML(t.token)}</div>`;
 }
 
 // The commander's astronaut: a rendered 3D figurine on a moon-rock stand, seen from above, beside the commander's cards.
@@ -255,7 +255,7 @@ function seatHTML(s) {
   return `<div class="cseat sp-${spot(s)}${isWaiting(s) ? ' turn' : ''}" data-seat="${s}">
     <div class="cwho"><div class="cplate"><b>${esc(seatName(s))}</b></div>
     ${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>
-    ${astroHTML(s)}<div class="cset"><div class="cfront">${trickCountHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}</div>${radioHTML(s)}
+    ${astroHTML(s)}<div class="cset"><div class="cfront">${trickCountHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.filter((t) => !t.done).map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}</div>${radioHTML(s)}
   </div>`;
 }
 // The words over the task cards while they are handed out.
@@ -366,7 +366,7 @@ function renderMe() {
   const idleTok = !canTalk && /radio green/.test(radioHTML(s));
   const tok = idleTok ? '<button class="radio green" id="cnotalk" aria-label="Communicate a card"></button>' : canTalk ? `<button class="radio green tap${st.mode === 'comm' ? ' on' : ''}" id="ctalk" aria-label="${st.mode === 'comm' ? 'Cancel communicating' : 'Communicate a card'}"></button>` : radioHTML(s);
   const who = [wonHTML(s), seatBadges(s) ? `<div class="cbadges">${seatBadges(s)}</div>` : ''].join('');
-  el.innerHTML = `${astroHTML(s)}${tok}<div class="cfront">${trickCountHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
+  el.innerHTML = `${astroHTML(s)}${tok}<div class="cfront">${trickCountHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.filter((t) => !t.done).map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
     <div class="cwho">${who}${bubble(s)}</div>`;
   el.querySelector('#ctalk')?.addEventListener('click', toggleTalk);
   const fig = el.querySelector('.castro'); if (fig) fig.onclick = () => showFigure(fig);
@@ -802,18 +802,17 @@ async function animate(e) {
       // Flown in reverse: the copies start at the slot and shrink into the winner's pile.
       const fs = await Promise.all(flights.map((p) => p));
       fs.forEach(done);
+      // Completed tasks flash green and fade away: done tasks leave the table.
+      if (e.done.length) {
+        await Promise.all(e.done.map((d) => {
+          const t = [...(seatEl(d.seat)?.querySelectorAll('.ctask') || [])].find((x) => x.getAttribute('aria-label') === `Task: ${K.cardName(d.card)}`);
+          return t?.animate([{ transform: 'scale(1)', opacity: 1, boxShadow: '0 0 0 0 #7cf0a0' }, { transform: 'scale(1.4)', opacity: 1, boxShadow: '0 0 0 8px rgba(124,240,160,.0)', offset: 0.45 }, { transform: 'scale(.2)', opacity: 0 }], { duration: 750, easing: 'ease-in-out', fill: 'forwards' }).finished.catch(() => {});
+        }));
+      }
       const radioWasUp = radioUp(m);
       apply();
       bump(seatEl(e.winner)?.querySelector('.ctricks'));
       if (!radioWasUp && radioUp(m)) await radioIn();
-      if (e.done.length) {
-        await sleep(150);
-        for (const d of e.done) {
-          const t = [...(seatEl(d.seat)?.querySelectorAll('.ctask') || [])].find((x) => x.getAttribute('aria-label') === `Task: ${K.cardName(d.card)}`);
-          t?.animate([{ transform: 'scale(1)', boxShadow: '0 0 0 0 #7cf0a0' }, { transform: 'scale(1.5)', boxShadow: '0 0 0 8px rgba(124,240,160,.0)' }, { transform: 'scale(1)' }], { duration: 700, easing: 'ease-out' });
-        }
-        await sleep(500);
-      }
       await sleep(200);
       return;
     }
