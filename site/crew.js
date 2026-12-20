@@ -201,12 +201,12 @@ function commCardHTML(s) {
   const c = M().crew[s];
   if (st.pending?.t === 'comm' && s === st.view && !c.comm) {
     const pos = K.MISSIONS[M().mission].dead ? 'hidden' : K.commPos(handAt(s), st.pending.card);
-    return `<div class="ccommcard pending">${cardHTML(st.pending.card, 'cm')}<span class="radio ${pos === 'hidden' ? 'red' : 'green'} at-${pos === 'hidden' ? 'only' : pos}"></span></div>`;
+    return `<div class="ccommcard pending">${cardHTML(st.pending.card, 'cm')}<span class="radio ${pos === 'hidden' ? 'red' : 'green'} at-${pos}"></span></div>`;
   }
   if (!c.comm) return '';
   const pos = c.comm.pos, played = c.comm.played;
   // Once played it stays where it was, faded and marked, so the crew still remembers what was said.
-  return `<div class="ccommcard${played ? ' played' : ''}" title="${played ? 'Communicated, already played' : ''}">${cardHTML(c.comm.card, 'cm')}<span class="radio ${pos === 'hidden' || played ? 'red' : 'green'} at-${pos === 'hidden' ? 'only' : pos}" title="${pos === 'hidden' ? 'Dead zone: placed face down' : `Their ${pos === 'only' ? 'only' : pos === 'top' ? 'highest' : 'lowest'} card of this color`}"></span>${played ? '<span class="cplayed">Played</span>' : ''}</div>`;
+  return `<div class="ccommcard${played ? ' played' : ''}" title="${played ? 'Communicated, already played' : ''}">${cardHTML(c.comm.card, 'cm')}<span class="radio ${pos === 'hidden' || played ? 'red' : 'green'} at-${pos}" title="${pos === 'hidden' ? 'Dead zone: nobody knows if it is the highest, lowest or only card' : `Their ${pos === 'only' ? 'only' : pos === 'top' ? 'highest' : 'lowest'} card of this color`}"></span>${played ? '<span class="cplayed">Played</span>' : ''}</div>`;
 }
 // The communication token next to a name: green while they still can, faded red once used, none while it sits on a card.
 function radioHTML(s) {
