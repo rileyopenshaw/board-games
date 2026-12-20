@@ -519,3 +519,10 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .crefresh:active { transform: scale(.94); }
 .crefresh.spin svg { animation: cspin .7s linear infinite; }
 @keyframes cspin { to { transform: rotate(360deg); } }
+.ctricklist { max-height: 62vh; overflow-y: auto; margin: 4px -6px 12px; padding: 0 6px; scroll-behavior: auto; }
+.ctrickrow { padding: 8px 0 10px; border-bottom: 1px solid rgba(150, 170, 255, .14); }
+.ctrickrow.last { border-bottom: 0; }
+.ctrickhd { display: flex; justify-content: space-between; font: 600 12px/1.2 'Source Sans 3', sans-serif; color: #9aa3cf; margin-bottom: 6px; }
+.ctrickhd span { color: #f0bd2a; }
+.ctrickrow .clastrow { margin: 0; gap: 8px; }
+.ctrickrow.last .ctrickhd { color: #e8ecff; }

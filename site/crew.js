@@ -291,39 +291,24 @@ function lastTrickHTML() {
     // A big number on each card so the values read at a glance, even where cards overlap.
     return `<div class="clastcard${x.seat === last.winner ? ' won' : ''}" style="transform:translate(${p.x.toFixed(1)}px,${p.y.toFixed(1)}px) rotate(${p.r.toFixed(1)}deg);z-index:${i + 1}">${cardHTML(x.card, 'sm')}</div>`;
   }).join('') : '';
-  return `<div class="clast" id="clast" role="button" aria-label="Show the last trick">${last ? `<span class="clastcap">Last trick · ${esc(seatName(last.winner))}</span>` : ''}${cards}</div>`;
+  return `<div class="clast" id="clast" role="button" aria-label="Show the tricks played">${last ? `<span class="clastcap">Last trick · ${esc(seatName(last.winner))}</span>` : ''}${cards}</div>`;
 }
-// Tap the pile to see the last trick laid out large, each card by its player's name.
+// Tap the pile to see every trick of this attempt, oldest at the top and the last one at the bottom.
 function showLastTrick() {
-  const last = M().history[M().history.length - 1];
-  if (!last) return;
+  const h = M().history;
+  if (!h.length) return;
   const el = document.createElement('div');
   el.className = 'cbrief clastbig';
-  el.innerHTML = `<div class="cbbox"><div class="cbkick">Last trick</div><div class="clastrow">${last.cards.map((x) => `<div class="clastone${x.seat === last.winner ? ' won' : ''}">${cardHTML(x.card)}<span>${esc(seatName(x.seat))}${x.seat === last.winner ? ' won it' : ''}</span></div>`).join('')}</div><button class="cbtn" id="cbgo">Close</button></div>`;
+  el.innerHTML = `<div class="cbbox"><div class="cbkick">Tricks played</div><div class="ctricklist">${h.map((t, k) => `
+    <div class="ctrickrow${k === h.length - 1 ? ' last' : ''}"><div class="ctrickhd">Trick ${k + 1}<span>${esc(seatName(t.winner))} won it</span></div>
+    <div class="clastrow">${t.cards.map((x) => `<div class="clastone${x.seat === t.winner ? ' won' : ''}">${cardHTML(x.card, 'sm')}<span>${esc(seatName(x.seat))}</span></div>`).join('')}</div></div>`).join('')}</div>
+    <button class="cbtn" id="cbgo">Close</button></div>`;
   document.body.appendChild(el);
+  const list = el.querySelector('.ctricklist');
+  list.scrollTop = list.scrollHeight;
   const close = () => el.remove();
   el.querySelector('#cbgo').onclick = close;
   el.onclick = (ev) => { if (ev.target === el) close(); };
-}
-// Tap the commander's figurine: it rises off the table, grows, and turns slowly on its stand so you can see it.
-const SPIN = { w: 185, h: 260, n: 24 };
-function showFigure(img) {
-  if (document.querySelector('.cfigview')) return;
-  const from = img.getBoundingClientRect();
-  const el = document.createElement('div');
-  el.className = 'cfigview';
-  el.innerHTML = `<div class="cfigglow"></div><div class="cfig" style="--fw:${SPIN.w}px;--fh:${SPIN.h}px;--fn:${SPIN.n}"></div><div class="cfigname">Commander ${esc(seatName(M().commander))}</div><div class="cfighint">Tap to put it back</div>`;
-  document.body.appendChild(el);
-  const fig = el.querySelector('.cfig'), to = fig.getBoundingClientRect();
-  const sx = from.width / to.width, dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
-  if (!reduce()) fig.animate([{ transform: `translate(${dx}px,${dy}px) scale(${sx})`, opacity: .6 }, { transform: 'translate(0,-30px) scale(1.08)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], { duration: 700, easing: 'cubic-bezier(.3,.8,.3,1)' });
-  img.style.visibility = 'hidden';
-  el.onclick = async () => {
-    const back = img.getBoundingClientRect(), now = fig.getBoundingClientRect();
-    el.classList.add('out');
-    if (!reduce()) await fig.animate([{ transform: 'none' }, { transform: `translate(${back.left + back.width / 2 - (now.left + now.width / 2)}px,${back.top + back.height / 2 - (now.top + now.height / 2)}px) scale(${back.width / now.width})`, opacity: .7 }], { duration: 450, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'forwards' }).finished.catch(() => {});
-    img.style.visibility = ''; el.remove();
-  };
 }
 function renderTable() {
   const m = M(), el = document.getElementById('ctable');
