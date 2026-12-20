@@ -319,6 +319,26 @@ function showLastTrick() {
   el.querySelector('#cbgo').onclick = close;
   el.onclick = (ev) => { if (ev.target === el) close(); };
 }
+// Tap the commander's figurine: it rises off the table, grows, and turns slowly on its stand so you can see it.
+const SPIN = { w: 185, h: 260, n: 24 };
+function showFigure(img) {
+  if (document.querySelector('.cfigview')) return;
+  const from = img.getBoundingClientRect();
+  const el = document.createElement('div');
+  el.className = 'cfigview';
+  el.innerHTML = `<div class="cfigglow"></div><div class="cfig" style="--fw:${SPIN.w}px;--fh:${SPIN.h}px;--fn:${SPIN.n}"></div><div class="cfigname">Commander ${esc(seatName(M().commander))}</div><div class="cfighint">Tap to put it back</div>`;
+  document.body.appendChild(el);
+  const fig = el.querySelector('.cfig'), to = fig.getBoundingClientRect();
+  const sx = from.width / to.width, dx = from.left + from.width / 2 - (to.left + to.width / 2), dy = from.top + from.height / 2 - (to.top + to.height / 2);
+  if (!reduce()) fig.animate([{ transform: `translate(${dx}px,${dy}px) scale(${sx})`, opacity: .6 }, { transform: 'translate(0,-30px) scale(1.08)', opacity: 1, offset: .7 }, { transform: 'none', opacity: 1 }], { duration: 700, easing: 'cubic-bezier(.3,.8,.3,1)' });
+  img.style.visibility = 'hidden';
+  el.onclick = async () => {
+    const back = img.getBoundingClientRect(), now = fig.getBoundingClientRect();
+    el.classList.add('out');
+    if (!reduce()) await fig.animate([{ transform: 'none' }, { transform: `translate(${back.left + back.width / 2 - (now.left + now.width / 2)}px,${back.top + back.height / 2 - (now.top + now.height / 2)}px) scale(${back.width / now.width})`, opacity: .7 }], { duration: 450, easing: 'cubic-bezier(.5,0,.6,1)', fill: 'forwards' }).finished.catch(() => {});
+    img.style.visibility = ''; el.remove();
+  };
+}
 function renderTable() {
   const m = M(), el = document.getElementById('ctable');
   if (!el) return;
