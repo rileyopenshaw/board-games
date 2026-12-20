@@ -250,8 +250,7 @@ export function waitingOn(pub) {
     case 'cask': { const w = all.filter((s) => s !== pub.commander && pub.cdist.answers[s] == null); return w.length ? w : [pub.commander]; }
     case 'pass': return all.filter((s) => !pub.passed.includes(s));
     case 'play': {
-      if (pub.check) return all.filter((s) => !pub.check.ok.includes(s));
-      const w = pub.proposal ? all.filter((s) => !pub.proposal.yes.includes(s)) : [];
+      const w = pub.proposal ? all.filter((s) => !pub.proposal.yes.includes(s)) : pub.check ? all.filter((s) => !pub.check.ok.includes(s)) : [];
       return [...new Set([...w, pub.turn])];
     }
     case 'over': return [];
@@ -289,8 +288,8 @@ export function canComm(pub, seat) {
   return true;
 }
 // The distress signal can go out after the tasks and before anyone communicates or plays.
-// Communication check: anyone may call one before a trick starts. The trick then waits until
-// every crew member has said they are good to go or has communicated.
+// Communication check: anyone may call one before a trick starts. It stays open until every crew
+// member has said they are good to go or has communicated, or until the lead card is played.
 export function canCheck(pub, seat) {
   const M = MISSIONS[pub.mission];
   if (pub.phase !== 'play' || pub.trick.length || pub.proposal || pub.check) return false;
@@ -411,11 +410,9 @@ function check(game, seat) {
   const { pub } = game;
   if (!canCheck(pub, seat)) fail('A communication check can only be called before a trick, while someone can still communicate.');
   log(pub, { t: 'check', seat });
-  // Anyone who has nothing they could communicate is good to go already.
-  pub.seats.forEach((_, s) => {
-    const hand = game.hands[s];
-    if (!canComm(pub, s) || !hand.some((c) => commPos(hand, c))) log(pub, { t: 'ready', seat: s, auto: true });
-  });
+  // Anyone everyone can see is unable to communicate (token used, muted) is good to go already.
+  // A hand of only rockets is not checked, so it gives nothing away.
+  pub.seats.forEach((_, s) => { if (!canComm(pub, s)) log(pub, { t: 'ready', seat: s, auto: true }); });
   checkDone(pub);
 }
 function ready(game, seat) {
@@ -479,10 +476,11 @@ function play(game, seat, { card }, rng) {
   const { pub } = game;
   need(pub, 'play'); isTurn(pub, seat);
   if (pub.proposal) fail('Answer the distress signal first.');
-  if (pub.check) fail('Wait for the communication check to finish.');
   const hand = game.hands[seat];
   if (!hand.includes(card)) fail('That card is not in your hand.');
   if (!legal(pub, hand).includes(card)) fail(`You have to follow suit: play a ${SUIT[suitOf(pub.trick[0].card)].name} card.`);
+  // Leading a card ends any communication check: nobody can communicate once a trick is under way.
+  if (pub.check) log(pub, { t: 'checked', cut: true });
   hand.splice(hand.indexOf(card), 1);
   log(pub, { t: 'play', seat, card });
   if (pub.trick.length < pub.seats.length) return;

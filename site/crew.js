@@ -83,7 +83,7 @@ function pickView() {
   const mine = mySeats();
   if (mine.length === 1) return mine[0];
   const w = K.waitingOn(st.pub).filter((s) => mine.includes(s));
-  if (st.pub.phase === 'play' && w.includes(st.pub.turn) && !st.pub.proposal && !st.pub.check) return st.pub.turn;
+  if (st.pub.phase === 'play' && w.includes(st.pub.turn) && !st.pub.proposal) return st.pub.turn;
   return w.length ? w[0] : st.view ?? mine[0];
 }
 // The cards a seat held at the moment shown on screen: its hand now, plus anything it has played since.
@@ -326,11 +326,11 @@ function renderTable() {
   if (['play', 'over', 'pass'].includes(m.phase)) {
     center = slots + m.trick.map((x, i) => `<div class="cslotcard sl-${spot(x.seat)}" style="z-index:${i + 1}">${cardHTML(x.card, 'tr')}</div>`).join('');
     // Your turn to play: your empty spot in the middle glows, showing where your card will go.
-    if (m.phase === 'play' && m.turn === st.view && idle() && !st.pending && !m.proposal && !m.check && st.mode !== 'comm') center += '<div class="cslot sl-me cmyslot"></div>';
+    if (m.phase === 'play' && m.turn === st.view && idle() && !st.pending && !m.proposal && st.mode !== 'comm') center += '<div class="cslot sl-me cmyslot"></div>';
     if (st.pending?.t === 'play') center += `<div class="cslotcard sl-me pending" style="z-index:9">${cardHTML(st.pending.card, 'tr')}</div>`;
     if (m.check) {
       // The note in the middle says who called it and who the crew is still waiting on.
-      const wt = K.waitingOn(m), sub = wt.includes(st.view) ? `Called by ${esc(m.check.by === st.view && mySeats().length === 1 ? 'you' : seatName(m.check.by))}` : `Waiting for ${wt.map((s) => esc(seatName(s))).join(' and ')}`;
+      const wt = [...Array(N()).keys()].filter((x) => !m.check.ok.includes(x)), sub = wt.includes(st.view) ? `Called by ${esc(m.check.by === st.view && mySeats().length === 1 ? 'you' : seatName(m.check.by))}` : `Waiting for ${wt.map((s) => esc(seatName(s))).join(' and ')}`;
       center += `<div class="cnote ccheckon">Comm check<small>${sub}</small></div>`;
     }
     else if (m.phase === 'play' && !m.trick.length && m.history.length) center += `<div class="cnote">Trick ${m.trickNo + 1} of ${m.totalTricks}</div>`;
@@ -450,10 +450,10 @@ function renderPanel() {
       if (st.mode === 'comm') h = `<p class="ctalkcap">Communicate a card</p>${K.MISSIONS[m.mission].dead ? '<p>Dead zone: the crew will not see whether it is your highest, lowest or only card.</p>' : ''}`;
       else if (st.mode === 'sos') h = `<p>Send a distress signal? Everyone passes one card the same way.${m.distress ? '' : ' It adds one attempt to this mission.'}</p><div class="crow2"><button class="cbtn" data-sos="1">Pass left</button><button class="cbtn" data-sos="-1">Pass right</button></div>`;
       else if (st.pending?.t === 'comm') h = confirmHTML('Communicate');
-      // A check: tap your token to communicate, or say you are good to go. No box, so your token stays in reach.
-      else if (m.check) { if (w.includes(me)) h = '<div class="crow2"><button class="cbtn" id="cready">Good to go</button></div>'; }
       else if (st.premove && m.turn !== me) h = `<div class="crow2 cpre"><span>Plays on your turn: <b>${esc(K.cardName(st.premove))}</b></span><button class="cbtn ghost sm" id="cprex">Cancel</button></div>`;
       else if (m.turn === me && st.pending) { h = confirmHTML(`Play the ${esc(K.cardName(st.pending.card))}?`); tools.length = 0; }
+      // A check: tap your token to communicate, or say you are good to go. No box, so your token stays in reach.
+      if (!h && m.check && !m.check.ok.includes(me)) h = '<div class="crow2"><button class="cbtn" id="cready">Good to go</button></div>';
       if (!h && K.canCheck(m, me)) h = '<div class="crow2"><button class="cbtn ghost sm" id="ccheck">Comm check</button></div>';
       if (tools.length) h += `<div class="ctools">${tools.join('')}</div>`;
       break;
@@ -553,7 +553,7 @@ function renderHand() {
   const live = idle();
   if (live && m.phase === 'play' && !m.proposal) {
     if (st.mode === 'comm') ok = new Set(hand.filter((c) => K.commPos(hand, c)));
-    else if (m.turn === me && !m.check) ok = new Set(K.legal(m, hand));
+    else if (m.turn === me) ok = new Set(K.legal(m, hand));
     else if (canPremove(m)) ok = new Set(K.legal(m, hand));
   } else if (live && m.phase === 'pass' && !m.passed.includes(me)) ok = new Set(hand.filter((c) => !K.isRocket(c)));
   const choosing = ok.size > 0;
@@ -683,7 +683,7 @@ function finish() {
   if (st.premove) {
     const m = M();
     if (m.phase !== 'play' || !handAt(st.view).includes(st.premove)) st.premove = null;
-    else if (m.turn === st.view && !m.proposal && !m.check && !st.pending) {
+    else if (m.turn === st.view && !m.proposal && !st.pending) {
       const c = st.premove; st.premove = null;
       if (K.legal(m, handAt(st.view)).includes(c)) { renderAll(); send({ t: 'play', card: c }); return; }
       C.toast(`Premove cancelled: you have to follow ${K.SUIT[K.suitOf(m.trick[0].card)].name}.`);
@@ -870,7 +870,7 @@ async function animate(e) {
       await sleep(300);
       return;
     }
-    case 'checked': apply(); C.toast('Everyone is good to go'); await sleep(200); return;
+    case 'checked': apply(); if (!e.cut) C.toast('Everyone is good to go'); await sleep(200); return;
     default: apply(); await sleep(e.t === 'set' ? 60 : 160);
   }
 }
