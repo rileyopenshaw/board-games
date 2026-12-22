@@ -1416,7 +1416,7 @@ function boardSVG(v) {
     E.SIDES.forEach((side, i) => {
       if (v.targets[side] === t.id) {
         const col = A.SIDE_INK[side], dx = both ? (i ? 30 : -30) : 0;
-        tgts += `<g transform="translate(${x + TW / 2 + dx},${y + TH / 2})" pointer-events="none"><g class="target" data-tg="${side}">${['#fff', col].map((c, k) => `<g stroke="${c}" fill="none" stroke-linecap="round"${k ? '' : ' opacity=".9"'}><circle r="40" stroke-width="${k ? 4 : 8}"${k ? ' fill="rgba(255,255,255,.12)"' : ''}/><circle r="18" stroke-width="${k ? 3.5 : 7.5}"/><path d="M-52 0h24M28 0h24M0 -52v24M0 28v24" stroke-width="${k ? 4 : 8}"/><circle r="${k ? 3 : 5}" fill="${c}" stroke="none"/></g>`).join('')}</g></g>`;
+        tgts += `<g transform="translate(${x + TW / 2 + dx},${y + TH / 2})" pointer-events="none"><g class="target" data-tg="${side}" opacity=".8">${['#fff', col].map((c, k) => `<g stroke="${c}" fill="none" stroke-linecap="round"${k ? '' : ' opacity=".55"'}><circle r="40" stroke-width="${k ? 2.5 : 5}"/><circle r="18" stroke-width="${k ? 2 : 4.5}"/><path d="M-52 0h24M28 0h24M0 -52v24M0 28v24" stroke-width="${k ? 2.5 : 5}"/><circle r="${k ? 2.5 : 4}" fill="${c}" stroke="none"/></g>`).join('')}</g></g>`;
       }
     });
     s += `</g>`;
