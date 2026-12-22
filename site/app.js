@@ -2823,8 +2823,9 @@ async function playEntry(l, sibs = []) {
     play.attacker = l.att || null;
     refreshBoard({ bars: false });
     // The attack plays out on the map while the dice roll; each target's result lands with its dice.
+    // The dice roll first and quickly; then the attack plays out on the map, each result landing with it.
     const shot = startAttack(es);
-    await showDice(es, { onLand: (k) => shot.land(k) });
+    await showDice(es, { after: () => shot.play() });
     // In a catch-up the line of fire stays drawn, with the shooter marked, until you tap Next.
     if (play.recap) play.aim = { att: l.att, tgt: l.tgt, side: l.side, kind: l.kind, from: l.ctx?.from, to: l.ctx?.to };
     else play.attacker = null;
@@ -3330,21 +3331,30 @@ function startAttack(es) {
   const layer = quiet ? null : document.getElementById('fxlayer');
   // A blast shakes the map; harder for a bigger roll. (A translate, so it adds to the camera's zoom.)
   const shake = (p) => { if (!svg || p < 0.35 || reduceMotion()) return; const m = 2 + p * 6; svg.animate([0, 1, 2, 3, 4, 5].map((i) => ({ translate: i === 5 ? '0px 0px' : `${(Math.random() * 2 - 1) * m * (1 - i / 6)}px ${(Math.random() * 2 - 1) * m * (1 - i / 6)}px` })), { duration: 380 }); };
-  if (l.kind === 'blast') blastFx(layer, { a, targets: ts, dur: ATTACK_MS, shake });
-  else attackFx(layer, (l.att || '').split('-')[1], { a, t: ts[0], r: ts[0].r, power: ts[0].power, dur: ATTACK_MS, kind: l.kind });
+  // The attack has reached target k: show what it did.
+  function land(k) {
+    const e = es[k], tk = tks[k];
+    if (!e || quiet) return;
+    shown.add(e.n);
+    tk && tk.classList.remove('aimed');
+    const fx = e.fx || [];
+    if (e.hit && fx.some((f) => f.u === e.tgt && f.t && f.t[1] === null)) { if (tk) wipeOutFx(tk); return; }
+    const sf = fx.find((f) => f.u === e.tgt && f.s);
+    const res = !e.hit ? 'miss' : e.kind === 'suppress' ? (sf && sf.s[1] && !sf.s[0] ? 'supp' : 'supp0') : 'hit';
+    resultFx(layer, tk, { res, pt: ts[k], r: ts[k].r, power: ts[k].power, from: a });
+  }
   return {
     shown,
-    // A target's dice have landed: show what they did to it.
-    land(k) {
-      const e = es[k], tk = tks[k];
-      if (!e || quiet) return;
-      shown.add(e.n);
-      tk && tk.classList.remove('aimed');
-      const fx = e.fx || [];
-      if (e.hit && fx.some((f) => f.u === e.tgt && f.t && f.t[1] === null)) { if (tk) wipeOutFx(tk); return; }
-      const sf = fx.find((f) => f.u === e.tgt && f.s);
-      const res = !e.hit ? 'miss' : e.kind === 'suppress' ? (sf && sf.s[1] && !sf.s[0] ? 'supp' : 'supp0') : 'hit';
-      resultFx(layer, tk, { res, pt: ts[k], r: ts[k].r, power: ts[k].power, from: a });
+    // Play the attack; it resolves once every target has taken its result and the dust has settled.
+    play() {
+      if (quiet) return Promise.resolve();
+      return new Promise((done) => {
+        let left = es.length;
+        const onHit = (k) => { land(k); if (--left === 0) setTimeout(done, 900); };
+        if (l.kind === 'blast') blastFx(layer, { a, targets: ts, dur: ATTACK_MS, shake, onHit });
+        else attackFx(layer, (l.att || '').split('-')[1], { a, t: ts[0], r: ts[0].r, power: ts[0].power, dur: ATTACK_MS, kind: l.kind, onHit });
+        setTimeout(done, ATTACK_MS + 2500); // never wait forever
+      });
     },
   };
 }
@@ -3392,8 +3402,8 @@ function hideBar() {
 // ------------------------------------------------------------------ dice
 // The dice: one row per target (a blast rolls for every unit on the tile at once). They sit low on
 // the screen with the map clear above, so the attack can be watched while they tumble.
-// onLand(k) runs as soon as target k's dice have all landed.
-function showDice(es, { onLand } = {}) {
+// The dice roll quickly and land first; after() then plays the attack, and the total follows it.
+function showDice(es, { after } = {}) {
   return new Promise((resolve) => {
     const multi = es.length > 1;
     const unitName = (k) => { const u = (play.board && play.board.units[k]) || current.view.units[k]; return u ? E.unitLabel(u) : ''; };
@@ -3411,8 +3421,8 @@ function showDice(es, { onLand } = {}) {
     let ticks = 0, done = false, settling = false;
     const spin = setInterval(() => {
       all.forEach((w) => { if (w.classList.contains('rolling')) w.querySelector('.die-num').textContent = 1 + Math.floor(Math.random() * 10); });
-      if (++ticks > (reduceMotion() ? 1 : 14) && !settling) settle();
-    }, 70);
+      if (++ticks > (reduceMotion() ? 1 : 6) && !settling) settle();
+    }, 60);
     let closeT;
     const isHit = (e, d) => d === 0 || d >= e.need;
     const gone = (e) => (e.fx || []).some((f) => f.u === e.tgt && f.t && f.t[1] === null);
@@ -3428,28 +3438,28 @@ function showDice(es, { onLand } = {}) {
       if (multi) {
         // A blast: every target's die lands together, a beat apart, and each result shows at once.
         for (let k = 0; k < es.length; k++) {
-          if (k && !fast) await sleep(140);
+          if (k && !fast) await sleep(70);
           if (done) return;
           const e = es[k], ws = [...rows[k].querySelectorAll('.dwrap')];
           e.dice.forEach((d, i) => landDie(e, ws[i], d));
           const r = rows[k].querySelector('.dres');
           r.textContent = e.hit ? (gone(e) ? 'Wiped out' : 'Hit') : 'Miss';
           r.className = 'dres show ' + (e.hit ? 'hit' : 'miss');
-          if (onLand) onLand(k);
         }
       } else {
         // Several dice at one target land one at a time, left to right, for the drama.
         const e = es[0], ws = [...rows[0].querySelectorAll('.dwrap')];
-        const gap = fast ? 0 : e.dice.length > 1 ? 520 : 0;
+        const gap = fast ? 0 : e.dice.length > 1 ? 200 : 0;
         for (let i = 0; i < e.dice.length; i++) {
           if (i && gap) await sleep(gap);
           if (done) return;
           landDie(e, ws[i], e.dice[i]);
         }
-        if (onLand) onLand(0);
       }
       clearInterval(spin);
-      if (!fast) await sleep(multi ? 300 : 350);
+      if (!fast) await sleep(250);
+      if (after && !done) await after();
+      if (done) return;
       const res = ov.querySelector('.diceres');
       if (multi) {
         const h = es.filter((e) => e.hit).length;

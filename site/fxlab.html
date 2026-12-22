@@ -10,9 +10,9 @@
 <style>
 body{margin:0;background:#2f3b22;color:#f1ecd8;font:16px/1.5 'Source Sans 3',system-ui,sans-serif}
 .lab{max-width:760px;margin:0 auto;padding:10px 10px 40px}
-.top{display:flex;align-items:center;gap:10px;padding:4px 2px 10px}
-.top a{color:#f2c14e;font-family:Oswald;text-transform:uppercase;letter-spacing:.05em;text-decoration:none;font-size:14px;padding:8px 0}
-.top h1{margin:0;font-family:Oswald;font-weight:600;font-size:26px;letter-spacing:.02em;flex:1;text-align:right;color:#f1ecd8}
+.ltop{display:flex;align-items:center;gap:10px;padding:4px 2px 10px}
+.ltop a{color:#f2c14e;font-family:Oswald;text-transform:uppercase;letter-spacing:.05em;text-decoration:none;font-size:14px;padding:8px 0}
+.ltop h1{margin:0;font-family:Oswald;font-weight:600;font-size:26px;letter-spacing:.02em;flex:1;text-align:right;color:#f1ecd8}
 .stick{position:sticky;top:0;z-index:5;background:#2f3b22;padding-bottom:4px}
 .stick .tray{min-height:118px}
 .mapbox{background:#e7dfcc;border-radius:12px;padding:6px;overflow:hidden}
@@ -28,18 +28,18 @@ body{margin:0;background:#2f3b22;color:#f1ecd8;font:16px/1.5 'Source Sans 3',sys
 .lres.hit{color:#b5361f}.lres.miss{color:#6f6b60}
 .ltotal{font-family:Oswald;font-size:30px;text-transform:uppercase;line-height:1.1}
 .ltotal.hit{color:#c0281b}.ltotal.miss{color:#3d3a33}
-.panel{background:#f6f1e4;color:#2b2a24;border-radius:12px;margin-top:8px;padding:12px;display:grid;gap:12px}
-.panel h2{margin:0 0 6px;font-family:Oswald;font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:#6a6656}
-.seg{display:flex;flex-wrap:wrap;gap:6px}
-.seg button,.dice button{font:inherit;cursor:pointer;border:1px solid #cfc6ad;background:#fff;color:#2b2a24}
-.seg button{min-height:44px;padding:6px 12px;border-radius:10px}
-.seg button[aria-pressed=true]{background:#4d6a2e;border-color:#4d6a2e;color:#fff}
+.lpanel{background:#f6f1e4;color:#2b2a24;border-radius:12px;margin-top:8px;padding:12px;display:grid;gap:12px}
+.lpanel h2{margin:0 0 6px;font-family:Oswald;font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:#6a6656}
+.lseg{display:flex;flex-wrap:wrap;gap:6px}
+.lseg button,.ldice button{font:inherit;cursor:pointer;border:1px solid #cfc6ad;background:#fff;color:#2b2a24}
+.lseg button{min-height:44px;padding:6px 12px;border-radius:10px}
+.lseg button[aria-pressed=true]{background:#4d6a2e;border-color:#4d6a2e;color:#fff}
 .trow{border-top:1px solid #ddd4bc;padding-top:10px;display:grid;gap:6px}
 .trow b{font-weight:600}.trow small{color:#7a776a;font-size:14px}
-.dice{display:flex;flex-wrap:wrap;gap:4px}
-.dice button{width:40px;height:42px;border-radius:8px;font-family:Oswald;font-size:17px}
-.dice button.ok{border-color:#c49a2a;background:#fff8e2}
-.dice button[aria-pressed=true]{background:#b5361f;border-color:#b5361f;color:#fff}
+.ldice{display:flex;flex-wrap:wrap;gap:4px}
+.ldice button{width:40px;height:42px;border-radius:8px;font-family:Oswald;font-size:17px}
+.ldice button.ok{border-color:#c49a2a;background:#fff8e2}
+.ldice button[aria-pressed=true]{background:#b5361f;border-color:#b5361f;color:#fff}
 .flags label{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-size:15px}
 .flags input{width:20px;height:20px}
 .go{display:flex;gap:8px}
@@ -51,12 +51,12 @@ button:focus-visible{outline:3px solid #f2c14e;outline-offset:2px}
 </head>
 <body>
 <div class="lab">
-<div class="top"><a href="./">‹ Shelf</a><h1>Attack animation lab</h1></div>
+<div class="ltop"><a href="./">‹ Shelf</a><h1>Attack animation lab</h1></div>
 <div class="stick"><div class="mapbox"><svg id="map" viewBox="-6 -6 462 462" role="img" aria-label="A three by three patch of the battle map, the attacker bottom left and the target tile top right"><g id="tiles"></g><g id="units"></g><g id="fxlayer"></g></svg></div>
 <div class="tray" id="tray" aria-live="polite" aria-atomic="true"><div class="idle">Pick an attack below and fire. The dice roll here.</div></div></div>
-<div class="panel">
-<div><h2>Attack</h2><div class="seg" id="kinds"></div></div>
-<div id="cnt"><h2>Units on the target tile</h2><div class="seg" id="counts"></div></div>
+<div class="lpanel">
+<div><h2>Attack</h2><div class="lseg" id="kinds"></div></div>
+<div id="cnt"><h2>Units on the target tile</h2><div class="lseg" id="counts"></div></div>
 <div><h2>Dice</h2><div id="targets"></div></div>
 <div class="go"><button id="fire">Fire</button><button id="rand">Random rolls</button></div>
 <p class="note">Gold numbers hit; a 10 always hits. Higher rolls make the attack bigger. Tick Last card to see a unit wiped out on a hit.</p>
@@ -104,18 +104,18 @@ function drawPanel() {
   $('cnt').hidden = S.kind !== 'blast';
   $('counts').innerHTML = [1, 2, 3, 4].map((n) => `<button aria-pressed="${n === S.count}" data-n="${n}">${n}</button>`).join('');
   $('targets').innerHTML = FOES.slice(0, count()).map((f, i) => `<div class="trow"><div><b>${E.UNIT_NAME[f.type]} ${f.squad}</b> <small>needs ${f.need}+</small></div>
-    <div class="dice" role="group" aria-label="Roll against ${E.UNIT_NAME[f.type]} ${f.squad}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => `<button class="${v >= f.need || v === 10 ? 'ok' : ''}" aria-pressed="${S.t[i].die === v}" data-i="${i}" data-v="${v}">${v}</button>`).join('')}</div>
+    <div class="ldice" role="group" aria-label="Roll against ${E.UNIT_NAME[f.type]} ${f.squad}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => `<button class="${v >= f.need || v === 10 ? 'ok' : ''}" aria-pressed="${S.t[i].die === v}" data-i="${i}" data-v="${v}">${v}</button>`).join('')}</div>
     <div class="flags">${S.kind === 'supp' ? `<label><input type="checkbox" data-supp="${i}" ${S.t[i].supp ? 'checked' : ''}> Already suppressed</label>` : `<label><input type="checkbox" data-last="${i}" ${S.t[i].last ? 'checked' : ''}> Last card</label>`}</div></div>`).join('');
   drawUnits();
 }
-document.querySelector('.panel').addEventListener('click', (e) => {
+document.querySelector('.lpanel').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || busy) return;
   if (b.dataset.k) { S.kind = b.dataset.k; drawPanel(); }
   else if (b.dataset.n) { S.count = +b.dataset.n; drawPanel(); }
   else if (b.dataset.v) { S.t[+b.dataset.i].die = +b.dataset.v; drawPanel(); }
 });
-document.querySelector('.panel').addEventListener('change', (e) => {
+document.querySelector('.lpanel').addEventListener('change', (e) => {
   const c = e.target;
   if (c.dataset.last) S.t[+c.dataset.last].last = c.checked;
   if (c.dataset.supp) { S.t[+c.dataset.supp].supp = c.checked; drawUnits(); }
@@ -151,29 +151,39 @@ async function fire() {
   const tks = [...document.querySelectorAll('#units .tk')].filter((t) => +t.dataset.i >= 0);
   const ts = ps.map((p, i) => ({ ...p, power: S.t[i].die / 10 }));
   tks.forEach((t) => t.classList.add('aimed'));
-  await sleep(400);
+  await sleep(250);
   const dur = 1050;
-  if (k.id === 'blast') blastFx(layer, { a: atk, targets: ts, dur, shake });
-  else attackFx(layer, k.type, { a: atk, t: ts[0], r: ts[0].r, power: ts[0].power, dur, kind: k.suppress ? 'suppress' : 'attack' });
+  // 1. The dice roll, quickly, and land showing hit or miss.
   const tray = $('tray');
   tray.innerHTML = `<div class="rows">${ps.map((_, i) => `<div class="lrow">${n > 1 ? `<div class="lname">${E.UNIT_NAME[FOES[i].type]} ${FOES[i].squad}</div>` : ''}<div class="dwrap rolling" id="d${i}">${A.die(1)}</div><div class="lneed">Need ${FOES[i].need === 10 ? '10' : FOES[i].need + ' or more'}</div><div class="lres" id="r${i}"></div></div>`).join('')}</div><div class="ltotal" id="tot"></div>`;
-  const spin = setInterval(() => document.querySelectorAll('.dwrap.rolling .die-num').forEach((d) => (d.textContent = 1 + Math.floor(Math.random() * 10))), 70);
-  await sleep(1050);
+  const spin = setInterval(() => document.querySelectorAll('.dwrap.rolling .die-num').forEach((d) => (d.textContent = 1 + Math.floor(Math.random() * 10))), 60);
+  await sleep(420);
   let hits = 0;
+  const out = [];
   for (let i = 0; i < n; i++) {
-    if (i) await sleep(140);
+    if (i) await sleep(70);
     const t = S.t[i], v = t.die, hit = v === 10 || v >= FOES[i].need, w = $('d' + i);
     w.classList.remove('rolling'); w.querySelector('.die-num').textContent = v; w.classList.add(hit ? 'hit' : 'miss', 'landed');
-    tks[i].classList.remove('aimed');
     const kill = hit && !k.suppress && t.last;
     $('r' + i).textContent = !hit ? 'Miss' : kill ? 'Wiped out' : k.suppress ? (t.supp ? 'Hit' : 'Suppressed') : 'Hit';
     $('r' + i).className = 'lres ' + (hit ? 'hit' : 'miss');
     if (hit) hits++;
-    if (kill) wipeOut(tks[i], ts[i].x, ts[i].y, ts[i].r);
-    else resultFx(layer, tks[i], { res: !hit ? 'miss' : k.suppress ? (t.supp ? 'supp0' : 'supp') : 'hit', pt: ts[i], r: ts[i].r, power: ts[i].power, from: atk });
+    out.push({ hit, kill, res: !hit ? 'miss' : k.suppress ? (t.supp ? 'supp0' : 'supp') : 'hit' });
   }
   clearInterval(spin);
-  await sleep(300);
+  await sleep(250);
+  // 2. The attack plays out on the map, and each result lands as the attack reaches its target.
+  await new Promise((done) => {
+    let left = n;
+    const onHit = (i) => {
+      tks[i].classList.remove('aimed');
+      if (out[i].kill) wipeOut(tks[i], ts[i].x, ts[i].y, ts[i].r);
+      else resultFx(layer, tks[i], { res: out[i].res, pt: ts[i], r: ts[i].r, power: ts[i].power, from: atk });
+      if (--left === 0) setTimeout(done, 900);
+    };
+    if (k.id === 'blast') blastFx(layer, { a: atk, targets: ts, dur, shake, onHit });
+    else attackFx(layer, k.type, { a: atk, t: ts[0], r: ts[0].r, power: ts[0].power, dur, kind: k.suppress ? 'suppress' : 'attack', onHit });
+  });
   $('tot').textContent = n > 1 ? (hits ? `${hits} hit${hits > 1 ? 's' : ''}` : 'All missed') : hits ? 'Hit!' : 'Miss';
   $('tot').className = 'ltotal ' + (hits ? 'hit' : 'miss');
   await sleep(2000);

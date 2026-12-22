@@ -1,6 +1,6 @@
 // Attack animations on the battle map, drawn into the board's effects layer (board units: a tile is 150).
 // The attack plays while the dice roll; its strength follows the best die rolled (power 0.1 to 1).
-// The result (miss, hit, suppressed) plays on the target as soon as its dice land.
+// The dice roll first; then the attack plays, and onHit(k) fires as it reaches target k, for its result.
 // Everything here is SVG plus the Web Animations API, so it runs the same in the game and in the lab page.
 
 const NS = 'http://www.w3.org/2000/svg';
@@ -90,7 +90,7 @@ export function camera(layer, pt, { scale = 1.25, dur = 1300, delay = 0 } = {}) 
 // ---------------------------------------------------------------- the attacks
 // Sniper: the whole view becomes a rifle scope. It sways onto the target, steadies on a breath,
 // the shot cracks with a flash and a kick of the scope, and a streak of light hits home.
-function sniper(layer, { a, t, r, power, dur }) {
+function sniper(layer, { a, t, r, power, dur, onHit }) {
   const svg = layer.ownerSVGElement, vb = svg.viewBox.baseVal;
   const hole = r * (2.3 - power * 0.5), big = Math.max(vb.width, vb.height) * 2;
   camera(layer, t, { scale: 1.25 + power * 0.25, dur: dur + 700 });
@@ -109,13 +109,14 @@ function sniper(layer, { a, t, r, power, dur }) {
     const from = { x: t.x - (t.x - a.x) * 0.25, y: t.y - (t.y - a.y) * 0.25 };
     tracer(layer, from, t, { dur: 120, width: 2.2 + power * 2, dash: 60, color: '#fff1b8' });
     muzzle(layer, a, { size: 14 });
+    later(120).then(() => onHit && onHit(0));
   });
   return later(dur + 250).then(() => run(s, [{ opacity: 1 }, { opacity: 0 }], { duration: 320 }, g));
 }
 
 // Riflemen and scouts: a ragged volley from the squad. Each rifle flashes, a tracer whips across,
 // and dirt spurts around the target; a better roll is more shots, grouped tighter.
-function rifles(layer, { a, t, r, power, dur }) {
+function rifles(layer, { a, t, r, power, dur, onHit }) {
   const n = 4 + Math.round(power * 6), spread = r * (1.8 - power * 0.9), { dx, dy } = dirOf(a, t), rot = (Math.atan2(dy, dx) * 180) / Math.PI;
   camera(layer, t, { scale: 1.08 + power * 0.14, dur: dur + 500 });
   const jobs = [];
@@ -126,12 +127,14 @@ function rifles(layer, { a, t, r, power, dur }) {
     jobs.push(muzzle(layer, src, { delay: d, size: 9, rot }), tracer(layer, src, dst, { delay: d, dur: 210 }), spurt(layer, dst, { delay: d + 190, size: 0.8 + power * 0.4 }));
     if (Math.random() < 0.35) jobs.push(sparks(layer, dst, { n: 4, dist: 16, delay: d + 190 }));
   }
+  // The result lands with the last shot.
+  later(dur * 0.72 + 200).then(() => onHit && onHit(0));
   return Promise.all(jobs);
 }
 
 // Machine gun: a long hammering burst. Glowing tracers pour out, the strikes stitch a line of dust
 // across the target, brass spills from the gun, and the view trembles.
-function machineGun(layer, { a, t, r, power, dur, suppress }) {
+function machineGun(layer, { a, t, r, power, dur, suppress, onHit }) {
   const n = 14 + Math.round(power * 18), { dx, dy } = dirOf(a, t), px = -dy, py = dx, w = r * (1.4 + power * 0.6), rot = (Math.atan2(dy, dx) * 180) / Math.PI;
   camera(layer, t, { scale: 1.1 + power * 0.15, dur: dur + 500 });
   const jobs = [];
@@ -150,13 +153,14 @@ function machineGun(layer, { a, t, r, power, dur, suppress }) {
   const svg = layer.ownerSVGElement;
   const frames = Array.from({ length: 9 }, (_, i) => ({ translate: i === 8 ? '0px 0px' : `${rnd(-2, 2) * (1 + power)}px ${rnd(-2, 2) * (1 + power)}px` }));
   svg.animate(frames, { duration: dur * 0.85, easing: 'linear' });
+  later(dur * 0.8).then(() => onHit && onHit(0));
   return Promise.all(jobs);
 }
 
 // Mortar: shells thump out of the tube, then fall on the target out of the sky with a hot streak,
 // their shadows racing in. Each lands as its die does: flash, fireball, a plume of earth, a shock
 // ring along the ground, embers, debris and a column of smoke, leaving a scorched crater.
-function volley(layer, { a, targets, dur, shake }) {
+function volley(layer, { a, targets, dur, shake, onHit }) {
   const fall = dur * 0.78, best = Math.max(...targets.map((t) => t.power));
   const cx = targets.reduce((s, t) => s + t.x, 0) / targets.length, cy = targets.reduce((s, t) => s + t.y, 0) / targets.length;
   camera(layer, { x: cx, y: cy }, { scale: 1.12 + best * 0.2, dur: dur + 900 });
@@ -174,7 +178,7 @@ function volley(layer, { a, targets, dur, shake }) {
     lj.push(run(sh.firstChild, [{ transform: `translate(${sx}px,${sy}px) scale(1.6)`, opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: `translate(${x}px,${y}px) scale(.9)`, opacity: 1 }], { duration: fall, delay: d + 80, easing: 'cubic-bezier(.5,0,1,1)' }, sh));
     const shadow = add(layer, '<ellipse rx="18" ry="8" fill="rgba(0,0,0,.5)" filter="url(#afxSoft)"/>', x, y + 4);
     lj.push(run(shadow.firstChild, [{ transform: 'scale(.1)', opacity: 0 }, { transform: `scale(${0.8 + p * 0.5})`, opacity: 0.8 }], { duration: fall, delay: d + 80, easing: 'ease-in' }, shadow));
-    lj.push(later(d + 80 + fall).then(() => impact(layer, { x, y }, p, shake)));
+    lj.push(later(d + 80 + fall).then(() => { const im = impact(layer, { x, y }, p, shake); later(90).then(() => onHit && onHit(i)); return im; }));
     return Promise.all(lj);
   });
   return Promise.all(jobs);
