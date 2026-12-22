@@ -261,7 +261,10 @@ Deno.serve(async (req) => {
         state.winner = side === 'US' ? 'DE' : 'US';
         state.winReason = `${side === 'US' ? 'US' : 'Germany'} withdrew.`;
         state.phase = 'over';
-        state.log.push({ n: state.log.length + 1, round: state.round, side, text: `${side === 'US' ? 'US' : 'Germany'} withdrew from the battle.` });
+        // Numbered like every other log entry, and a new seq, so open screens see the change and show the ending.
+        state.logSeq = (state.logSeq || state.log.length) + 1;
+        state.seq = (state.seq || 0) + 1;
+        state.log.push({ n: state.logSeq, round: state.round, side, text: `${side === 'US' ? 'US' : 'Germany'} withdrew from the battle.`, q: state.seq, mv: [], withdrew: true });
         await admin.from('game_state').update({ state, version: gs.version + 1 }).eq('game_id', game.id);
         await writeViews(game, state);
       }
