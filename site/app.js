@@ -388,6 +388,18 @@ function renderShelf() {
     t.getAnimations().forEach((x) => x.cancel());
     t.animate([{ transform: 'rotate(0)' }, { transform: 'rotate(-3.2deg)' }, { transform: 'rotate(2.6deg)' }, { transform: 'rotate(-1.8deg)' }, { transform: 'rotate(1deg)' }, { transform: 'rotate(-.4deg)' }, { transform: 'rotate(0)' }], { duration: 900, easing: 'ease-out' });
   };
+  // Tap the baseball: it hops, then opens the attack animation lab (a hidden page for testing effects).
+  const ball = document.querySelector('svg.bookcase .baseball');
+  if (ball) {
+    ball.style.cursor = 'pointer';
+    ball.onclick = () => {
+      if (reduceMotion()) { location.href = 'fxlab.html'; return; }
+      const [x, y] = (ball.getAttribute('transform').match(/-?[\d.]+/g) || [0, 0]).map(Number);
+      const at = (dy) => ({ transform: `translate(${x}px, ${y + dy}px)` });
+      const a = ball.animate([at(0), at(-16), at(0), at(-5), at(0)], { duration: 520, easing: 'ease-out' });
+      a.onfinish = () => { location.href = 'fxlab.html'; };
+    };
+  }
   const d = document.getElementById('drawer');
   const open = () => {
     d.classList.remove('opening'); void d.getBoundingClientRect(); d.classList.add('opening');
