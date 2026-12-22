@@ -3328,7 +3328,8 @@ function startAttack(es) {
   focusOn({ x: (a.x + ts[0].x) / 2, y: (a.y + ts[0].y) / 2 });
   play.afterShot = () => tks.forEach((tk) => tk && tk.classList.remove('aimed'));
   const layer = quiet ? null : document.getElementById('fxlayer');
-  const shake = (p) => { const b = document.getElementById('board'); if (!b || p < 0.45) return; b.classList.remove('boardshake'); void b.offsetWidth; b.classList.add('boardshake'); };
+  // A blast shakes the map; harder for a bigger roll. (A translate, so it adds to the camera's zoom.)
+  const shake = (p) => { if (!svg || p < 0.35 || reduceMotion()) return; const m = 2 + p * 6; svg.animate([0, 1, 2, 3, 4, 5].map((i) => ({ translate: i === 5 ? '0px 0px' : `${(Math.random() * 2 - 1) * m * (1 - i / 6)}px ${(Math.random() * 2 - 1) * m * (1 - i / 6)}px` })), { duration: 380 }); };
   if (l.kind === 'blast') blastFx(layer, { a, targets: ts, dur: ATTACK_MS, shake });
   else attackFx(layer, (l.att || '').split('-')[1], { a, t: ts[0], r: ts[0].r, power: ts[0].power, dur: ATTACK_MS, kind: l.kind });
   return {
@@ -3343,7 +3344,7 @@ function startAttack(es) {
       if (e.hit && fx.some((f) => f.u === e.tgt && f.t && f.t[1] === null)) { if (tk) wipeOutFx(tk); return; }
       const sf = fx.find((f) => f.u === e.tgt && f.s);
       const res = !e.hit ? 'miss' : e.kind === 'suppress' ? (sf && sf.s[1] && !sf.s[0] ? 'supp' : 'supp0') : 'hit';
-      resultFx(layer, tk, { res, pt: ts[k], r: ts[k].r, power: ts[k].power });
+      resultFx(layer, tk, { res, pt: ts[k], r: ts[k].r, power: ts[k].power, from: a });
     },
   };
 }

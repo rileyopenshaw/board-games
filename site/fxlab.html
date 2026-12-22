@@ -4,129 +4,71 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width, initial-scale=1">
 <title>Attack animation lab</title>
-<meta name="claude:search" content="A playground for the attack animations of an online Undaunted Normandy board game. Pick an attack type, set each die's roll and the target's state, then fire to watch the attack play while the dice roll and each result land when they stop. Looks like a small battle map of field tiles with unit tokens and a dice tray, in olive, khaki and red.">
-<link rel="preconnect" href="https://fonts.googleapis.com"><link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+<link rel="preconnect" href="https://fonts.googleapis.com">
 <link href="https://fonts.googleapis.com/css2?family=Oswald:wght@500;600&family=Source+Sans+3:wght@400;600&display=swap" rel="stylesheet">
+<link rel="stylesheet" href="style.css">
 <style>
-:root{color-scheme:light dark;--bg:light-dark(#e9e3d2,#1d2117);--ink:light-dark(#22261b,#ece6d4);--card:light-dark(#f7f3e8,#2a2f22);--line:light-dark(#cfc6ad,#424a34);--olive:#4d6a2e;--red:#b5361f;--gold:#f2c14e;--muted:light-dark(#6b6a5c,#a9a690)}
-:root[data-theme=light]{color-scheme:light}:root[data-theme=dark]{color-scheme:dark}
-*{box-sizing:border-box;min-width:0}
-body{margin:0;background:var(--bg);color:var(--ink);font:16px/1.5 'Source Sans 3',system-ui,sans-serif;overflow-x:clip}
-h1,h2,.osw{font-family:Oswald,Impact,sans-serif;font-weight:600;letter-spacing:.02em}
-button{font:inherit;cursor:pointer}
-@media (prefers-reduced-motion:reduce){*,*::before,*::after{animation:none!important;transition:none!important}}
+body{margin:0;background:#2f3b22;color:#f1ecd8;font:16px/1.5 'Source Sans 3',system-ui,sans-serif}
+.lab{max-width:760px;margin:0 auto;padding:10px 10px 40px}
+.top{display:flex;align-items:center;gap:10px;padding:4px 2px 10px}
+.top a{color:#f2c14e;font-family:Oswald;text-transform:uppercase;letter-spacing:.05em;text-decoration:none;font-size:14px;padding:8px 0}
+.top h1{margin:0;font-family:Oswald;font-weight:600;font-size:26px;letter-spacing:.02em;flex:1;text-align:right;color:#f1ecd8}
+.stick{position:sticky;top:0;z-index:5;background:#2f3b22;padding-bottom:4px}
+.stick .tray{min-height:118px}
+.mapbox{background:#e7dfcc;border-radius:12px;padding:6px;overflow:hidden}
+#map{display:block;width:100%;height:auto}
+.tray{background:#f6f1e4;color:#2b2a24;border-radius:12px;margin-top:8px;min-height:150px;padding:8px;display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center}
+.tray .idle{color:#7a776a;font-size:15px}
+.rows{display:flex;flex-wrap:wrap;gap:2px 14px;justify-content:center}
+.lrow{min-width:72px}
+.lname{font-family:Oswald;font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
+.lrow .dwrap{width:58px;height:62px;margin:0 auto}
+.lneed{font-size:12px;color:#7a776a}
+.lres{font-family:Oswald;font-size:16px;text-transform:uppercase;min-height:22px}
+.lres.hit{color:#b5361f}.lres.miss{color:#6f6b60}
+.ltotal{font-family:Oswald;font-size:30px;text-transform:uppercase;line-height:1.1}
+.ltotal.hit{color:#c0281b}.ltotal.miss{color:#3d3a33}
+.panel{background:#f6f1e4;color:#2b2a24;border-radius:12px;margin-top:8px;padding:12px;display:grid;gap:12px}
+.panel h2{margin:0 0 6px;font-family:Oswald;font-size:15px;text-transform:uppercase;letter-spacing:.06em;color:#6a6656}
+.seg{display:flex;flex-wrap:wrap;gap:6px}
+.seg button,.dice button{font:inherit;cursor:pointer;border:1px solid #cfc6ad;background:#fff;color:#2b2a24}
+.seg button{min-height:44px;padding:6px 12px;border-radius:10px}
+.seg button[aria-pressed=true]{background:#4d6a2e;border-color:#4d6a2e;color:#fff}
+.trow{border-top:1px solid #ddd4bc;padding-top:10px;display:grid;gap:6px}
+.trow b{font-weight:600}.trow small{color:#7a776a;font-size:14px}
+.dice{display:flex;flex-wrap:wrap;gap:4px}
+.dice button{width:40px;height:42px;border-radius:8px;font-family:Oswald;font-size:17px}
+.dice button.ok{border-color:#c49a2a;background:#fff8e2}
+.dice button[aria-pressed=true]{background:#b5361f;border-color:#b5361f;color:#fff}
+.flags label{display:inline-flex;align-items:center;gap:8px;min-height:40px;font-size:15px}
+.flags input{width:20px;height:20px}
+.go{display:flex;gap:8px}
+#fire{flex:1;min-height:54px;border:0;border-radius:12px;background:#b5361f;color:#fff;font-family:Oswald;font-size:22px;letter-spacing:.1em;text-transform:uppercase;cursor:pointer}
+#rand{min-height:54px;padding:0 16px;border-radius:12px;border:1px solid #cfc6ad;background:#fff;color:#2b2a24;font:inherit;cursor:pointer}
+button:focus-visible{outline:3px solid #f2c14e;outline-offset:2px}
+.note{margin:0;font-size:14px;color:#6a6656}
 </style>
 </head>
 <body>
-<style>
-header{background:#2f3b22;color:#f1ecd8;padding:16px 18px 14px}
-header h1{margin:0;font-size:34px;line-height:1.05}
-header p{margin:4px 0 0;color:#cfd6b8;font-size:15px;max-width:60ch}
-main{max-width:1100px;margin:0 auto;padding:14px 14px 40px;display:grid;gap:14px;grid-template-columns:minmax(0,1.35fr) minmax(0,1fr)}
-@media(max-width:820px){main{grid-template-columns:minmax(0,1fr)}}
-</style>
-<header><a href="./" style="color:#f2c14e;font-family:Oswald;text-transform:uppercase;letter-spacing:.05em;text-decoration:none;font-size:14px;display:inline-block;min-height:32px">‹ Back to the shelf</a><h1>Attack animation lab</h1><p>Set up an attack, choose what each die rolls, and fire. The attack plays while the dice tumble; each result lands with its die. This page runs the game's own animation code.</p></header>
-<main>
-<style>
-#stage{position:relative;background:#7f9c5b;border-radius:14px;overflow:hidden;align-self:start}
-#board{display:block;width:100%;height:auto}
-#board.boardshake{animation:boardshake .4s ease-in-out}
-@keyframes boardshake{0%,100%{transform:translate(0,0)}20%{transform:translate(-5px,3px)}40%{transform:translate(5px,-3px)}60%{transform:translate(-3px,2px)}80%{transform:translate(2px,-1px)}}
-.tile{stroke:#3c5224;stroke-width:3}
-.tk{transform-box:fill-box;transform-origin:center}
-.tk .ring{fill:#f4f1e6;stroke-width:5}
-.tk text{font-family:Oswald;font-size:11px;font-weight:600;text-anchor:middle;letter-spacing:.04em}
-.tk.aimed .ring{stroke:#b5361f!important;stroke-width:7!important;animation:aimring .5s ease-in-out infinite alternate}
-@keyframes aimring{to{stroke-opacity:.35}}
-.tk.supp .ring{fill:#c9c4b3}
-.tk.hitfx{animation:hitfx .6s ease-out}
-@keyframes hitfx{0%,100%{transform:translate(0,0)}15%{transform:translate(-7px,2px);filter:brightness(1.8) sepia(1) hue-rotate(-30deg) saturate(4)}35%{transform:translate(6px,-2px)}55%{transform:translate(-4px,1px)}75%{transform:translate(2px,0)}}
-.tk.hitfx.hard{animation:hitfxhard .7s ease-out}
-@keyframes hitfxhard{0%,100%{transform:translate(0,0) rotate(0)}12%{transform:translate(-11px,4px) rotate(-9deg);filter:brightness(2) sepia(1) hue-rotate(-30deg) saturate(5)}30%{transform:translate(9px,-3px) rotate(7deg)}50%{transform:translate(-6px,2px) rotate(-4deg)}70%{transform:translate(3px,-1px)}}
-.tk.missfx{animation:missfx .45s ease-out}
-@keyframes missfx{0%,100%{transform:translate(0,0)}40%{transform:translate(0,-4px)}}
-.tk.suppfx{animation:suppduck .9s ease-out}
-@keyframes suppduck{0%{transform:scale(1)}25%{transform:scale(.82);filter:brightness(.45) grayscale(.6)}100%{transform:scale(1)}}
-.tk.wiped{animation:wiped 1s cubic-bezier(.5,0,.8,.4) forwards}
-@keyframes wiped{0%{transform:none;filter:none}15%{transform:scale(1.15);filter:brightness(2.2)}35%{transform:rotate(-12deg) scale(.95);filter:grayscale(1) brightness(.5);opacity:1}100%{transform:translate(10px,40px) rotate(-75deg) scale(.4);filter:grayscale(1) brightness(.3);opacity:0}}
-.afx-label{font-family:Oswald;font-size:17px;font-weight:600;fill:#fff;stroke:#4a4a3a;stroke-width:3.5px;paint-order:stroke;text-transform:uppercase;letter-spacing:.04em}
-.afx-scope{filter:drop-shadow(0 0 2px rgba(255,255,255,.6))}
-.wipex path{fill:none;stroke:#d0261a;stroke-width:7;stroke-linecap:round;stroke-dasharray:1;stroke-dashoffset:1;animation:wipex .18s ease-out forwards}
-@keyframes wipex{to{stroke-dashoffset:0}}
-.wflash{fill:#fff6c8;transform-box:fill-box;transform-origin:center;animation:wflash .35s ease-out forwards}
-@keyframes wflash{0%{opacity:1;transform:scale(.6)}100%{opacity:0;transform:scale(2.4)}}
-.wring{fill:none;stroke:#ff8a3a;stroke-width:5;transform-box:fill-box;transform-origin:center;animation:wring .6s ease-out forwards}
-@keyframes wring{0%{opacity:1;transform:scale(.8)}100%{opacity:0;transform:scale(3);stroke-width:1}}
-.wflame{transform-box:fill-box;transform-origin:center;opacity:0;animation:wflame .55s ease-out forwards}
-@keyframes wflame{0%{opacity:1;transform:scale(.3)}40%{opacity:.95;transform:scale(1.5)}100%{opacity:0;transform:scale(2) translateY(-8px)}}
-.wsmoke{fill:#5b5a52;opacity:0;transform-box:fill-box;transform-origin:center;animation:wsmoke 1.3s ease-out forwards}
-@keyframes wsmoke{0%{opacity:.75;transform:scale(.4)}100%{opacity:0;transform:translateY(-34px) scale(2.2)}}
-.wdebris{transform-box:fill-box;transform-origin:center;animation:wdebris .8s cubic-bezier(.2,.7,.4,1) forwards}
-@keyframes wdebris{0%{transform:translate(0,0) rotate(0);opacity:1}100%{transform:translate(var(--dx),calc(var(--dy) + 14px)) rotate(var(--rot));opacity:0}}
-.wstamp>g{transform-box:fill-box;transform-origin:center;animation:wstamp .45s cubic-bezier(.2,1.6,.4,1) both}
-.wstamp rect{fill:rgba(255,255,255,.92);stroke:#b3261e;stroke-width:3}
-.wstamp text{fill:#b3261e;font-family:Oswald;font-size:17px;letter-spacing:2px}
-@keyframes wstamp{0%{transform:scale(2.4) rotate(-14deg);opacity:0}100%{transform:scale(1) rotate(-8deg);opacity:1}}
-#tray{background:#f4efe0;color:#22261b;padding:8px 10px 10px;text-align:center;min-height:150px;display:flex;flex-direction:column;justify-content:center;border-top:3px solid #5d7a3c}
-#tray .idle{color:#6b6a5c;font-size:14px}
-#tray:not(.on) .rows,#tray:not(.on) #total{display:none}#tray.on .idle{display:none}
-#tray .rows{display:flex;gap:4px 14px;flex-wrap:wrap;justify-content:center}
-.drow{min-width:70px}
-.dname{font-family:Oswald;font-size:12px;text-transform:uppercase;letter-spacing:.04em;white-space:nowrap}
-.die{width:46px;height:46px;margin:2px auto;display:grid;place-items:center;font-family:Oswald;font-size:22px;font-weight:600;background:#fbf6e8;border:2.5px solid #2b2a24;clip-path:polygon(50% 0,100% 38%,82% 100%,18% 100%,0 38%);padding-top:6px}
-.die.rolling{animation:tumble .28s linear infinite}
-@keyframes tumble{25%{transform:rotate(90deg) translateY(-5px)}50%{transform:rotate(180deg)}75%{transform:rotate(270deg) translateY(-5px)}100%{transform:rotate(360deg)}}
-.die.hit{background:#f6d37a;animation:land .35s ease-out}.die.miss{background:#d8d4c8;color:#6f6b60;animation:land .35s ease-out}
-@keyframes land{0%{transform:scale(1.3)}100%{transform:scale(1)}}
-.dneed{font-size:12px;color:#6b6a5c}
-.dres{font-family:Oswald;font-size:15px;text-transform:uppercase;min-height:20px}
-.dres.hit{color:#b5361f}.dres.miss{color:#6f6b60}
-#total{font-family:Oswald;font-size:30px;text-transform:uppercase;line-height:1.1;min-height:0}
-#total.hit{color:#c0281b}#total.miss{color:#3d3a33}
-</style>
-<section id="stage" aria-label="Battle map">
-<svg id="board" viewBox="0 0 480 400" role="img" aria-label="Two field tiles: the attacker below left, the target tile above right with up to four enemy units">
-<rect width="480" height="400" fill="#7f9c5b"/>
-<g id="tiles"></g>
-<g id="units"></g>
-<g id="fxlayer"></g>
-</svg>
-<div id="tray" aria-live="polite" aria-atomic="true"><div class="idle">The dice roll here when you fire.</div><div class="rows" id="drows"></div><div id="total"></div></div>
-</section>
-<style>
-#panel{background:var(--card);border:1px solid var(--line);border-radius:14px;padding:14px 14px 16px;display:grid;gap:14px;align-self:start}
-#panel h2{margin:0 0 6px;font-size:17px;text-transform:uppercase;color:var(--muted);letter-spacing:.05em}
-.seg{display:flex;flex-wrap:wrap;gap:6px}
-.seg button{min-height:44px;padding:6px 12px;border-radius:10px;border:1px solid var(--line);background:transparent;color:var(--ink)}
-.seg button[aria-pressed=true]{background:var(--olive);border-color:var(--olive);color:#fff}
-.seg button:focus-visible,#fire:focus-visible,#rand:focus-visible{outline:3px solid var(--gold);outline-offset:2px}
-.trow{border-top:1px solid var(--line);padding-top:10px;display:grid;gap:6px}
-.trow .who{font-weight:600}
-.trow .need{color:var(--muted);font-size:14px;font-weight:400}
-.dice{display:flex;flex-wrap:wrap;gap:4px}
-.dice button{width:38px;height:40px;border-radius:8px;border:1px solid var(--line);background:transparent;color:var(--ink);font-family:Oswald;font-size:16px}
-.dice button.ok{border-color:#b98e1f}
-.dice button[aria-pressed=true]{background:var(--red);border-color:var(--red);color:#fff}
-.flags{display:flex;gap:14px;flex-wrap:wrap;font-size:15px}
-.flags label{display:flex;align-items:center;gap:6px;min-height:36px}
-.flags input{width:20px;height:20px}
-.go{display:flex;gap:8px}
-#fire{flex:1;min-height:52px;border:0;border-radius:12px;background:var(--red);color:#fff;font-family:Oswald;font-size:22px;letter-spacing:.08em;text-transform:uppercase}
-#rand{min-height:52px;padding:0 16px;border-radius:12px;border:1px solid var(--line);background:transparent;color:var(--ink)}
-.note{font-size:14px;color:var(--muted);margin:0}
-</style>
-<section id="panel">
+<div class="lab">
+<div class="top"><a href="./">‹ Shelf</a><h1>Attack animation lab</h1></div>
+<div class="stick"><div class="mapbox"><svg id="map" viewBox="-6 -6 462 462" role="img" aria-label="A three by three patch of the battle map, the attacker bottom left and the target tile top right"><g id="tiles"></g><g id="units"></g><g id="fxlayer"></g></svg></div>
+<div class="tray" id="tray" aria-live="polite" aria-atomic="true"><div class="idle">Pick an attack below and fire. The dice roll here.</div></div></div>
+<div class="panel">
 <div><h2>Attack</h2><div class="seg" id="kinds"></div></div>
 <div id="cnt"><h2>Units on the target tile</h2><div class="seg" id="counts"></div></div>
 <div><h2>Dice</h2><div id="targets"></div></div>
 <div class="go"><button id="fire">Fire</button><button id="rand">Random rolls</button></div>
-<p class="note">A 10 always hits. Higher rolls make the attack bigger. Tick Last card to see a unit wiped out on a hit.</p>
-</section>
-</main>
+<p class="note">Gold numbers hit; a 10 always hits. Higher rolls make the attack bigger. Tick Last card to see a unit wiped out on a hit.</p>
+</div>
+</div>
 <script type="module">
+import * as A from './art.js';
+import * as E from './engine.js';
 import { attackFx, blastFx, resultFx } from './attackfx.js';
 {
 const $ = (id) => document.getElementById(id);
+const TW = 150, R1 = 31, R4 = 25;
 const KINDS = [
   { id: 'blast', name: 'Mortar blast', type: 'Mortar' },
   { id: 'sniper', name: 'Sniper', type: 'Sniper' },
@@ -135,44 +77,45 @@ const KINDS = [
   { id: 'mg', name: 'Machine gun', type: 'MachineGunner' },
   { id: 'supp', name: 'Suppressing fire', type: 'MachineGunner', suppress: true },
 ];
-const UNITS = [{ name: 'Riflemen A', need: 5 }, { name: 'Scouts A', need: 6 }, { name: 'Riflemen B', need: 5 }, { name: 'Scouts B', need: 6 }];
-const S = { kind: 'blast', count: 4, t: UNITS.map((u, i) => ({ die: [8, 3, 10, 6][i], last: false, supp: false })) };
+const FOES = [{ type: 'Rifleman', squad: 'A', need: 5 }, { type: 'Scout', squad: 'A', need: 6 }, { type: 'Rifleman', squad: 'B', need: 5 }, { type: 'Scout', squad: 'B', need: 6 }];
+const S = { kind: 'blast', count: 4, t: FOES.map((_, i) => ({ die: [8, 3, 10, 6][i], last: false, supp: false })) };
 let busy = false;
 
-// The map: a target tile up and right, the attacker's tile down and left.
-const T = { x: 260, y: 40, w: 180, h: 180 }, A = { x: 40, y: 200, w: 160, h: 160 };
-$('tiles').innerHTML = `<rect class="tile" x="${T.x}" y="${T.y}" width="${T.w}" height="${T.h}" rx="6" fill="#94b26e"/><rect class="tile" x="${A.x}" y="${A.y}" width="${A.w}" height="${A.h}" rx="6" fill="#a7a35d"/>
-  ${[[70, 60], [120, 120], [300, 300], [420, 330], [210, 60], [30, 120]].map(([x, y]) => `<circle cx="${x}" cy="${y}" r="13" fill="#6f8b4b"/>`).join('')}`;
-const slots = (n) => { const cx = T.x + T.w / 2, cy = T.y + T.h / 2, g = 64; return n === 1 ? [[cx, cy]] : [[cx - g / 2, cy - g / 2], [cx + g / 2, cy - g / 2], [cx - g / 2, cy + g / 2], [cx + g / 2, cy + g / 2]].slice(0, n); };
-const R = 27, atk = { x: A.x + A.w / 2, y: A.y + A.h / 2 };
-const token = (x, y, label, col, i) => `<g transform="translate(${x},${y})"><g class="tk" data-i="${i}"><circle class="ring" r="${R}" stroke="${col}"/><text y="4" fill="${col}">${label}</text></g></g>`;
-function drawUnits() {
-  const k = KINDS.find((x) => x.id === S.kind), n = count();
-  const label = { Mortar: 'MORTAR', Sniper: 'SNIPER', Rifleman: 'RIFLEMEN', Scout: 'SCOUTS', MachineGunner: 'MG' }[k.type];
-  $('units').innerHTML = token(atk.x, atk.y, label, '#2f5f3a', -1) + slots(n).map(([x, y], i) => token(x, y, UNITS[i].name.toUpperCase().replace(' ', ' '), '#3a5f8a', i)).join('');
-  document.querySelectorAll('#units .tk').forEach((tk) => { const i = +tk.dataset.i; if (i >= 0 && S.t[i].supp) tk.classList.add('supp'); });
+// The map: nine real tiles from a scenario, the target top right and the attacker bottom left.
+const tiles = E.SCENARIOS[7].tiles.slice(0, 9);
+const pos = (i) => ({ x: (i % 3) * TW, y: Math.floor(i / 3) * TW });
+$('tiles').innerHTML = tiles.map((t, i) => { const p = pos(i); return `<g transform="translate(${p.x} ${p.y})">${A.tileArt(t, TW, TW)}<rect x="1" y="1" width="${TW - 2}" height="${TW - 2}" fill="none" stroke="rgba(30,30,20,.35)" stroke-width="3"/></g>`; }).join('');
+const TGT = pos(5), ATK = pos(6);
+const atk = { x: ATK.x + TW / 2, y: ATK.y + TW / 2 + 5 };
+function slots(n) {
+  const cx = TGT.x + TW / 2, cy = TGT.y + TW / 2 + 5, r = n <= 2 ? R1 : R4, gap = r * 2 + 6;
+  if (n === 1) return [{ x: cx, y: cy, r }];
+  return Array.from({ length: n }, (_, i) => ({ x: cx + ((i % 2) - 0.5) * gap, y: cy + (Math.floor(i / 2) - (n > 2 ? 0.5 : 0)) * gap, r }));
 }
 const count = () => (S.kind === 'blast' ? S.count : 1);
-
-// The panel.
+const unitG = (u, p, i) => `<g class="unit" transform="translate(${p.x},${p.y})"><g class="tk" data-i="${i}">${A.token(u, p.r)}</g></g>`;
+function drawUnits() {
+  const k = KINDS.find((x) => x.id === S.kind);
+  const me = { side: 'US', type: k.type, squad: ['Rifleman', 'Scout', 'MachineGunner'].includes(k.type) ? 'A' : null };
+  $('units').innerHTML = unitG(me, { ...atk, r: R1 }, -1) + slots(count()).map((p, i) => unitG({ side: 'DE', ...FOES[i], suppressed: S.kind === 'supp' && S.t[i].supp }, p, i)).join('');
+}
 function drawPanel() {
   $('kinds').innerHTML = KINDS.map((k) => `<button aria-pressed="${k.id === S.kind}" data-k="${k.id}">${k.name}</button>`).join('');
   $('cnt').hidden = S.kind !== 'blast';
   $('counts').innerHTML = [1, 2, 3, 4].map((n) => `<button aria-pressed="${n === S.count}" data-n="${n}">${n}</button>`).join('');
-  const n = count();
-  $('targets').innerHTML = UNITS.slice(0, n).map((u, i) => `<div class="trow"><div class="who">${u.name} <span class="need">needs ${u.need}+</span></div>
-    <div class="dice" role="group" aria-label="Roll for ${u.name}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => `<button class="${v >= u.need || v === 10 ? 'ok' : ''}" aria-pressed="${S.t[i].die === v}" data-i="${i}" data-v="${v}" aria-label="Roll ${v}">${v}</button>`).join('')}</div>
+  $('targets').innerHTML = FOES.slice(0, count()).map((f, i) => `<div class="trow"><div><b>${E.UNIT_NAME[f.type]} ${f.squad}</b> <small>needs ${f.need}+</small></div>
+    <div class="dice" role="group" aria-label="Roll against ${E.UNIT_NAME[f.type]} ${f.squad}">${[1, 2, 3, 4, 5, 6, 7, 8, 9, 10].map((v) => `<button class="${v >= f.need || v === 10 ? 'ok' : ''}" aria-pressed="${S.t[i].die === v}" data-i="${i}" data-v="${v}">${v}</button>`).join('')}</div>
     <div class="flags">${S.kind === 'supp' ? `<label><input type="checkbox" data-supp="${i}" ${S.t[i].supp ? 'checked' : ''}> Already suppressed</label>` : `<label><input type="checkbox" data-last="${i}" ${S.t[i].last ? 'checked' : ''}> Last card</label>`}</div></div>`).join('');
   drawUnits();
 }
-$('panel').addEventListener('click', (e) => {
+document.querySelector('.panel').addEventListener('click', (e) => {
   const b = e.target.closest('button');
   if (!b || busy) return;
   if (b.dataset.k) { S.kind = b.dataset.k; drawPanel(); }
   else if (b.dataset.n) { S.count = +b.dataset.n; drawPanel(); }
   else if (b.dataset.v) { S.t[+b.dataset.i].die = +b.dataset.v; drawPanel(); }
 });
-$('panel').addEventListener('change', (e) => {
+document.querySelector('.panel').addEventListener('change', (e) => {
   const c = e.target;
   if (c.dataset.last) S.t[+c.dataset.last].last = c.checked;
   if (c.dataset.supp) { S.t[+c.dataset.supp].supp = c.checked; drawUnits(); }
@@ -181,12 +124,11 @@ $('rand').onclick = () => { if (busy) return; S.t.forEach((t) => (t.die = 1 + Ma
 $('fire').onclick = () => fire();
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
-const layer = $('fxlayer');
-function shake(p) { const b = $('board'); if (p < 0.45) return; b.classList.remove('boardshake'); void b.getBBox; requestAnimationFrame(() => b.classList.add('boardshake')); setTimeout(() => b.classList.remove('boardshake'), 450); }
+const layer = $('fxlayer'), svg = $('map');
+const shake = (p) => { if (p < 0.35) return; const m = 2 + p * 6; svg.animate([0, 1, 2, 3, 4, 5].map((i) => ({ translate: i === 5 ? '0px 0px' : `${(Math.random() * 2 - 1) * m * (1 - i / 6)}px ${(Math.random() * 2 - 1) * m * (1 - i / 6)}px` })), { duration: 380 }); };
 function fxAdd(m) { const g = document.createElementNS('http://www.w3.org/2000/svg', 'g'); g.innerHTML = m; layer.appendChild(g); return g; }
 // The game's wipe out: a red X, the blast, the token tumbling away, and a stamp.
-async function wipeOut(tk, x, y) {
-  const r = R;
+async function wipeOut(tk, x, y, r) {
   const slash = fxAdd(`<g class="wipex" transform="translate(${x},${y})"><path d="M${-r * 0.8} ${-r * 0.8} L${r * 0.8} ${r * 0.8}" pathLength="1"/><path d="M${r * 0.8} ${-r * 0.8} L${-r * 0.8} ${r * 0.8}" pathLength="1" style="animation-delay:.16s"/></g>`);
   await sleep(420);
   const bits = Array.from({ length: 12 }, (_, k) => { const a = (k / 12) * Math.PI * 2 + Math.random() * 0.4, d = r * (1.6 + Math.random() * 1.4); return `<rect class="wdebris" x="-3" y="-2" width="${4 + Math.random() * 5}" height="${3 + Math.random() * 3}" style="--dx:${(Math.cos(a) * d).toFixed(1)}px;--dy:${(Math.sin(a) * d).toFixed(1)}px;--rot:${Math.round(Math.random() * 720 - 360)}deg;fill:${k % 3 ? '#3b3a33' : '#8a5a2b'}"/>`; }).join('');
@@ -199,50 +141,48 @@ async function wipeOut(tk, x, y) {
   await sleep(1100); blast.remove(); stamp.remove();
 }
 
-// Fire: the attack plays while the dice tumble, and each target's result lands with its die.
+// Fire, as the game does it: the attack plays while the dice tumble, and each result lands with its die.
 async function fire() {
   if (busy) return;
   busy = true; $('fire').disabled = true;
-  layer.innerHTML = ''; drawUnits();
-  const k = KINDS.find((x) => x.id === S.kind), n = count(), pos = slots(n);
+  [...layer.children].forEach((c) => c.remove());
+  drawUnits();
+  const k = KINDS.find((x) => x.id === S.kind), n = count(), ps = slots(n);
   const tks = [...document.querySelectorAll('#units .tk')].filter((t) => +t.dataset.i >= 0);
-  const ts = pos.map(([x, y], i) => ({ x, y, r: R, power: S.t[i].die / 10 }));
+  const ts = ps.map((p, i) => ({ ...p, power: S.t[i].die / 10 }));
   tks.forEach((t) => t.classList.add('aimed'));
-  await sleep(450);
+  await sleep(400);
   const dur = 1050;
   if (k.id === 'blast') blastFx(layer, { a: atk, targets: ts, dur, shake });
-  else attackFx(layer, k.type, { a: atk, t: ts[0], r: R, power: ts[0].power, dur, kind: k.suppress ? 'suppress' : 'attack' });
-  // The tray.
+  else attackFx(layer, k.type, { a: atk, t: ts[0], r: ts[0].r, power: ts[0].power, dur, kind: k.suppress ? 'suppress' : 'attack' });
   const tray = $('tray');
-  $('drows').innerHTML = pos.map((_, i) => `<div class="drow">${n > 1 ? `<div class="dname">${UNITS[i].name}</div>` : ''}<div class="die rolling" id="d${i}">?</div><div class="dneed">Need ${UNITS[i].need}+</div><div class="dres" id="r${i}"></div></div>`).join('');
-  $('total').textContent = ''; $('total').className = '';
-  tray.classList.add('on');
-  const spin = setInterval(() => document.querySelectorAll('.die.rolling').forEach((d) => (d.textContent = 1 + Math.floor(Math.random() * 10))), 70);
+  tray.innerHTML = `<div class="rows">${ps.map((_, i) => `<div class="lrow">${n > 1 ? `<div class="lname">${E.UNIT_NAME[FOES[i].type]} ${FOES[i].squad}</div>` : ''}<div class="dwrap rolling" id="d${i}">${A.die(1)}</div><div class="lneed">Need ${FOES[i].need === 10 ? '10' : FOES[i].need + ' or more'}</div><div class="lres" id="r${i}"></div></div>`).join('')}</div><div class="ltotal" id="tot"></div>`;
+  const spin = setInterval(() => document.querySelectorAll('.dwrap.rolling .die-num').forEach((d) => (d.textContent = 1 + Math.floor(Math.random() * 10))), 70);
   await sleep(1050);
   let hits = 0;
   for (let i = 0; i < n; i++) {
     if (i) await sleep(140);
-    const t = S.t[i], v = t.die, hit = v === 10 || v >= UNITS[i].need, d = $('d' + i);
-    d.classList.remove('rolling'); d.textContent = v; d.classList.add(hit ? 'hit' : 'miss');
+    const t = S.t[i], v = t.die, hit = v === 10 || v >= FOES[i].need, w = $('d' + i);
+    w.classList.remove('rolling'); w.querySelector('.die-num').textContent = v; w.classList.add(hit ? 'hit' : 'miss', 'landed');
     tks[i].classList.remove('aimed');
     const kill = hit && !k.suppress && t.last;
     $('r' + i).textContent = !hit ? 'Miss' : kill ? 'Wiped out' : k.suppress ? (t.supp ? 'Hit' : 'Suppressed') : 'Hit';
-    $('r' + i).className = 'dres ' + (hit ? 'hit' : 'miss');
+    $('r' + i).className = 'lres ' + (hit ? 'hit' : 'miss');
     if (hit) hits++;
-    if (kill) wipeOut(tks[i], ts[i].x, ts[i].y);
-    else resultFx(layer, tks[i], { res: !hit ? 'miss' : k.suppress ? (t.supp ? 'supp0' : 'supp') : 'hit', pt: ts[i], r: R, power: ts[i].power });
-    if (hit && k.suppress) tks[i].classList.add('supp');
+    if (kill) wipeOut(tks[i], ts[i].x, ts[i].y, ts[i].r);
+    else resultFx(layer, tks[i], { res: !hit ? 'miss' : k.suppress ? (t.supp ? 'supp0' : 'supp') : 'hit', pt: ts[i], r: ts[i].r, power: ts[i].power, from: atk });
   }
   clearInterval(spin);
   await sleep(300);
-  $('total').textContent = n > 1 ? (hits ? `${hits} hit${hits > 1 ? 's' : ''}` : 'All missed') : hits ? 'Hit!' : 'Miss';
-  $('total').className = hits ? 'hit' : 'miss';
-  await sleep(2200);
-  tray.classList.remove('on');
+  $('tot').textContent = n > 1 ? (hits ? `${hits} hit${hits > 1 ? 's' : ''}` : 'All missed') : hits ? 'Hit!' : 'Miss';
+  $('tot').className = 'ltotal ' + (hits ? 'hit' : 'miss');
+  await sleep(2000);
+  if (k.suppress) S.t.forEach((t, i) => { if (i < n && (t.die === 10 || t.die >= FOES[i].need)) t.supp = true; });
+  drawPanel();
   busy = false; $('fire').disabled = false;
 }
 drawPanel();
-setTimeout(fire, 600);
+setTimeout(fire, 700);
 }
 </script>
 </body>

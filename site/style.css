@@ -999,5 +999,5 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 @keyframes missfx { 0%, 100% { transform: translate(0,0); } 40% { transform: translate(0,-4px); } }
 .tk.suppfx { animation: suppduck .9s ease-out; }
 @keyframes suppduck { 0% { transform: scale(1); } 25% { transform: scale(.82); filter: brightness(.45) grayscale(.6); } 100% { transform: scale(1); } }
-.afx-label { font-family: 'Oswald'; font-size: 17px; font-weight: 600; fill: #fff; stroke: #4a4a3a; stroke-width: 3.5px; paint-order: stroke; text-transform: uppercase; letter-spacing: .04em; }
-.afx-scope { filter: drop-shadow(0 0 2px rgba(255,255,255,.6)); }
+.afx-stamp { font-family: 'Oswald'; font-weight: 600; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; paint-order: stroke; text-transform: uppercase; letter-spacing: .06em; transform-box: fill-box; transform-origin: center; }
+.board-wrap.fit { overflow: hidden; }
