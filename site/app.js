@@ -3732,7 +3732,9 @@ function startAction(card, unit, a) {
     const tile = v.targets[v.you];
     const victims = Object.values(v.units).filter((u) => u.tile === tile);
     const desc = victims.map((u) => `${E.unitLabel(u)} ${Math.round(E.hitChance(a.x, E.defenceValue(v, null, u, true)) * 100)}%`).join(', ') || 'nobody is there';
-    ui.mode = { msg: `${label} on ${tile}: ${desc}.`, hlTiles: [tile], confirm: () => send(base), confirmLabel: 'Fire' };
+    // Every unit on the target tile gets its chance to be hit on its token, like the labels when aiming an attack.
+    const pick = victims.map((u) => [u.key, Math.round(E.hitChance(a.x, E.defenceValue(v, null, u, true)) * 100) + '%']);
+    ui.mode = { msg: victims.length ? `${label} on ${tile}. Labels show the chance to hit each unit.` : `${label} on ${tile}: ${desc}.`, hlTiles: [tile], pickUnits: pick, onUnit: () => {}, confirm: () => send(base), confirmLabel: 'Fire' };
     renderGame();
     return scrollToUnit(null, tile);
   }
