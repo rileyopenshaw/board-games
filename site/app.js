@@ -3352,7 +3352,7 @@ function startAttack(es) {
         let left = es.length;
         const onHit = (k) => { land(k); if (--left === 0) setTimeout(done, 1200); };
         if (l.kind === 'blast') blastFx(layer, { a, targets: ts, dur: ATTACK_MS, shake, onHit });
-        else attackFx(layer, (l.att || '').split('-')[1], { a, t: ts[0], r: ts[0].r, power: ts[0].power, dur: ATTACK_MS, kind: l.kind, onHit });
+        else attackFx(layer, (l.att || '').split('-')[1], { a, t: ts[0], r: ts[0].r, power: ts[0].power, dur: ATTACK_MS, kind: l.kind, hit: !!l.hit, onHit });
         setTimeout(done, ATTACK_MS + 2500); // never wait forever
       });
     },

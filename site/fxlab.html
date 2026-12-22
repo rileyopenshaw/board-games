@@ -182,7 +182,7 @@ async function fire() {
       if (--left === 0) setTimeout(done, 1200);
     };
     if (k.id === 'blast') blastFx(layer, { a: atk, targets: ts, dur, shake, onHit });
-    else attackFx(layer, k.type, { a: atk, t: ts[0], r: ts[0].r, power: ts[0].power, dur, kind: k.suppress ? 'suppress' : 'attack', onHit });
+    else attackFx(layer, k.type, { a: atk, t: ts[0], r: ts[0].r, power: ts[0].power, dur, kind: k.suppress ? 'suppress' : 'attack', hit: out[0].hit, onHit });
   });
   $('tot').textContent = n > 1 ? (hits ? `${hits} hit${hits > 1 ? 's' : ''}` : 'All missed') : hits ? 'Hit!' : 'Miss';
   $('tot').className = 'ltotal ' + (hits ? 'hit' : 'miss');

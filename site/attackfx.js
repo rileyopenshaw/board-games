@@ -97,17 +97,21 @@ export function camera(layer, pt, { scale = 1.25, dur = 1300, delay = 0 } = {}) 
 // ---------------------------------------------------------------- the attacks
 // Sniper: the whole view becomes a rifle scope. It sways onto the target, steadies on a breath,
 // the shot cracks with a flash and a kick of the scope, and a streak of light hits home.
-function sniper(layer, { a, t, r, power, dur, onHit }) {
+function sniper(layer, { a, t, r, power, dur, onHit, hit = true }) {
   const svg = layer.ownerSVGElement, vb = svg.viewBox.baseVal;
   // The scope opens wide and closes in on the target: the better the roll, the tighter it ends.
   const hole = r * (2.4 - power * 1.25), start = (r * 4.6) / hole, big = Math.max(vb.width, vb.height) * 2;
-  camera(layer, t, { scale: 1.25 + power * 0.25, dur: dur + 700 });
+  // Where the crosshair settles: a poor roll is off centre. A hit still lands on the token; a miss
+  // settles beside it, and that is where the bullet strikes.
+  const ang = rnd(0, Math.PI * 2), off = hit ? Math.min((1 - power) * r * 0.9, r * 0.6) : r * (1.25 + (1 - power) * 0.9);
+  const aim = { x: t.x + Math.cos(ang) * off, y: t.y + Math.sin(ang) * off };
+  camera(layer, aim, { scale: 1.25 + power * 0.25, dur: dur + 700 });
   const g = add(layer, `<g class="afx-scope"><circle r="${hole + big / 2}" fill="none" stroke="#050605" stroke-opacity=".86" stroke-width="${big}"/>
     <circle r="${hole}" fill="rgba(160,200,255,.06)" stroke="#111" stroke-width="5"/><circle r="${hole - 4}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2"/>
     <path d="M${-hole} 0H${-hole * 0.12}M${hole * 0.12} 0H${hole}M0 ${-hole}V${-hole * 0.12}M0 ${hole * 0.12}V${hole}" stroke="#0b0b0b" stroke-width="1.6"/>
     <path d="M${-hole} 0H${-hole * 0.55}M${hole * 0.55} 0H${hole}M0 ${hole * 0.55}V${hole}" stroke="#0b0b0b" stroke-width="5"/>
     ${[0.25, 0.4].map((q) => `<path d="M${-hole * q} -3V3M${hole * q} -3V3M-3 ${hole * q}H3" stroke="#0b0b0b" stroke-width="1.4"/>`).join('')}
-    <circle r="1.8" fill="#e0231c"/></g>`, t.x, t.y);
+    <circle r="1.8" fill="#e0231c"/></g>`, aim.x, aim.y);
   const s = g.firstChild, ox = -hole * 1.1, oy = hole * 0.8;
   const z = (u) => start + (1 - start) * u; // scale along the way, from wide to the final size
   const sway = [{ transform: `translate(${ox}px,${oy}px) scale(${z(0)})`, opacity: 0 }, { transform: `translate(${ox * 0.5}px,${oy * 0.2}px) scale(${z(0.15)})`, opacity: 1, offset: 0.18 }, { transform: `translate(${hole * 0.35}px,${-hole * 0.25}px) scale(${z(0.45)})`, offset: 0.4 }, { transform: `translate(${-hole * 0.12}px,${hole * 0.1}px) scale(${z(0.75)})`, offset: 0.58 }, { transform: `translate(2px,-1px) scale(${z(0.95)})`, offset: 0.72 }, { transform: 'translate(0,0) scale(1)', offset: 0.8 }, { transform: 'translate(0,-9px) scale(1.04)', offset: 0.84 }, { transform: 'translate(0,0) scale(1)', offset: 0.92 }, { transform: 'translate(0,0) scale(1)', opacity: 1 }];
@@ -115,8 +119,9 @@ function sniper(layer, { a, t, r, power, dur, onHit }) {
   later(dur * 0.8).then(() => {
     const fl = add(layer, `<rect x="${vb.x - 50}" y="${vb.y - 50}" width="${vb.width + 100}" height="${vb.height + 100}" fill="#fffbe6"/>`);
     run(fl.firstChild, [{ opacity: 0.55 }, { opacity: 0 }], { duration: 160 }, fl);
-    const from = { x: t.x - (t.x - a.x) * 0.25, y: t.y - (t.y - a.y) * 0.25 };
-    tracer(layer, from, t, { dur: 120, width: 2.2 + power * 2, dash: 60, color: '#fff1b8' });
+    const from = { x: aim.x - (t.x - a.x) * 0.25, y: aim.y - (t.y - a.y) * 0.25 };
+    tracer(layer, from, aim, { dur: 120, width: 2.2 + power * 2, dash: 60, color: '#fff1b8' });
+    if (!hit) later(110).then(() => { spurt(layer, aim, { size: 1.3 }); sparks(layer, aim, { n: 5, dist: 14 }); });
     muzzle(layer, a, { size: 14 });
     later(120).then(() => onHit && onHit(0));
   });
