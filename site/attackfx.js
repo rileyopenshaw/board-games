@@ -36,6 +36,13 @@ function run(node, frames, opts, g) {
 const dirOf = (a, b) => { const dx = b.x - a.x, dy = b.y - a.y, L = Math.hypot(dx, dy) || 1; return { dx: dx / L, dy: dy / L, L }; };
 const star = (r, n = 8) => Array.from({ length: n * 2 }, (_, i) => { const a = (i / (n * 2)) * Math.PI * 2, q = i % 2 ? r * 0.38 : r * rnd(0.8, 1.1); return `${(Math.cos(a) * q).toFixed(1)},${(Math.sin(a) * q).toFixed(1)}`; }).join(' ');
 
+// A mortar round, nose to the right: a fat teardrop body with a brass band, a tail boom and fins,
+// trailing a faint hot streak.
+const SHELL = `<g transform="scale(1.35)"><path d="M-13 0H-30" stroke="rgba(255,214,120,.55)" stroke-width="3" stroke-linecap="round" filter="url(#afxGlow)"/>
+  <path d="M-9 -1.6H-15V1.6H-9Z" fill="#2b2d25"/><path d="M-11 -1.4L-17 -6.5L-15.5 0L-17 6.5L-11 1.4Z" fill="#3a3c32" stroke="#141510" stroke-width=".8" stroke-linejoin="round"/>
+  <path d="M12 0C12 -4.2 7 -6.4 1 -6.4C-4 -6.4 -8 -4.2 -9.5 -1.8V1.8C-8 4.2 -4 6.4 1 6.4C7 6.4 12 4.2 12 0Z" fill="#4a4d3f" stroke="#141510" stroke-width="1"/>
+  <path d="M5.5 -5.6V5.6" stroke="#b8963c" stroke-width="1.6"/><path d="M9.5 -2.2C7 -4.6 3 -5.2 -2 -5" fill="none" stroke="rgba(255,255,255,.4)" stroke-width="1.2" stroke-linecap="round"/></g>`;
+
 // ---------------------------------------------------------------- building blocks
 // A glowing streak from a to b: a white-hot core in a coloured glow.
 function tracer(layer, a, b, { delay = 0, dur = 200, width = 2.4, color = '#ffcf5a', dash = 24 } = {}) {
@@ -161,7 +168,7 @@ function machineGun(layer, { a, t, r, power, dur, suppress, onHit }) {
 // their shadows racing in. Each lands as its die does: flash, fireball, a plume of earth, a shock
 // ring along the ground, embers, debris and a column of smoke, leaving a scorched crater.
 function volley(layer, { a, targets, dur, shake, onHit }) {
-  const fall = dur * 0.78, best = Math.max(...targets.map((t) => t.power));
+  const fall = dur * 0.92, best = Math.max(...targets.map((t) => t.power));
   const cx = targets.reduce((s, t) => s + t.x, 0) / targets.length, cy = targets.reduce((s, t) => s + t.y, 0) / targets.length;
   camera(layer, { x: cx, y: cy }, { scale: 1.12 + best * 0.2, dur: dur + 900 });
   const jobs = targets.map((t, i) => {
@@ -172,13 +179,23 @@ function volley(layer, { a, targets, dur, shake, onHit }) {
     lj.push(run(ring.firstChild, [{ transform: 'scale(1)', opacity: 0.9 }, { transform: 'scale(4.5)', opacity: 0 }], { duration: 450, delay: d }, ring));
     const sm = add(layer, '<circle r="12" fill="url(#afxSmoke)"/>', a.x, a.y);
     lj.push(run(sm.firstChild, [{ transform: 'scale(.4)', opacity: 0.9 }, { transform: 'translate(6px,-34px) scale(2.4)', opacity: 0 }], { duration: 1300, delay: d, easing: 'ease-out' }, sm));
-    // The fall: from high above and to one side, a glowing shell with a streak behind it.
-    const sx = x - 120, sy = y - 260;
-    const sh = add(layer, `<g filter="url(#afxGlow)"><line x1="0" y1="0" x2="-26" y2="-54" stroke="#ffcf5a" stroke-width="3" stroke-linecap="round" opacity=".8"/><circle r="4.5" fill="#2a2a2a" stroke="#ffe7a0" stroke-width="1.4"/></g>`, 0, 0);
-    lj.push(run(sh.firstChild, [{ transform: `translate(${sx}px,${sy}px) scale(1.6)`, opacity: 0 }, { opacity: 1, offset: 0.15 }, { transform: `translate(${x}px,${y}px) scale(.9)`, opacity: 1 }], { duration: fall, delay: d + 80, easing: 'cubic-bezier(.5,0,1,1)' }, sh));
-    const shadow = add(layer, '<ellipse rx="18" ry="8" fill="rgba(0,0,0,.5)" filter="url(#afxSoft)"/>', x, y + 4);
-    lj.push(run(shadow.firstChild, [{ transform: 'scale(.1)', opacity: 0 }, { transform: `scale(${0.8 + p * 0.5})`, opacity: 0.8 }], { duration: fall, delay: d + 80, easing: 'ease-in' }, shadow));
-    lj.push(later(d + 80 + fall).then(() => { const im = impact(layer, { x, y }, p, shake); later(90).then(() => onHit && onHit(i)); return im; }));
+    // The flight: the round leaves the tube and arcs high over the map to the target, nose turning
+    // to follow its path and swelling at the top of the arc as it comes overhead. Its shadow runs
+    // along the ground beneath it and tightens as it drops.
+    const dist = Math.hypot(x - a.x, y - a.y), apexY = Math.min(a.y, y) - (90 + dist * 0.45), mx = (a.x + x) / 2;
+    const at = (u) => { const q = 1 - u; return { x: q * q * a.x + 2 * q * u * mx + u * u * x, y: q * q * a.y + 2 * q * u * apexY + u * u * y }; };
+    const frames = [], shadowFr = [];
+    for (let k = 0; k <= 24; k++) {
+      const u = k / 24, p0 = at(Math.max(0, u - 0.02)), p1 = at(Math.min(1, u + 0.02)), pt = at(u);
+      const ang = (Math.atan2(p1.y - p0.y, p1.x - p0.x) * 180) / Math.PI, h = Math.sin(Math.PI * u);
+      frames.push({ transform: `translate(${pt.x}px,${pt.y}px) rotate(${ang}deg) scale(${1 + h * 0.6})`, opacity: k === 0 ? 0 : 1 });
+      shadowFr.push({ transform: `translate(${a.x + (x - a.x) * u}px,${a.y + (y - a.y) * u + 4}px) scale(${0.35 + (1 - h) * 0.65 * (0.6 + p * 0.5)})`, opacity: 0.15 + (1 - h) * 0.55 });
+    }
+    const sh = add(layer, `<g>${SHELL}</g>`);
+    lj.push(run(sh.firstChild, frames, { duration: fall, delay: d + 60, easing: 'cubic-bezier(.35,.1,.65,1)' }, sh));
+    const shadow = add(layer, '<ellipse rx="16" ry="7" fill="rgba(0,0,0,.5)" filter="url(#afxSoft)"/>');
+    lj.push(run(shadow.firstChild, shadowFr, { duration: fall, delay: d + 60, easing: 'cubic-bezier(.35,.1,.65,1)' }, shadow));
+    lj.push(later(d + 60 + fall).then(() => { const im = impact(layer, { x, y }, p, shake); later(90).then(() => onHit && onHit(i)); return im; }));
     return Promise.all(lj);
   });
   return Promise.all(jobs);
