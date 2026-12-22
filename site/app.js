@@ -1086,7 +1086,7 @@ async function playMoves(moves) {
 // where it goes.
 async function flyMoves(g) {
   const { s, f, t } = g[0];
-  const slow = f === 'deck' ? 1 : REPLAY_SLOW; // cards dealt or drawn off the deck keep their normal pace
+  const slow = f === 'deck' ? 1.25 : REPLAY_SLOW; // cards dealt or drawn off the deck go a little quicker than other replayed moves
   await showEls(zoneEl(s, f) || cardSpot(g[0], f, moveCard(g[0])), zoneEl(s, t));
   const from = g.map((m) => cardSpot(m, f, moveCard(m))?.getBoundingClientRect());
   const back = g.map(faceDownMove);
@@ -1188,7 +1188,7 @@ function applyView(v) {
     forcesOverlay(v).then(shuffleIntro).then(async () => {
       ui.dealing = false;
       renderGame();
-      await sleep(600 + v.me.hand.length * 300 + 500);
+      await sleep(600 + v.me.hand.length * 420 + 700);
       if (show && current.view === v) { rememberRange(v, fresh); startPlayback(fresh, recap, recap ? 'Catching you up' : ''); }
     });
     return;
@@ -1956,18 +1956,18 @@ async function deckShuffleFx(side, stay) {
   const tag = document.createElement('div');
   tag.className = 'fogtag';
   tag.textContent = side === current.view.you ? 'Shuffling your deck' : 'Shuffling their deck';
-  Object.assign(tag.style, { left: d.left + d.width / 2 + 'px', top: d.top - 8 + 'px', animationDuration: '2.6s' });
+  Object.assign(tag.style, { left: d.left + d.width / 2 + 'px', top: d.top - 8 + 'px', animationDuration: '3.2s' });
   document.body.appendChild(tag);
   // Gather the discards onto the deck.
   await sleep(30);
-  cards.forEach((c, i) => setTimeout(() => (c.style.transform = `translate(0, ${-i * 1.5}px)`), i * 70));
-  await sleep(N * 70 + 350);
+  cards.forEach((c, i) => setTimeout(() => (c.style.transform = `translate(0, ${-i * 1.5}px)`), i * 85));
+  await sleep(N * 85 + 430);
   // Riffle twice.
   for (let r = 0; r < 2; r++) {
     cards.forEach((c, i) => (c.style.transform = `translate(${i % 2 ? 34 : -34}px, ${-(i >> 1) * 2}px) rotate(${i % 2 ? 10 : -10}deg)`));
-    await sleep(320);
-    for (let i = 0; i < N; i++) { cards[i].style.transform = `translate(0, ${-i * 1.5}px)`; await sleep(45); }
-    await sleep(200);
+    await sleep(400);
+    for (let i = 0; i < N; i++) { cards[i].style.transform = `translate(0, ${-i * 1.5}px)`; await sleep(56); }
+    await sleep(250);
   }
   cards.forEach((c) => c.remove());
   deck.classList.remove('fogland'); void deck.offsetWidth; deck.classList.add('fogland');
@@ -2020,25 +2020,25 @@ async function shuffleIntro() {
   const riffle = async () => {
     // Split into two halves, then let them fall back together, interleaved.
     cards.forEach((c, i) => { c.style.transform = `translate(${i % 2 ? 62 : -62}px, ${-(i >> 1) * 2}px) rotate(${i % 2 ? 9 : -9}deg)`; });
-    await sleep(380);
-    for (let i = 0; i < N; i++) { cards[i].style.transform = `translate(0, ${-i * 1.5}px) rotate(0)`; cards[i].style.zIndex = i; await sleep(45); }
-    await sleep(250);
+    await sleep(480);
+    for (let i = 0; i < N; i++) { cards[i].style.transform = `translate(0, ${-i * 1.5}px) rotate(0)`; cards[i].style.zIndex = i; await sleep(60); }
+    await sleep(320);
   };
   await sleep(150);
   await riffle();
   await riffle();
   // Bridge: the deck bows up and snaps flat.
   ov.querySelector('.shufdeck').classList.add('bridge');
-  await sleep(500);
+  await sleep(650);
   ov.querySelector('.shuftitle').textContent = 'Dealing your hand';
   const dst = piles && piles.getBoundingClientRect();
   const box = ov.querySelector('.shufdeck').getBoundingClientRect();
   if (dst) {
     const sx = 70 / box.width;
-    ov.querySelector('.shufdeck').animate([{ transform: 'none' }, { transform: `translate(${dst.left - box.left}px, ${dst.top - box.top}px) scale(${sx})` }], { duration: 550, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
+    ov.querySelector('.shufdeck').animate([{ transform: 'none' }, { transform: `translate(${dst.left - box.left}px, ${dst.top - box.top}px) scale(${sx})` }], { duration: 680, easing: 'cubic-bezier(.4,0,.2,1)', fill: 'forwards' });
   }
   ov.classList.add('fade');
-  await sleep(560);
+  await sleep(690);
   ov.remove();
 }
 
@@ -2073,12 +2073,12 @@ async function drawCardsFx(draws, delay) {
       { transform: `translate(${d.left - b.left}px,${d.top - b.top}px) scale(${sx})` },
       { transform: `translate(${(d.left - b.left) * 0.4}px,${(d.top - b.top) * 0.4 - 30}px) scale(${(sx + 1) / 2}) rotate(-4deg)`, offset: 0.5 },
       { transform: 'translate(0,0) scale(1)' },
-    ], { duration: 620, easing: 'cubic-bezier(.3,.7,.3,1)' }).onfinish = () => {
+    ], { duration: 760, easing: 'cubic-bezier(.3,.7,.3,1)' }).onfinish = () => {
       back.remove();
       el.style.visibility = '';
-      if (!el.classList.contains('cardback')) el.animate([{ transform: 'perspective(600px) rotateY(90deg)' }, { transform: 'perspective(600px) rotateY(0)' }], { duration: 280, easing: 'ease-out' });
+      if (!el.classList.contains('cardback')) el.animate([{ transform: 'perspective(600px) rotateY(90deg)' }, { transform: 'perspective(600px) rotateY(0)' }], { duration: 340, easing: 'ease-out' });
     };
-  }, lead + i * 340));
+  }, lead + i * 420));
 }
 
 // Bring a vertical band of the page (screen coordinates) into view and wait until scrolling has
@@ -2761,6 +2761,8 @@ async function playEntry(l) {
   if (play.table) {
     // Their hand is face up while they are taking their turn, face down for a reveal or a deal.
     if (!isShuffle(l)) play.oppOpen = play.watch || (l.side === E.other(v.you) && !l.reveal && !isDeal(l));
+    // A reshuffle in the middle of a new round's deal carries the cards drawn before it: keep them face down.
+    else if ((play.all || []).some((x) => x.q === l.q && x.n > l.n && isDeal(x))) play.oppOpen = play.watch;
     play.table = tableAt(v, l.n);
     renderGame();
   }

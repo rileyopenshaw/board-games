@@ -521,7 +521,7 @@ body.casshake #app { animation: screenshake .45s linear; }
 .shufbox { display: flex; flex-direction: column; align-items: center; gap: 18px; }
 .shuftitle { color: #fff; font-family: 'Oswald'; font-size: 22px; text-transform: uppercase; letter-spacing: 1px; text-shadow: 0 2px 6px rgba(0,0,0,.5); }
 .shufdeck { position: relative; width: 128px; height: 186px; transform-origin: top left; }
-.shufdeck .sc { position: absolute; inset: 0; transition: transform .3s cubic-bezier(.3,.7,.3,1); transform: translate(0, calc(var(--i) * -1.5px)); }
+.shufdeck .sc { position: absolute; inset: 0; transition: transform .38s cubic-bezier(.3,.7,.3,1); transform: translate(0, calc(var(--i) * -1.5px)); }
 .shufdeck .sc .cardback { box-shadow: 0 0 0 2px var(--ink), 0 2px 4px rgba(0,0,0,.3); }
 .shufdeck.bridge { animation: bridge .5s ease; }
 @keyframes bridge { 0% { transform: none; } 45% { transform: scaleY(.9) perspective(400px) rotateX(18deg); } 100% { transform: none; } }
