@@ -4,6 +4,7 @@ import * as E from './engine.js';
 import * as A from './art.js';
 import { narrate, inspireLead } from './narrative.js';
 import * as R from './recap.js';
+import { attackFx, blastFx, resultFx } from './attackfx.js';
 import { acqLobby, acqGame, acqCleanup, acqBadge } from './acquire.js';
 import { crewLobby, crewGame, crewCleanup, crewBadge } from './crew.js';
 
@@ -2486,8 +2487,11 @@ async function runPlayback(entries, recap, label, start) {
     }
     play.idx++;
     play.cur = play.pos;
+    // One blast shells every unit on the tile: those entries play as one volley, their dice rolling together.
+    const sibs = [];
+    if (l.kind === 'blast') while (play.queue.length && play.queue[0].kind === 'blast' && play.queue[0].att === l.att && play.queue[0].q === l.q) { sibs.push(play.queue.shift()); play.pos++; play.idx++; }
     if (play.skip) continue;
-    try { await playEntry(l); } catch (e) { console.error(e); }
+    try { await playEntry(l, sibs); } catch (e) { console.error(e); }
     // One Next per card played: the entries of one order (a unit entering the board, then its
     // action) play straight through, and the end of a turn plays on its own. The reveal has its own Done.
     const next = play.queue.find((x) => current.view.log.some((y) => y.n === x.n) && !silentStep(x));
@@ -2745,7 +2749,7 @@ async function syncBoard(target) {
   if (JSON.stringify(cur) !== JSON.stringify(target)) { play.board = target; refreshBoard(); }
 }
 
-async function playEntry(l) {
+async function playEntry(l, sibs = []) {
   const v = current.view;
   const mine = l.side === v.you;
   const captions = !mine || play.recap;
@@ -2802,21 +2806,26 @@ async function playEntry(l) {
   if (moves.length && moves[0].s === l.side && moves[0].f === 'hand' && (moves[0].t === 'play' || moves[0].t === 'supply')) await playMoves([moves.shift()]);
 
   if (l.dice) {
-    await showBoard(entryTiles(l));
+    const es = [l, ...sibs];
+    await showBoard([...new Set(es.flatMap(entryTiles))]);
     play.attacker = l.att || null;
     refreshBoard({ bars: false });
-    await tracer(l);
-    await showDice(l);
+    // The attack plays out on the map while the dice roll; each target's result lands with its dice.
+    const shot = startAttack(es);
+    await showDice(es, { onLand: (k) => shot.land(k) });
     // In a catch-up the line of fire stays drawn, with the shooter marked, until you tap Next.
     if (play.recap) play.aim = { att: l.att, tgt: l.tgt, side: l.side, kind: l.kind, from: l.ctx?.from, to: l.ctx?.to };
     else play.attacker = null;
-    await afterFx(l, true);
+    for (const e of es) await afterFx(e, true, shot.shown);
     // Now the outcome can be told: the whole story, without the dice numbers.
-    if (captions) setCaption({ side: l.side, text: say.replace(/ \(needed [^)]*\)/, '') });
-    if (play.table) await playMoves(moves); // a lost card is destroyed in front of you
-    else {
-      const cas = !play.watch && casualtyOf(v, l);
-      if (cas && !play.skip) await casualtyFx(cas);
+    if (captions) setCaption({ side: l.side, text: es.map((e, i) => (i ? tell(e, v.tiles) : say)).join(' ').replace(/ \(needed [^)]*\)/g, '') });
+    for (const e of es) {
+      const mv = e === l ? moves : play.table ? (e.mv || []).slice() : [];
+      if (play.table) await playMoves(mv); // a lost card is destroyed in front of you
+      else {
+        const cas = !play.watch && casualtyOf(v, e);
+        if (cas && !play.skip) await casualtyFx(cas);
+      }
     }
     return captions ? readPause(700) : null;
   }
@@ -3139,12 +3148,12 @@ async function showBoard(tiles = []) {
 }
 
 // Apply an entry's board changes with effects: hits flash, removed units fade, captures pop.
-async function afterFx(l, combat) {
+async function afterFx(l, combat, shown) {
   const v = current.view;
   const L = layout(v, ui.rot);
   const svg = svgEl();
   const fx = l.fx || [];
-  if (combat && svg && l.tgt) {
+  if (combat && svg && l.tgt && !(shown && shown.has(l.n))) {
     const el = svg.querySelector(`[data-unit="${l.tgt}"] .tk`);
     if (el && l.hit) {
       el.classList.add('hitfx');
@@ -3289,27 +3298,42 @@ async function settleScroll(box) {
 }
 
 // A shot travels from the attacker to the target before the dice roll.
-async function tracer(l) {
-  const svg = svgEl();
-  if (!svg) return;
-  const v = current.view;
+// ------------------------------------------------------------------ attack animations
+// Strength follows the best die rolled (a 0 reads as 10).
+const rollPower = (dice) => Math.max(...dice.map((d) => (d === 0 ? 10 : d))) / 10;
+const ATTACK_MS = 1050; // about as long as the dice tumble
+function startAttack(es) {
+  const l = es[0], v = current.view, svg = svgEl();
+  const shown = new Set();
+  const quiet = play.skip || reduceMotion() || !svg;
   const L = layout(v, ui.rot);
   const slots = unitSlots({ ...v, units: play.board.units }, L);
-  const a = slots[l.att] ? { x: slots[l.att].cx, y: slots[l.att].cy } : tileCenter(L, l.ctx?.from);
-  const t = slots[l.tgt] ? { x: slots[l.tgt].cx, y: slots[l.tgt].cy } : tileCenter(L, l.ctx?.to);
-  if (!a || !t) return;
-  focusOn({ x: (a.x + t.x) / 2, y: (a.y + t.y) / 2 });
-  const ink = A.SIDE_INK[l.side] || '#b5361f';
-  const tk = svg.querySelector(`[data-unit="${l.tgt}"] .tk`);
-  if (tk) tk.classList.add('aimed');
-  const blast = l.kind === 'blast';
-  const mx = (a.x + t.x) / 2, my = Math.min(a.y, t.y) - (blast ? 120 : 0);
-  const d = blast ? `M${a.x},${a.y} Q${mx},${my} ${t.x},${t.y}` : `M${a.x},${a.y} L${t.x},${t.y}`;
-  const g = fxAdd(`<path class="tracer ${blast ? 'arc' : ''} ${l.kind === 'suppress' ? 'supp' : ''}" d="${d}" fill="none" stroke="${ink}" stroke-width="6" stroke-linecap="round"/>
-    <circle class="muzzle" cx="${a.x}" cy="${a.y}" r="16" fill="#ffd36b"/>
-    <circle class="impact" cx="${t.x}" cy="${t.y}" r="34" fill="none" stroke="#b5361f" stroke-width="5"/>`);
-  await wait(play.recap || l.side !== v.you ? 1300 : 700);
-  play.afterShot = () => { g && g.remove(); if (tk) tk.classList.remove('aimed'); };
+  const at = (k, tile) => (slots[k] ? { x: slots[k].cx, y: slots[k].cy, r: slots[k].r } : { ...(tileCenter(L, tile) || { x: 0, y: 0 }), r: 26 });
+  const a = at(l.att, l.ctx?.from);
+  const ts = es.map((e) => ({ ...at(e.tgt, e.ctx?.to), power: rollPower(e.dice) }));
+  const tks = es.map((e) => svg?.querySelector(`[data-unit="${e.tgt}"] .tk`));
+  tks.forEach((tk) => tk && tk.classList.add('aimed'));
+  focusOn({ x: (a.x + ts[0].x) / 2, y: (a.y + ts[0].y) / 2 });
+  play.afterShot = () => tks.forEach((tk) => tk && tk.classList.remove('aimed'));
+  const layer = quiet ? null : document.getElementById('fxlayer');
+  const shake = (p) => { const b = document.getElementById('board'); if (!b || p < 0.45) return; b.classList.remove('boardshake'); void b.offsetWidth; b.classList.add('boardshake'); };
+  if (l.kind === 'blast') blastFx(layer, { a, targets: ts, dur: ATTACK_MS, shake });
+  else attackFx(layer, (l.att || '').split('-')[1], { a, t: ts[0], r: ts[0].r, power: ts[0].power, dur: ATTACK_MS, kind: l.kind });
+  return {
+    shown,
+    // A target's dice have landed: show what they did to it.
+    land(k) {
+      const e = es[k], tk = tks[k];
+      if (!e || quiet) return;
+      shown.add(e.n);
+      tk && tk.classList.remove('aimed');
+      const fx = e.fx || [];
+      if (e.hit && fx.some((f) => f.u === e.tgt && f.t && f.t[1] === null)) { if (tk) wipeOutFx(tk); return; }
+      const sf = fx.find((f) => f.u === e.tgt && f.s);
+      const res = !e.hit ? 'miss' : e.kind === 'suppress' ? (sf && sf.s[1] && !sf.s[0] ? 'supp' : 'supp0') : 'hit';
+      resultFx(layer, tk, { res, pt: ts[k], r: ts[k].r, power: ts[k].power });
+    },
+  };
 }
 
 // ------------------------------------------------------------------ caption card
@@ -3353,41 +3377,76 @@ function hideBar() {
 }
 
 // ------------------------------------------------------------------ dice
-function showDice(e) {
+// The dice: one row per target (a blast rolls for every unit on the tile at once). They sit low on
+// the screen with the map clear above, so the attack can be watched while they tumble.
+// onLand(k) runs as soon as target k's dice have all landed.
+function showDice(es, { onLand } = {}) {
   return new Promise((resolve) => {
+    const multi = es.length > 1;
+    const unitName = (k) => { const u = (play.board && play.board.units[k]) || current.view.units[k]; return u ? E.unitLabel(u) : ''; };
     const ov = document.createElement('div');
-    // Just the dice and the number needed, so the map stays visible underneath.
-    ov.className = 'diceov rollov';
-    ov.innerHTML = `<div class="dicebox"><div class="dicerow">${e.dice.map(() => `<div class="dwrap rolling">${A.die(1 + Math.floor(Math.random() * 10))}</div>`).join('')}</div>
-      <div class="diceneed">Need a ${e.need === 10 ? '10' : `${e.need} or more`}</div>
+    ov.className = 'diceov rollov' + (multi ? ' multi' : '');
+    const rb = document.querySelector('.recapbar.show');
+    if (rb) ov.style.setProperty('--rb', rb.offsetHeight + 'px');
+    const needTxt = (n) => `Need a ${n === 10 ? '10' : `${n} or more`}`;
+    ov.innerHTML = `<div class="dicebox">${es.map((e, k) => `<div class="drow" data-k="${k}">${multi ? `<div class="dname">${esc(unitName(e.tgt))}</div>` : ''}<div class="dicerow">${e.dice.map(() => `<div class="dwrap rolling">${A.die(1 + Math.floor(Math.random() * 10))}</div>`).join('')}</div>${multi ? `<div class="dneed">${needTxt(e.need)}</div><div class="dres"></div>` : ''}</div>`).join('')}
+      ${multi ? '' : `<div class="diceneed">${needTxt(es[0].need)}</div>`}
       <div class="diceres"></div><button class="btn diceok" hidden>Continue</button></div>`;
     document.body.appendChild(ov);
-    const wraps = [...ov.querySelectorAll('.dwrap')];
+    const rows = [...ov.querySelectorAll('.drow')];
+    const all = [...ov.querySelectorAll('.dwrap')];
     let ticks = 0, done = false, settling = false;
-    // Every die tumbles; then they land one at a time, left to right, for the drama.
     const spin = setInterval(() => {
-      wraps.forEach((w) => { if (w.classList.contains('rolling')) w.querySelector('.die-num').textContent = 1 + Math.floor(Math.random() * 10); });
+      all.forEach((w) => { if (w.classList.contains('rolling')) w.querySelector('.die-num').textContent = 1 + Math.floor(Math.random() * 10); });
       if (++ticks > (reduceMotion() ? 1 : 14) && !settling) settle();
     }, 70);
     let closeT;
+    const isHit = (e, d) => d === 0 || d >= e.need;
+    const gone = (e) => (e.fx || []).some((f) => f.u === e.tgt && f.t && f.t[1] === null);
+    function landDie(e, w, d) {
+      w.classList.remove('rolling');
+      w.querySelector('.die-num').textContent = d === 0 ? 10 : d;
+      w.classList.add(isHit(e, d) ? 'hit' : 'miss', 'landed');
+    }
     async function settle() {
       settling = true;
       if (ov.querySelector('.diceres.show')) return;
-      const gap = reduceMotion() || play.skip ? 0 : e.dice.length > 1 ? 520 : 0;
-      for (let i = 0; i < e.dice.length; i++) {
-        if (i && gap) await sleep(gap);
-        if (done) return;
-        const d = e.dice[i], w = wraps[i];
-        w.classList.remove('rolling');
-        w.querySelector('.die-num').textContent = d === 0 ? 10 : d;
-        w.classList.add(d === 0 || d >= e.need ? 'hit' : 'miss', 'landed');
+      const fast = reduceMotion() || play.skip;
+      if (multi) {
+        // A blast: every target's die lands together, a beat apart, and each result shows at once.
+        for (let k = 0; k < es.length; k++) {
+          if (k && !fast) await sleep(140);
+          if (done) return;
+          const e = es[k], ws = [...rows[k].querySelectorAll('.dwrap')];
+          e.dice.forEach((d, i) => landDie(e, ws[i], d));
+          const r = rows[k].querySelector('.dres');
+          r.textContent = e.hit ? (gone(e) ? 'Wiped out' : 'Hit') : 'Miss';
+          r.className = 'dres show ' + (e.hit ? 'hit' : 'miss');
+          if (onLand) onLand(k);
+        }
+      } else {
+        // Several dice at one target land one at a time, left to right, for the drama.
+        const e = es[0], ws = [...rows[0].querySelectorAll('.dwrap')];
+        const gap = fast ? 0 : e.dice.length > 1 ? 520 : 0;
+        for (let i = 0; i < e.dice.length; i++) {
+          if (i && gap) await sleep(gap);
+          if (done) return;
+          landDie(e, ws[i], e.dice[i]);
+        }
+        if (onLand) onLand(0);
       }
       clearInterval(spin);
-      if (gap) await sleep(350);
+      if (!fast) await sleep(multi ? 300 : 350);
       const res = ov.querySelector('.diceres');
-      const removed = (e.fx || []).some((f) => f.u === e.tgt && f.t[1] === null);
-      res.innerHTML = e.hit ? `Hit!${e.kind === 'suppress' ? '<small>Suppressed</small>' : removed ? '<small>Unit wiped out</small>' : ''}` : 'Miss';
-      res.className = 'diceres show ' + (e.hit ? 'hit' : 'miss');
+      if (multi) {
+        const h = es.filter((e) => e.hit).length;
+        res.innerHTML = h ? `${h} hit${h > 1 ? 's' : ''}` : 'All missed';
+        res.className = 'diceres show ' + (h ? 'hit' : 'miss');
+      } else {
+        const e = es[0];
+        res.innerHTML = e.hit ? `Hit!${e.kind === 'suppress' ? '<small>Suppressed</small>' : gone(e) ? '<small>Unit wiped out</small>' : ''}` : 'Miss';
+        res.className = 'diceres show ' + (e.hit ? 'hit' : 'miss');
+      }
       if (play.recap) {
         // In a catch-up the result stays up, and Next is all it takes to move on.
         closeT = setTimeout(() => {

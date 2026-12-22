@@ -979,3 +979,25 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .gdel:active { transform: scale(.96); }
 .disp.solo .dbody { padding-bottom: 34px; }
 .disp .gdel { padding: 4px 10px; font-size: 11px; }
+
+/* Attack dice sit low on the screen, above the caption, with the map clear so the attack can be watched. */
+.diceov.rollov { top: auto; bottom: calc(var(--rb, 0px) + 12px); }
+.diceov.rollov.multi .dicebox { display: flex; flex-wrap: wrap; gap: 4px 12px; justify-content: center; max-width: 94vw; }
+.diceov.rollov.multi .drow { min-width: 84px; }
+.diceov.rollov.multi .dwrap { width: 50px; height: 54px; }
+.diceov.rollov.multi .diceres, .diceov.rollov.multi .diceok { flex-basis: 100%; }
+.diceov.rollov.multi .diceres { font-size: 44px; }
+.dname { font-family: 'Oswald'; font-size: 13px; text-transform: uppercase; letter-spacing: .04em; color: var(--ink); white-space: nowrap; }
+.dneed { font-size: 12px; color: var(--muted, #6f6b60); }
+.dres { font-family: 'Oswald'; font-size: 17px; text-transform: uppercase; min-height: 22px; opacity: 0; }
+.dres.show { opacity: 1; animation: land .35s ease-out; }
+.dres.hit { color: #b5361f; } .dres.miss { color: #6f6b60; }
+/* How a token takes each result. */
+.tk.hitfx.hard { animation: hitfxhard .7s ease-out; }
+@keyframes hitfxhard { 0%, 100% { transform: translate(0,0) rotate(0); } 12% { transform: translate(-11px,4px) rotate(-9deg); filter: brightness(2) sepia(1) hue-rotate(-30deg) saturate(5); } 30% { transform: translate(9px,-3px) rotate(7deg); } 50% { transform: translate(-6px,2px) rotate(-4deg); } 70% { transform: translate(3px,-1px); } }
+.tk.missfx { animation: missfx .45s ease-out; }
+@keyframes missfx { 0%, 100% { transform: translate(0,0); } 40% { transform: translate(0,-4px); } }
+.tk.suppfx { animation: suppduck .9s ease-out; }
+@keyframes suppduck { 0% { transform: scale(1); } 25% { transform: scale(.82); filter: brightness(.45) grayscale(.6); } 100% { transform: scale(1); } }
+.afx-label { font-family: 'Oswald'; font-size: 17px; font-weight: 600; fill: #fff; stroke: #4a4a3a; stroke-width: 3.5px; paint-order: stroke; text-transform: uppercase; letter-spacing: .04em; }
+.afx-scope { filter: drop-shadow(0 0 2px rgba(255,255,255,.6)); }
