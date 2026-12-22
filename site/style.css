@@ -139,7 +139,7 @@ svg.tilepick .unit { pointer-events: none; }
 .flag.held { animation: flagpulse 2.4s ease-in-out infinite; }
 @keyframes flagpulse { 50% { opacity: .82; } }
 .target { animation: aim 1.6s ease-in-out infinite; }
-@keyframes aim { 50% { opacity: .55; } }
+@keyframes aim { 50% { opacity: .75; } }
 
 /* ---------- objectives ---------- */
 .objectives { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 10px; }

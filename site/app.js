@@ -1411,10 +1411,12 @@ function boardSVG(v) {
       const w = Math.min(room, want), fs = want > room ? 9.5 * room / want : 9.5;
       s += `<g transform="translate(${TW - 6 - w / 2} ${TH - 11})"><rect x="${-w / 2}" y="-8" width="${w}" height="15" rx="7.5" fill="${A.SIDE_INK[side]}" stroke="#fff" stroke-width="1.5"/><text y="${3 + fs * 0.05}" font-size="${fs.toFixed(1)}" text-anchor="middle" fill="#fff" font-family="Oswald" letter-spacing=".3" ${want > room ? `textLength="${w - 12}" lengthAdjust="spacingAndGlyphs"` : ''}>ENTRY ${esc(label)}</text></g>`;
     });
+    // Mortar target: a large sight centered on the tile (side by side only if both sides aim at the same tile).
+    const both = E.SIDES.every((sd) => v.targets[sd] === t.id);
     E.SIDES.forEach((side, i) => {
       if (v.targets[side] === t.id) {
-        const col = A.SIDE_INK[side];
-        tgts += `<g transform="translate(${x + TW / 2 + (i ? 26 : -26)},${y + TH / 2})" pointer-events="none"><g class="target" data-tg="${side}"><circle r="22" fill="rgba(255,255,255,.25)" stroke="${col}" stroke-width="3"/><circle r="10" fill="none" stroke="${col}" stroke-width="3"/><path d="M-28 0h14M14 0h14M0 -28v14M0 14v14" stroke="${col}" stroke-width="3"/></g></g>`;
+        const col = A.SIDE_INK[side], dx = both ? (i ? 30 : -30) : 0;
+        tgts += `<g transform="translate(${x + TW / 2 + dx},${y + TH / 2})" pointer-events="none"><g class="target" data-tg="${side}">${['#fff', col].map((c, k) => `<g stroke="${c}" fill="none" stroke-linecap="round"${k ? '' : ' opacity=".9"'}><circle r="40" stroke-width="${k ? 4 : 8}"${k ? ' fill="rgba(255,255,255,.12)"' : ''}/><circle r="18" stroke-width="${k ? 3.5 : 7.5}"/><path d="M-52 0h24M28 0h24M0 -52v24M0 28v24" stroke-width="${k ? 4 : 8}"/><circle r="${k ? 3 : 5}" fill="${c}" stroke="none"/></g>`).join('')}</g></g>`;
       }
     });
     s += `</g>`;
