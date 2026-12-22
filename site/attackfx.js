@@ -99,7 +99,8 @@ export function camera(layer, pt, { scale = 1.25, dur = 1300, delay = 0 } = {}) 
 // the shot cracks with a flash and a kick of the scope, and a streak of light hits home.
 function sniper(layer, { a, t, r, power, dur, onHit }) {
   const svg = layer.ownerSVGElement, vb = svg.viewBox.baseVal;
-  const hole = r * (2.3 - power * 0.5), big = Math.max(vb.width, vb.height) * 2;
+  // The scope opens wide and closes in on the target: the better the roll, the tighter it ends.
+  const hole = r * (2.4 - power * 1.25), start = (r * 4.6) / hole, big = Math.max(vb.width, vb.height) * 2;
   camera(layer, t, { scale: 1.25 + power * 0.25, dur: dur + 700 });
   const g = add(layer, `<g class="afx-scope"><circle r="${hole + big / 2}" fill="none" stroke="#050605" stroke-opacity=".86" stroke-width="${big}"/>
     <circle r="${hole}" fill="rgba(160,200,255,.06)" stroke="#111" stroke-width="5"/><circle r="${hole - 4}" fill="none" stroke="rgba(255,255,255,.18)" stroke-width="2"/>
@@ -108,7 +109,8 @@ function sniper(layer, { a, t, r, power, dur, onHit }) {
     ${[0.25, 0.4].map((q) => `<path d="M${-hole * q} -3V3M${hole * q} -3V3M-3 ${hole * q}H3" stroke="#0b0b0b" stroke-width="1.4"/>`).join('')}
     <circle r="1.8" fill="#e0231c"/></g>`, t.x, t.y);
   const s = g.firstChild, ox = -hole * 1.1, oy = hole * 0.8;
-  const sway = [{ transform: `translate(${ox}px,${oy}px)`, opacity: 0 }, { transform: `translate(${ox * 0.5}px,${oy * 0.2}px)`, opacity: 1, offset: 0.18 }, { transform: `translate(${hole * 0.35}px,${-hole * 0.25}px)`, offset: 0.4 }, { transform: `translate(${-hole * 0.12}px,${hole * 0.1}px)`, offset: 0.58 }, { transform: 'translate(2px,-1px)', offset: 0.72 }, { transform: 'translate(0,0)', offset: 0.8 }, { transform: 'translate(0,-9px)', offset: 0.84 }, { transform: 'translate(0,0)', offset: 0.92 }, { transform: 'translate(0,0)', opacity: 1 }];
+  const z = (u) => start + (1 - start) * u; // scale along the way, from wide to the final size
+  const sway = [{ transform: `translate(${ox}px,${oy}px) scale(${z(0)})`, opacity: 0 }, { transform: `translate(${ox * 0.5}px,${oy * 0.2}px) scale(${z(0.15)})`, opacity: 1, offset: 0.18 }, { transform: `translate(${hole * 0.35}px,${-hole * 0.25}px) scale(${z(0.45)})`, offset: 0.4 }, { transform: `translate(${-hole * 0.12}px,${hole * 0.1}px) scale(${z(0.75)})`, offset: 0.58 }, { transform: `translate(2px,-1px) scale(${z(0.95)})`, offset: 0.72 }, { transform: 'translate(0,0) scale(1)', offset: 0.8 }, { transform: 'translate(0,-9px) scale(1.04)', offset: 0.84 }, { transform: 'translate(0,0) scale(1)', offset: 0.92 }, { transform: 'translate(0,0) scale(1)', opacity: 1 }];
   s.animate(sway, { duration: dur, fill: 'forwards', easing: 'ease-in-out' });
   later(dur * 0.8).then(() => {
     const fl = add(layer, `<rect x="${vb.x - 50}" y="${vb.y - 50}" width="${vb.width + 100}" height="${vb.height + 100}" fill="#fffbe6"/>`);

@@ -3314,7 +3314,7 @@ async function settleScroll(box) {
 // ------------------------------------------------------------------ attack animations
 // Strength follows the best die rolled (a 0 reads as 10).
 const rollPower = (dice) => Math.max(...dice.map((d) => (d === 0 ? 10 : d))) / 10;
-const ATTACK_MS = 1050; // about as long as the dice tumble
+const ATTACK_MS = 1450; // how long an attack takes to play out on the map
 function startAttack(es) {
   const l = es[0], v = current.view, svg = svgEl();
   const shown = new Set();
@@ -3350,7 +3350,7 @@ function startAttack(es) {
       if (quiet) return Promise.resolve();
       return new Promise((done) => {
         let left = es.length;
-        const onHit = (k) => { land(k); if (--left === 0) setTimeout(done, 900); };
+        const onHit = (k) => { land(k); if (--left === 0) setTimeout(done, 1200); };
         if (l.kind === 'blast') blastFx(layer, { a, targets: ts, dur: ATTACK_MS, shake, onHit });
         else attackFx(layer, (l.att || '').split('-')[1], { a, t: ts[0], r: ts[0].r, power: ts[0].power, dur: ATTACK_MS, kind: l.kind, onHit });
         setTimeout(done, ATTACK_MS + 2500); // never wait forever

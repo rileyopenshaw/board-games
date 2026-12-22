@@ -152,7 +152,7 @@ async function fire() {
   const ts = ps.map((p, i) => ({ ...p, power: S.t[i].die / 10 }));
   tks.forEach((t) => t.classList.add('aimed'));
   await sleep(250);
-  const dur = 1050;
+  const dur = 1450;
   // 1. The dice roll, quickly, and land showing hit or miss.
   const tray = $('tray');
   tray.innerHTML = `<div class="rows">${ps.map((_, i) => `<div class="lrow">${n > 1 ? `<div class="lname">${E.UNIT_NAME[FOES[i].type]} ${FOES[i].squad}</div>` : ''}<div class="dwrap rolling" id="d${i}">${A.die(1)}</div><div class="lneed">Need ${FOES[i].need === 10 ? '10' : FOES[i].need + ' or more'}</div><div class="lres" id="r${i}"></div></div>`).join('')}</div><div class="ltotal" id="tot"></div>`;
@@ -179,7 +179,7 @@ async function fire() {
       tks[i].classList.remove('aimed');
       if (out[i].kill) wipeOut(tks[i], ts[i].x, ts[i].y, ts[i].r);
       else resultFx(layer, tks[i], { res: out[i].res, pt: ts[i], r: ts[i].r, power: ts[i].power, from: atk });
-      if (--left === 0) setTimeout(done, 900);
+      if (--left === 0) setTimeout(done, 1200);
     };
     if (k.id === 'blast') blastFx(layer, { a: atk, targets: ts, dur, shake, onHit });
     else attackFx(layer, k.type, { a: atk, t: ts[0], r: ts[0].r, power: ts[0].power, dur, kind: k.suppress ? 'suppress' : 'attack', onHit });
