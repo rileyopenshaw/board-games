@@ -538,7 +538,7 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .ccommcard:has(.at-hidden) { margin-right: 16px; }
 
 /* In the app right now: a slow green nebula behind that player's cards. (The gold turn glow is separate.) */
-.cneb { position: absolute; left: 50%; bottom: -62px; width: 120px; height: 120px; margin-left: -60px; z-index: -2; pointer-events: none; opacity: 0; transition: opacity .8s; border-radius: 50%;
+.cneb { position: absolute; left: 50%; bottom: -86px; width: 120px; height: 120px; margin-left: -60px; z-index: -2; pointer-events: none; opacity: 0; transition: opacity .8s; border-radius: 50%;
   background: radial-gradient(circle at 40% 42%, rgba(110, 255, 180, .42), transparent 46%), radial-gradient(circle at 62% 58%, rgba(40, 210, 160, .36), transparent 48%), radial-gradient(circle at 50% 50%, rgba(30, 150, 110, .34) 0%, rgba(20, 110, 85, .16) 45%, transparent 70%);
   filter: blur(6px); }
 .cseat.live .cneb { opacity: .7; animation: cneb 9s ease-in-out infinite alternate; }
