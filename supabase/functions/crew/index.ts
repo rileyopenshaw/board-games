@@ -49,7 +49,10 @@ async function pushTo(userId: string, payload: Record<string, unknown>) {
     }
   }));
 }
-const waitPids = (pub: any) => [...new Set(waitingOn(pub).map((s: number) => pub.seats[s].pid))];
+// Who has to act now. In play that is only whoever's turn it is: a comm check never holds up the lead,
+// so it alerts nobody. In the setup steps it is everyone the table is waiting on.
+const mustAct = (pub: any): number[] => (pub.phase === 'play' ? (pub.turn == null || pub.proposal ? [] : [pub.turn]) : waitingOn(pub));
+const waitPids = (pub: any) => [...new Set(mustAct(pub).map((s: number) => pub.seats[s].pid))];
 function alerts(g: any, before: any, pub: any, actor: string) {
   const url = `./#crew/${g.id}`, tag = 'crew-' + g.id;
   const was = new Set(before ? waitPids(before) : []);

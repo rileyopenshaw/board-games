@@ -1272,6 +1272,23 @@ function startReplay() {
   startPlayback(entries, true, 'Replay');
 }
 
+// Alerts for the game on screen are old news: clear them when you open that game, come back to it,
+// or when one arrives while you are already looking at it. (Works for every game on the shelf.)
+async function clearAlerts() {
+  try {
+    if (document.visibilityState !== 'visible' || !('serviceWorker' in navigator) || !location.hash) return;
+    const reg = await navigator.serviceWorker.getRegistration();
+    for (const n of reg ? await reg.getNotifications() : []) {
+      const u = n.data?.url || '';
+      if (u.includes('#') && u.slice(u.indexOf('#')) === location.hash) n.close();
+    }
+  } catch {}
+}
+addEventListener('hashchange', clearAlerts);
+document.addEventListener('visibilitychange', clearAlerts);
+navigator.serviceWorker?.addEventListener('message', (e) => { if (e.data?.t === 'pushed') setTimeout(clearAlerts, 1200); });
+clearAlerts();
+
 // Coming back to the tab: play anything held back, then fetch in case realtime dropped.
 document.addEventListener('visibilitychange', () => {
   if (document.hidden || !current.game || !location.hash.startsWith('#game/') || !player) return;
