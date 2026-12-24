@@ -115,7 +115,7 @@ export async function crewGame(ctx, id) {
   st.online = new Set();
   st.ch = C.sb.channel('crew-' + id, { config: { presence: { key: C.player.id } } })
     // Who is in the app right now: their seat gets a green nebula behind its cards.
-    .on('presence', { event: 'sync' }, () => { if (!st || st.id !== id) return; try { st.online = new Set(Object.keys(st.ch.presenceState())); } catch {} markLive(); })
+    .on('presence', { event: 'sync' }, () => { if (!st || st.id !== id) return; try { seenLive(st.ch.presenceState()); } catch {} markLive(); })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'crew_games', filter: `id=eq.${id}` }, (p) => {
       if (!st || st.id !== id || !p.new.pub || p.new.version <= st.row.version) return;
       // Plays only take cards out of hands, so those are applied here and the table moves at once.
@@ -132,12 +132,32 @@ export async function crewGame(ctx, id) {
     .subscribe((status) => { if (status === 'SUBSCRIBED') here(); });
   play();
 }
-// Tell the others this player is in the app; stop when the app goes to the background.
+// Tell the others this player is in the app, again every 20 seconds while it is open; stop when it
+// goes to the background. A phone that sleeps or closes the app can't always say goodbye, so a
+// player only counts as live while their 20-second beat keeps arriving.
+const BEAT = 20000, STALE = 50000;
 function here() {
   if (!st?.ch?.track) return;
   try { if (document.visibilityState === 'visible') st.ch.track({ at: Date.now() }); else st.ch.untrack(); } catch {}
 }
+// st.beats: player id -> [their last beat value, when it arrived here]. Arrival time on this device is
+// used, so clocks that disagree between phones do not matter.
+function seenLive(state) {
+  const now = Date.now(), beats = (st.beats ||= {});
+  for (const k of Object.keys(beats)) if (!state[k]) delete beats[k];
+  for (const [k, metas] of Object.entries(state)) {
+    const at = Math.max(0, ...metas.map((m) => +m.at || 0));
+    if (!beats[k] || beats[k][0] !== at) beats[k] = [at, now];
+  }
+  st.online = new Set(Object.keys(beats).filter((k) => now - beats[k][1] < STALE));
+}
+setInterval(() => {
+  if (!st?.ch) return;
+  if (document.visibilityState === 'visible') here();
+  if (st.beats) { try { seenLive(st.ch.presenceState()); } catch {} markLive(); }
+}, BEAT);
 document.addEventListener('visibilitychange', () => { if (st) here(); });
+window.addEventListener('pagehide', () => { try { st?.ch?.untrack(); } catch {} });
 const isLive = (s) => !!st?.online?.has(st.pub.seats[s]?.pid);
 function markLive() { document.querySelectorAll('.cseat[data-seat]').forEach((el) => el.classList.toggle('live', isLive(+el.dataset.seat))); }
 // The refresh button: ask the server for the table right now, in case an update was missed.
