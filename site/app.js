@@ -54,6 +54,7 @@ function choosePlayer(p) {
   player = p;
   try { p ? localStorage.setItem('un-player', JSON.stringify(p)) : localStorage.removeItem('un-player'); } catch {}
   setWho();
+  syncPush();
   if (!p) { if (location.hash) location.hash = ''; else route(); return; }
   // Picked: the card goes away and you are already looking at the shelf (or the game a link opened).
   closePicker(true).then(() => { if (location.hash) route(); else shelfBadges(); });
@@ -608,6 +609,16 @@ async function currentSub() {
   const reg = swReg || (await navigator.serviceWorker?.ready);
   return reg ? reg.pushManager.getSubscription() : null;
 }
+// This device's alerts follow whoever is picked here. Sent on every start and every switch, so a
+// phone that once played as someone else never keeps getting their alerts.
+async function syncPush() {
+  try {
+    if (!('Notification' in window) || Notification.permission !== 'granted') return;
+    const sub = await currentSub();
+    if (sub && player) await call({ op: 'pushsub', sub: sub.toJSON() });
+  } catch {}
+}
+syncPush();
 async function renderAlerts() {
   const el = document.getElementById('alerts');
   if (!el) return;
