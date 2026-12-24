@@ -641,7 +641,9 @@ function renderHand() {
   if (live && m.phase === 'play' && !m.proposal) {
     if (st.mode === 'comm' || st.mode === 'precomm') ok = new Set(hand.filter((c) => K.commPos(hand, c)));
     else if (m.turn === me) ok = new Set(K.legal(m, hand));
-    else if (canPremove(m)) ok = new Set(K.legal(m, hand));
+    // Already played to this trick: the queued card is for the next one, whose lead nobody knows yet,
+    // so any card can be queued. It plays on your turn only if it is still allowed then.
+    else if (canPremove(m)) ok = new Set(m.trick.some((x) => x.seat === me) ? hand : K.legal(m, hand));
   } else if (live && m.phase === 'pass' && !m.passed.includes(me)) ok = new Set(hand.filter((c) => !K.isRocket(c)));
   else if (live && st.mode === 'precomm') ok = new Set(hand.filter((c) => K.commPos(hand, c)));
   const choosing = ok.size > 0;
@@ -660,7 +662,7 @@ function renderHand() {
 }
 // A premove: while a teammate is still to play, pick the card you will play when your turn comes.
 // It goes out by itself on your turn, if it is still allowed then.
-const canPremove = (m) => m.phase === 'play' && !m.proposal && m.turn !== st.view && mySeats().length === 1 && !m.trick.some((x) => x.seat === st.view);
+const canPremove = (m) => m.phase === 'play' && !m.proposal && m.turn !== st.view && mySeats().length === 1;
 function tapCard(c, ok) {
   if (!ok.has(c) || !idle() || st.pending) return;
   const m0 = M();
