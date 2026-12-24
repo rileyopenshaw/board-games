@@ -538,11 +538,11 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .ccommcard:has(.at-hidden) { margin-right: 16px; }
 
 /* In the app right now: a slow green nebula behind that player's cards. (The gold turn glow is separate.) */
-.cneb { position: absolute; inset: -18px -16px -22px; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .8s; border-radius: 46%;
-  background: radial-gradient(38% 46% at 32% 42%, rgba(90, 255, 170, .55), transparent 70%), radial-gradient(34% 40% at 70% 58%, rgba(40, 200, 160, .5), transparent 72%), radial-gradient(28% 30% at 55% 28%, rgba(170, 255, 120, .4), transparent 70%), radial-gradient(50% 50% at 50% 50%, rgba(20, 120, 90, .35), transparent 80%);
-  filter: blur(7px); }
-.cseat.live .cneb { opacity: .9; animation: cneb 9s ease-in-out infinite alternate; }
-@keyframes cneb { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(14deg) scale(1.08) translate(3px, -2px); } 100% { transform: rotate(-10deg) scale(.96) translate(-3px, 2px); } }
+.cneb { position: absolute; left: 50%; bottom: -62px; width: 120px; height: 120px; margin-left: -60px; z-index: -2; pointer-events: none; opacity: 0; transition: opacity .8s; border-radius: 50%;
+  background: radial-gradient(circle at 40% 42%, rgba(110, 255, 180, .42), transparent 46%), radial-gradient(circle at 62% 58%, rgba(40, 210, 160, .36), transparent 48%), radial-gradient(circle at 50% 50%, rgba(30, 150, 110, .34) 0%, rgba(20, 110, 85, .16) 45%, transparent 70%);
+  filter: blur(6px); }
+.cseat.live .cneb { opacity: .7; animation: cneb 9s ease-in-out infinite alternate; }
+@keyframes cneb { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(40deg) scale(1.05); } 100% { transform: rotate(-30deg) scale(.97); } }
 html.idle .cseat.live .cneb { animation: none; }
 
 /* Premoves: a card or task set up and waiting for Confirm, and one queued to go by itself. */
