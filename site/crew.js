@@ -112,7 +112,10 @@ export async function crewGame(ctx, id) {
   st.model = K.modelAt(st.pub, st.shown);
   await loadHands();
   renderShell();
-  st.ch = C.sb.channel('crew-' + id)
+  st.online = new Set();
+  st.ch = C.sb.channel('crew-' + id, { config: { presence: { key: C.player.id } } })
+    // Who is in the app right now: their seat gets a green nebula behind its cards.
+    .on('presence', { event: 'sync' }, () => { if (!st || st.id !== id) return; try { st.online = new Set(Object.keys(st.ch.presenceState())); } catch {} markLive(); })
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'crew_games', filter: `id=eq.${id}` }, (p) => {
       if (!st || st.id !== id || !p.new.pub || p.new.version <= st.row.version) return;
       // Plays only take cards out of hands, so those are applied here and the table moves at once.
@@ -126,9 +129,17 @@ export async function crewGame(ctx, id) {
         play();
       } else loadHands().then(play);
     })
-    .subscribe();
+    .subscribe((status) => { if (status === 'SUBSCRIBED') here(); });
   play();
 }
+// Tell the others this player is in the app; stop when the app goes to the background.
+function here() {
+  if (!st?.ch?.track) return;
+  try { if (document.visibilityState === 'visible') st.ch.track({ at: Date.now() }); else st.ch.untrack(); } catch {}
+}
+document.addEventListener('visibilitychange', () => { if (st) here(); });
+const isLive = (s) => !!st?.online?.has(st.pub.seats[s]?.pid);
+function markLive() { document.querySelectorAll('.cseat[data-seat]').forEach((el) => el.classList.toggle('live', isLive(+el.dataset.seat))); }
 // The refresh button: ask the server for the table right now, in case an update was missed.
 async function refreshNow() {
   const btn = document.getElementById('crefresh');
@@ -149,8 +160,19 @@ async function loadHands() {
   const seq = st.pub.seq;
   const { data } = await C.sb.from('crew_hands').select('seat, cards').eq('game_id', st.id);
   if (!st) return;
-  for (const h of data || []) st.hands[h.seat] = h.cards;
+  for (const h of data || []) setHand(h.seat, h.cards);
   st.handsN = seq;
+}
+// Store a hand. When one of yours gains a card it did not have (mission 12's swap), remember what
+// went and what came, so the swap can show it.
+function setHand(seat, cards) {
+  const old = st.hands[seat];
+  if (old && mySeats().includes(+seat) && st.pub.log.some((e) => e.t === 'swap')) {
+    const played = new Set(st.pub.log.filter((e) => e.t === 'play').map((e) => e.card));
+    const got = cards.filter((c) => !old.includes(c)), lost = old.filter((c) => !cards.includes(c) && !played.has(c));
+    if (got.length && lost.length) st.delta = { ...(st.delta || {}), [seat]: { got, lost } };
+  }
+  st.hands[seat] = cards;
 }
 
 function renderShell() {
@@ -252,10 +274,10 @@ function isWaiting(s) { return st.shown === st.pub.seq && K.waitingOn(M()).inclu
 // A seat at the table: the name stays upright, while the cards in front of them turn to face the middle.
 function seatHTML(s) {
   const c = M().crew[s];
-  return `<div class="cseat sp-${spot(s)}${isWaiting(s) ? ' turn' : ''}" data-seat="${s}">
+  return `<div class="cseat sp-${spot(s)}${isWaiting(s) ? ' turn' : ''}${isLive(s) ? ' live' : ''}" data-seat="${s}">
     <div class="cwho"><div class="cplate"><b>${esc(seatName(s))}</b></div>
     ${wonHTML(s)}<div class="cbadges">${seatBadges(s)}</div>${bubble(s)}</div>
-    ${astroHTML(s)}<div class="cset"><div class="cfront">${trickCountHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.filter((t) => !t.done).map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}</div>${radioHTML(s)}
+    ${astroHTML(s)}<div class="cset"><div class="cneb"></div><div class="cfront">${trickCountHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.filter((t) => !t.done).map((t) => taskHTML(t, 'sm')).join('')}</div></div>${fanHTML(s)}</div>${radioHTML(s)}
   </div>`;
 }
 // The words over the task cards while they are handed out.
@@ -360,7 +382,7 @@ function renderTable() {
   } else {
     // Before play: the task cards wait in the middle.
     const pick = st.mode === 'tweak' ? st.picks : m.phase === 'draft' && st.poolSel != null ? [st.poolSel] : [];
-    center = slots + `<div class="cpool${m.phase === 'draft' && m.turn === st.view && idle() && !st.pending ? ' go' : ''}">${poolCap()}${m.pool.map((t, i) => taskHTML(t, `${st.pending?.t === 'take' && st.pending.i === i ? 'gone ' : ''}${pick.includes(i) ? 'picked' : ''}${m.phase === 'cask' && i === 0 ? ' up' : ''}`, i)).join('')}</div>`;
+    center = slots + `<div class="cpool${m.phase === 'draft' && m.turn === st.view && idle() && !st.pending ? ' go' : ''}">${poolCap()}${m.pool.map((t, i) => taskHTML(t, `${st.pending?.t === 'take' && st.pending.i === i ? 'gone ' : ''}${pick.includes(i) ? 'picked' : ''}${m.phase === 'cask' && i === 0 ? ' up' : ''}${t.card && st.stage?.t === 'take' && st.stage.card === t.card ? ' staged' : ''}${t.card && st.pretake === t.card ? ' queued' : ''}`, i)).join('')}</div>`;
     if (!m.pool.length && m.phase === 'ask') center += `<div class="cnote">${esc(seatName(m.commander))} is asking the crew</div>`;
   }
   el.className = `ctable n${N()}`;
@@ -384,7 +406,7 @@ function renderMe() {
   const canTalk = idle() && !st.pending && K.canComm(M(), s);
   // No name plate here: just your token, the commander's astronaut, a communicated card and your tasks.
   const idleTok = !canTalk && /radio green/.test(radioHTML(s));
-  const tok = idleTok ? '<button class="radio green" id="cnotalk" aria-label="Communicate a card"></button>' : canTalk ? `<button class="radio green tap${st.mode === 'comm' ? ' on' : ''}" id="ctalk" aria-label="${st.mode === 'comm' ? 'Cancel communicating' : 'Communicate a card'}"></button>` : radioHTML(s);
+  const tok = idleTok ? `<button class="radio green${st.mode === 'precomm' ? ' on' : ''}${st.precomm ? ' queued' : ''}" id="cnotalk" aria-label="Communicate a card when you can"></button>` : canTalk ? `<button class="radio green tap${st.mode === 'comm' ? ' on' : ''}" id="ctalk" aria-label="${st.mode === 'comm' ? 'Cancel communicating' : 'Communicate a card'}"></button>` : radioHTML(s);
   const who = [wonHTML(s), seatBadges(s) ? `<div class="cbadges">${seatBadges(s)}</div>` : ''].join('');
   el.innerHTML = `${astroHTML(s)}${tok}<div class="cfront">${trickCountHTML(s)}${commCardHTML(s)}<div class="ctasks">${c.tasks.filter((t) => !t.done).map((t) => taskHTML(t, 'sm')).join('')}${extra}</div></div>
     <div class="cwho">${who}${bubble(s)}</div>`;
@@ -392,6 +414,7 @@ function renderMe() {
   const fig = el.querySelector('.castro'); if (fig) fig.onclick = () => showFigure(fig);
   el.querySelector('#cnotalk')?.addEventListener('click', () => {
     const m = M();
+    if (canPreComm(m)) { st.mode = st.mode === 'precomm' ? null : 'precomm'; st.sel = null; st.stage = null; renderMe(); renderPanel(); renderHand(); return; }
     C.toast(m.phase === 'play' && m.trick.length ? "Can't communicate now: a trick is under way" : m.phase !== 'play' ? "Can't communicate until play starts" : "Can't communicate now");
   });
 }
@@ -430,6 +453,15 @@ function renderPanel() {
   const m = M(), me = st.view, w = K.waitingOn(m), commander = m.commander === me;
   let h = '';
   if (!idle()) { el.innerHTML = st.sending ? '<div class="cpin"><div class="cwait">Sending…</div></div>' : ''; return; }
+  // A premove set up and waiting for its Confirm comes first; queued ones show as a strip.
+  if (st.stage) {
+    const sg = st.stage, nm = esc(K.cardName(sg.card));
+    const q = sg.t === 'play' ? `Play the <b>${nm}</b> on your turn?` : sg.t === 'take' ? `Take the <b>${nm}</b> task on your turn?` : `Communicate the <b>${nm}</b> as soon as you can?`;
+    el.innerHTML = `<div class="cpin"><div class="crow2 cpre cstage"><span>${q}</span><button class="cbtn sm" id="cstageok">Confirm</button><button class="cbtn ghost sm" id="cstagex">Cancel</button></div></div>`;
+    el.querySelector('#cstageok').onclick = () => { if (sg.t === 'play') st.premove = sg.card; else if (sg.t === 'take') st.pretake = sg.card; else st.precomm = sg.card; st.stage = null; renderAll(); };
+    el.querySelector('#cstagex').onclick = () => { st.stage = null; renderAll(); };
+    return;
+  }
   const seatBtns = (ok, data) => `<div class="cchips">${[...Array(N()).keys()].filter(ok).map((s) => `<button class="cchip" data-${data}="${s}">${esc(seatName(s))}${s === me && mySeats().length === 1 ? ' (you)' : ''}</button>`).join('')}</div>`;
   switch (m.phase) {
     case 'ask':
@@ -469,10 +501,11 @@ function renderPanel() {
         break;
       }
       const tools = [];
-      if (st.mode === 'comm') h = `<p class="ctalkcap">Communicate a card</p>${K.MISSIONS[m.mission].dead ? '<p>Dead zone: the crew will not see whether it is your highest, lowest or only card.</p>' : ''}`;
+      if (st.mode === 'precomm') h = `<p class="ctalkcap">Communicate a card as soon as you can</p>`;
+      else if (st.mode === 'comm') h = `<p class="ctalkcap">Communicate a card</p>${K.MISSIONS[m.mission].dead ? '<p>Dead zone: the crew will not see whether it is your highest, lowest or only card.</p>' : ''}`;
       else if (st.mode === 'sos') h = `<p>Send a distress signal? Everyone passes one card the same way.${m.distress ? '' : ' It adds one attempt to this mission.'}</p><div class="crow2"><button class="cbtn" data-sos="1">Pass left</button><button class="cbtn" data-sos="-1">Pass right</button></div>`;
       else if (st.pending?.t === 'comm') h = confirmHTML('Communicate');
-      else if (st.premove && m.turn !== me) h = `<div class="crow2 cpre"><span>Plays on your turn: <b>${esc(K.cardName(st.premove))}</b></span><button class="cbtn ghost sm" id="cprex">Cancel</button></div>`;
+      else if ((st.premove && m.turn !== me) || st.precomm) h = queuedHTML();
       else if (m.turn === me && st.pending) { h = confirmHTML(`Play the ${esc(K.cardName(st.pending.card))}?`); tools.length = 0; }
       // A check: tap your token to communicate, or say you are good to go. No box, so your token stays in reach.
       if (!h && m.check && !m.check.ok.includes(me)) h = '<div class="crow2"><button class="cbtn" id="cready">Good to go</button></div>';
@@ -488,6 +521,8 @@ function renderPanel() {
       break;
     }
   }
+  if (!h && (st.pretake || st.precomm) && m.phase !== 'over') h = queuedHTML();
+  if (!h && st.mode === 'precomm') h = `<p class="ctalkcap">Communicate a card as soon as you can</p>`;
   // The result floats over the table instead of pushing it smaller.
   // Everything here floats over a fixed strip, so nothing that pops up can resize the table.
   el.innerHTML = !h ? '' : m.phase === 'over' ? `<div class="cresult">${h}</div>` : `<div class="cpin${/<p|cchips|<dl/.test(h) ? ' cbox' : ''}">${h}</div>`;
@@ -503,16 +538,34 @@ function renderPanel() {
   on('#endturn', endTurn);
   on('#ccheck', () => send({ t: 'check' }));
   on('#cready', () => send({ t: 'ready' }));
-  on('#cprex', () => { st.premove = null; renderHand(); renderPanel(); });
+  on('[data-unq]', (b) => { st[b.dataset.unq] = null; renderAll(); });
   on('#undo', takeBack);
   on('#sosbtn', () => { st.mode = st.mode === 'sos' ? null : 'sos'; renderPanel(); });
   on('#tweakok', () => { const [a, b] = st.picks; st.picks = []; st.mode = null; send(K.MISSIONS[m.mission].special === 'swaptokens' ? { t: 'tweak', swap: [a, b] } : { t: 'tweak', move: [a, b] }); });
   on('#tweakskip', () => { st.picks = []; st.mode = null; send({ t: 'tweak', skip: true }); });
   on('#pickmis', pickMission);
 }
+// Everything queued to happen by itself, each with its own Cancel.
+function queuedHTML() {
+  const rows = [];
+  if (st.precomm) rows.push(['precomm', 'Communicates as soon as it can', st.precomm]);
+  if (st.pretake) rows.push(['pretake', 'Takes on your turn', st.pretake]);
+  if (st.premove) rows.push(['premove', 'Plays on your turn', st.premove]);
+  return rows.map(([k, label, c]) => `<div class="crow2 cpre"><span>${label}: <b>${esc(K.cardName(c))}</b></span><button class="cbtn ghost sm" data-unq="${k}">Cancel</button></div>`).join('');
+}
+// A communication can be queued when your token is unused but you can't communicate this moment.
+const canPreComm = (m) => mySeats().length === 1 && !['over', 'pass'].includes(m.phase) && !m.crew[st.view].commUsed && m.roles.mute !== st.view && !K.canComm(m, st.view) && !m.result;
 function tapPool(i) {
   const m = M();
   if (!idle()) return;
+  // A task premove: while someone else is picking, tap a task twice, then Confirm, to take it on your turn.
+  if (m.phase === 'draft' && m.turn !== st.view && mySeats().length === 1 && m.pool[i]?.card) {
+    const c = m.pool[i].card;
+    if (st.pretake === c) { st.pretake = null; st.poolSel = null; }
+    else if (st.poolSel === i) { st.poolSel = null; st.stage = { t: 'take', card: c }; }
+    else { st.poolSel = i; st.stage = null; }
+    renderTable(); renderPanel(); return;
+  }
   if (m.phase === 'draft' && m.turn === st.view) {
     if (st.pending) return;
     if (st.poolSel === i) {
@@ -574,10 +627,11 @@ function renderHand() {
   let ok = new Set();
   const live = idle();
   if (live && m.phase === 'play' && !m.proposal) {
-    if (st.mode === 'comm') ok = new Set(hand.filter((c) => K.commPos(hand, c)));
+    if (st.mode === 'comm' || st.mode === 'precomm') ok = new Set(hand.filter((c) => K.commPos(hand, c)));
     else if (m.turn === me) ok = new Set(K.legal(m, hand));
     else if (canPremove(m)) ok = new Set(K.legal(m, hand));
   } else if (live && m.phase === 'pass' && !m.passed.includes(me)) ok = new Set(hand.filter((c) => !K.isRocket(c)));
+  else if (live && st.mode === 'precomm') ok = new Set(hand.filter((c) => K.commPos(hand, c)));
   const choosing = ok.size > 0;
   // A soft glow behind your hand when it is up to you to play from it.
   el.classList.toggle('go', choosing && !st.pending && m.turn === me);
@@ -586,7 +640,8 @@ function renderHand() {
   const w = Math.min(560, el.clientWidth || 360), cw = 58, gap = hand.length > 1 ? Math.min(cw + 4, (w - cw - 8) / (hand.length - 1)) : 0;
   el.innerHTML = `<div class="chandrow" style="width:${cw + gap * Math.max(0, hand.length - 1)}px">${hand.map((c, i) => {
     const pre = m.turn !== me && !st.mode;
-    const cls = [choosing && !pre ? (ok.has(c) ? 'can' : 'dim') : '', st.sel === c ? 'sel' : '', commCard === c ? 'shown' : '', st.premove === c ? 'queued' : ''].join(' ');
+    const staged = st.stage && st.stage.t !== 'take' && st.stage.card === c;
+    const cls = [choosing && !pre ? (ok.has(c) ? 'can' : 'dim') : '', st.sel === c ? 'sel' : '', commCard === c ? 'shown' : '', st.premove === c ? 'queued' : '', st.precomm === c ? 'cqueued' : '', staged ? 'staged' : '', st.newCard === c ? 'fresh' : ''].join(' ');
     return `<button class="hslot ${cls}" data-c="${c}" style="left:${i * gap}px;z-index:${i + 1}">${cardHTML(c)}</button>`;
   }).join('')}</div>`;
   el.querySelectorAll('[data-c]').forEach((b) => (b.onclick = () => tapCard(b.dataset.c, ok)));
@@ -597,10 +652,15 @@ const canPremove = (m) => m.phase === 'play' && !m.proposal && m.turn !== st.vie
 function tapCard(c, ok) {
   if (!ok.has(c) || !idle() || st.pending) return;
   const m0 = M();
+  // Premoves: tap once to raise the card, again to set it up, then Confirm in the panel.
+  if (st.mode === 'precomm') {
+    if (st.sel !== c) { st.sel = c; renderHand(); return; }
+    st.sel = null; st.mode = null; st.stage = { t: 'comm', card: c }; renderMe(); renderHand(); renderPanel(); return;
+  }
   if (!st.mode && m0.phase === 'play' && m0.turn !== st.view) {
     if (st.premove === c) { st.premove = null; st.sel = null; renderHand(); renderPanel(); return; }
-    if (st.sel !== c) { st.sel = c; renderHand(); return; }
-    st.sel = null; st.premove = c; renderHand(); renderPanel(); return;
+    if (st.sel !== c) { st.sel = c; st.stage = null; renderHand(); renderPanel(); return; }
+    st.sel = null; st.stage = { t: 'play', card: c }; renderHand(); renderPanel(); return;
   }
   if (st.sel !== c) { st.sel = c; renderHand(); return; }
   st.sel = null;
@@ -631,13 +691,14 @@ function takeBack() {
 document.addEventListener('click', (ev) => {
   if (!st) return;
   // While choosing a card to communicate, a tap anywhere but your hand or token cancels it.
-  if (st.mode === 'comm' && !ev.target.closest('.hslot, #ctalk')) { st.mode = null; st.sel = null; renderMe(); renderPanel(); renderHand(); return; }
+  if ((st.mode === 'comm' || st.mode === 'precomm') && !ev.target.closest('.hslot, #ctalk, #cnotalk')) { st.mode = null; st.sel = null; renderMe(); renderPanel(); renderHand(); return; }
   if (st.sel == null || ev.target.closest('.hslot')) return;
   st.sel = null; renderHand();
 });
 
 async function send(cmd) {
   if (!st || st.sending) return;
+  if (cmd.t === 'play' && cmd.card === st.newCard) st.newCard = null;
   st.sending = true; renderPanel();
   try {
     const r = await call('act', { gameId: st.id, seat: st.view, cmd });
@@ -646,7 +707,7 @@ async function send(cmd) {
       // The server sends the new table back, so no second round trip is needed.
       st.sending = false;
       if (r.version > st.row.version) { st.row = { ...st.row, pub: r.pub, version: r.version }; st.pub = r.pub; }
-      for (const [s, cards] of Object.entries(r.hands || {})) st.hands[s] = cards;
+      for (const [s, cards] of Object.entries(r.hands || {})) setHand(s, cards);
       for (const e of st.pub.log) if (e.n > (st.handsN ?? 0) && e.t === 'play' && !(e.seat in (r.hands || {})) && st.hands[e.seat]) st.hands[e.seat] = st.hands[e.seat].filter((x) => x !== e.card);
       if (!st.pub.log.length || st.pub.log[0].n > (st.handsN ?? 0) + 1 || st.pub.log.some((e) => e.n > (st.handsN ?? 0) && ['deal', 'swap', 'passed', 'distress'].includes(e.t))) await loadHands(); else st.handsN = st.pub.seq;
       play();
@@ -695,11 +756,36 @@ function finish() {
   if (v !== st.view) { st.view = v; st.sel = null; st.mode = null; }
   if (M().phase !== 'tweak' && M().phase !== 'roles') st.picks = [];
   if (st.mode && M().phase !== 'play') st.mode = null;
-  if (M().phase !== 'draft' || M().turn !== st.view) st.poolSel = null;
+  if (M().phase !== 'draft') st.poolSel = null;
   if (st.pending) {
     const p = st.pending, m = M();
     const ok = p.t === 'comm' ? m.phase === 'play' && K.canComm(m, st.view) : p.t === 'answer' ? m.phase === 'ask' && K.waitingOn(m).includes(st.view) : p.t === 'cans' ? m.phase === 'cask' && K.waitingOn(m).includes(st.view) : m.turn === st.view && (p.t === 'play' ? m.phase === 'play' : m.phase === 'draft');
     if (!ok) st.pending = null;
+  }
+  {
+    const m = M(), me = st.view, hand = handAt(me);
+    // A set-up premove that no longer makes sense is dropped.
+    const sg = st.stage;
+    if (sg && (sg.t === 'play' ? m.phase !== 'play' || m.turn === me || !hand.includes(sg.card) : sg.t === 'take' ? m.phase !== 'draft' || m.turn === me || !m.pool.some((t) => t.card === sg.card) : m.crew[me].commUsed || K.canComm(m, me))) st.stage = null;
+    if (st.mode === 'precomm' && !canPreComm(m)) st.mode = null;
+    // A queued communication goes out the moment communicating opens, before anything else.
+    if (st.precomm) {
+      if (m.crew[me].commUsed || m.roles.mute === me || m.phase === 'over') st.precomm = null;
+      else if (K.canComm(m, me) && !st.pending) {
+        const c = st.precomm; st.precomm = null;
+        if (hand.includes(c) && K.commPos(hand, c)) { renderAll(); send({ t: 'comm', card: c }); return; }
+        C.toast('Queued communication cancelled: that card can no longer be communicated.');
+      }
+    }
+    // A queued task is taken as soon as it is your turn to pick, if it is still there.
+    if (st.pretake) {
+      if (m.phase !== 'draft') st.pretake = null;
+      else if (m.turn === me && !st.pending) {
+        const c = st.pretake, i = m.pool.findIndex((t) => t.card === c); st.pretake = null;
+        if (i >= 0) { renderAll(); send({ t: 'take', i }); return; }
+        C.toast('Premove cancelled: someone else took that task.');
+      }
+    }
   }
   // A premove goes out as soon as it is your turn, if the card is still allowed.
   if (st.premove) {
@@ -713,6 +799,30 @@ function finish() {
   }
   renderAll();
   if (!st.busy) briefing();
+}
+
+// Mission 12: each crew member takes a random card from the one on their right. Show this player,
+// face up, the card that left their hand and the one that arrived; the new card is marked in the hand.
+async function swapReveal() {
+  const me = st.view, d = st.delta?.[me];
+  st.delta = null;
+  if (!d || st.skip) return;
+  const left = (me + 1) % N(), right = (me - 1 + N()) % N();
+  st.newCard = d.got[0];
+  renderHand();
+  await new Promise((res) => {
+    const ov = document.createElement('div');
+    ov.className = 'cswap';
+    ov.innerHTML = `<div class="cswapbox"><h3>Card swap</h3><div class="cswaprow">
+      <div class="cswapside lost"><div class="cswaplbl">You gave ${esc(seatName(left))}</div>${cardHTML(d.lost[0])}</div>
+      <div class="cswaparrow" aria-hidden="true"><svg viewBox="0 0 40 24" width="40" height="24"><path d="M4 8h28l-6-6M36 16H8l6 6" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>
+      <div class="cswapside got"><div class="cswaplbl">You took from ${esc(seatName(right))}</div>${cardHTML(d.got[0])}</div></div>
+      <button class="cbtn" id="cswapok">Got it</button></div>`;
+    document.body.appendChild(ov);
+    const close = () => { ov.classList.add('out'); setTimeout(() => { ov.remove(); res(); }, 220); };
+    ov.querySelector('#cswapok').onclick = close;
+    ov.onclick = (ev) => { if (ev.target === ov) close(); };
+  });
 }
 
 // ---------------------------------------------------------------- animations
@@ -762,6 +872,7 @@ async function animate(e) {
   const apply = () => { K.applyEvent(m, e); renderAll(); };
   switch (e.t) {
     case 'deal': {
+      st.newCard = null; st.pretake = null; st.precomm = null; st.stage = null;
       apply();
       // Cards fan out from the middle to every seat.
       const c = rectOf(document.getElementById('ccenter'));
@@ -873,6 +984,7 @@ async function animate(e) {
       (await Promise.all(fl)).forEach(done);
       apply();
       await sleep(200);
+      if (e.t === 'swap') await swapReveal();
       return;
     }
     case 'result': {

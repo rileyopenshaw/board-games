@@ -536,3 +536,47 @@ button.radio { border: 0; padding: 0; cursor: pointer; appearance: none; -webkit
 .ccommcard .radio.at-hidden { top: 50%; left: auto; right: -17px; margin: -10px 0 0; }
 .ccommcard .radio.at-hidden::after { content: '?'; position: absolute; right: -4px; bottom: -4px; width: 11px; height: 11px; border-radius: 50%; background: #fff; color: #a32a19; font: 700 9px/11px Oswald, sans-serif; text-align: center; }
 .ccommcard:has(.at-hidden) { margin-right: 16px; }
+
+/* In the app right now: a slow green nebula behind that player's cards. (The gold turn glow is separate.) */
+.cneb { position: absolute; inset: -18px -16px -22px; z-index: -1; pointer-events: none; opacity: 0; transition: opacity .8s; border-radius: 46%;
+  background: radial-gradient(38% 46% at 32% 42%, rgba(90, 255, 170, .55), transparent 70%), radial-gradient(34% 40% at 70% 58%, rgba(40, 200, 160, .5), transparent 72%), radial-gradient(28% 30% at 55% 28%, rgba(170, 255, 120, .4), transparent 70%), radial-gradient(50% 50% at 50% 50%, rgba(20, 120, 90, .35), transparent 80%);
+  filter: blur(7px); }
+.cseat.live .cneb { opacity: .9; animation: cneb 9s ease-in-out infinite alternate; }
+@keyframes cneb { 0% { transform: rotate(0) scale(1); } 50% { transform: rotate(14deg) scale(1.08) translate(3px, -2px); } 100% { transform: rotate(-10deg) scale(.96) translate(-3px, 2px); } }
+html.idle .cseat.live .cneb { animation: none; }
+
+/* Premoves: a card or task set up and waiting for Confirm, and one queued to go by itself. */
+.hslot.staged { transform: translateY(-16px); }
+.hslot.staged .ccard { box-shadow: 0 0 0 2px #0b0f2c, 0 0 0 4px rgba(240, 189, 42, .9), 0 0 16px rgba(240, 189, 42, .55), 0 8px 16px rgba(0, 0, 0, .5); animation: cstaged 1s ease-in-out infinite alternate; }
+@keyframes cstaged { to { box-shadow: 0 0 0 2px #0b0f2c, 0 0 0 4px rgba(240, 189, 42, .45), 0 0 6px rgba(240, 189, 42, .3), 0 8px 16px rgba(0, 0, 0, .5); } }
+.hslot.cqueued { transform: translateY(-14px); }
+.hslot.cqueued .ccard { box-shadow: 0 0 0 2.5px #0b0f2c, 0 0 0 4.5px #3fcf7c, 0 8px 16px rgba(0, 0, 0, .5); }
+.hslot.cqueued::after { content: 'Comm'; position: absolute; left: 50%; top: -10px; transform: translateX(-50%); padding: 1px 6px; border-radius: 8px; background: #3fcf7c; color: #06301a; font: 700 10px/1.4 'Source Sans 3', sans-serif; letter-spacing: .04em; text-transform: uppercase; }
+.hslot.fresh::before { content: 'New'; position: absolute; left: 50%; top: -10px; transform: translateX(-50%); z-index: 3; padding: 1px 6px; border-radius: 8px; background: #7fd3ff; color: #062a3d; font: 700 10px/1.4 'Source Sans 3', sans-serif; letter-spacing: .04em; text-transform: uppercase; }
+.hslot.fresh .ccard { box-shadow: 0 0 0 2px #0b0f2c, 0 0 0 4px #7fd3ff, 0 0 14px rgba(127, 211, 255, .6); }
+.ctask.staged { transform: translateY(-8px); box-shadow: 0 0 0 3px rgba(240, 189, 42, .9), 0 0 14px rgba(240, 189, 42, .5); animation: cstagedt 1s ease-in-out infinite alternate; }
+@keyframes cstagedt { to { box-shadow: 0 0 0 3px rgba(240, 189, 42, .4), 0 0 4px rgba(240, 189, 42, .2); } }
+.ctask.queued { transform: translateY(-6px); box-shadow: 0 0 0 3px #f0bd2a; }
+.ctask.queued::after { content: 'Next'; position: absolute; left: 50%; top: -12px; transform: translateX(-50%); padding: 0 5px; border-radius: 7px; background: #f0bd2a; color: #2a1d00; font: 700 9px/1.4 'Source Sans 3', sans-serif; letter-spacing: .04em; text-transform: uppercase; z-index: 2; }
+.radio.queued { box-shadow: 0 0 0 3px #0b0f2c, 0 0 0 5px #3fcf7c, 0 0 12px rgba(63, 207, 124, .7); }
+.radio#cnotalk.on { filter: drop-shadow(0 0 4px var(--gold)) drop-shadow(0 0 8px rgba(240, 189, 42, .8)); }
+.cpin .cpre + .cpre { margin-top: 6px; }
+.cstage span { flex: 1; }
+
+/* Mission 12's swap: the card you gave and the card you got, face up. */
+.cswap { position: fixed; inset: 0; z-index: 60; display: grid; place-items: center; background: rgba(4, 6, 20, .62); animation: cfadein .25s ease-out; }
+.cswap.out { opacity: 0; transition: opacity .2s; }
+.cswapbox { background: #12173a; border: 1px solid rgba(160, 175, 255, .35); border-radius: 16px; padding: 16px 18px 18px; text-align: center; color: #e8ecff; box-shadow: 0 18px 50px rgba(0, 0, 0, .6); max-width: 92vw; }
+.cswapbox h3 { margin: 0 0 12px; font: 600 20px/1.1 Oswald, sans-serif; letter-spacing: .04em; text-transform: uppercase; }
+.cswaprow { display: flex; align-items: center; justify-content: center; gap: 12px; margin-bottom: 16px; }
+.cswapside { display: grid; justify-items: center; gap: 8px; }
+.cswaplbl { font: 600 13px/1.2 'Source Sans 3', sans-serif; max-width: 120px; }
+.cswapside .ccard { width: 76px; height: 106px; }
+.cswapside.lost .ccard { animation: cswaplost .7s ease-out both; filter: saturate(.7); }
+.cswapside.got .ccard { animation: cswapgot .7s .25s cubic-bezier(.2,1.5,.4,1) both; box-shadow: 0 0 0 3px #7fd3ff, 0 0 18px rgba(127, 211, 255, .6); }
+.cswapside.lost .cswaplbl { color: #ffb3a6; } .cswapside.got .cswaplbl { color: #9fe0ff; }
+.cswaparrow { color: #8e9adf; }
+@keyframes cswaplost { from { transform: translateY(0) rotate(0); opacity: 1; } 60% { transform: translateY(-6px) rotate(-6deg); } to { transform: translateY(0) rotate(-4deg); opacity: .8; } }
+@keyframes cswapgot { from { transform: scale(.4) rotate(12deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
+@keyframes cfadein { from { opacity: 0; } }
+.cpin .cpre { padding-left: 46px; }
