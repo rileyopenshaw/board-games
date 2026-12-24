@@ -158,9 +158,15 @@ async function refreshNow() {
 }
 async function loadHands() {
   const seq = st.pub.seq;
-  const { data } = await C.sb.from('crew_hands').select('seat, cards').eq('game_id', st.id);
+  const { data } = await C.sb.from('crew_hands').select('seat, cards, pre').eq('game_id', st.id);
   if (!st) return;
   for (const h of data || []) setHand(h.seat, h.cards);
+  // On opening the game, pick up anything this player queued earlier (maybe on another device).
+  if (!st.preLoaded) {
+    st.preLoaded = true;
+    const mine = mySeats(), row = mine.length === 1 && (data || []).find((h) => h.seat === mine[0]);
+    if (row && row.pre) { st.premove = row.pre.play || null; st.pretake = row.pre.take || null; st.precomm = row.pre.comm || null; }
+  }
   st.handsN = seq;
 }
 // Store a hand. When one of yours gains a card it did not have (mission 12's swap), remember what
@@ -458,7 +464,7 @@ function renderPanel() {
     const sg = st.stage, nm = esc(K.cardName(sg.card));
     const q = sg.t === 'play' ? `Play the <b>${nm}</b> on your turn?` : sg.t === 'take' ? `Take the <b>${nm}</b> task on your turn?` : `Communicate the <b>${nm}</b> as soon as you can?`;
     el.innerHTML = `<div class="cpin"><div class="crow2 cpre cstage"><span>${q}</span><button class="cbtn sm" id="cstageok">Confirm</button><button class="cbtn ghost sm" id="cstagex">Cancel</button></div></div>`;
-    el.querySelector('#cstageok').onclick = () => { if (sg.t === 'play') st.premove = sg.card; else if (sg.t === 'take') st.pretake = sg.card; else st.precomm = sg.card; st.stage = null; renderAll(); };
+    el.querySelector('#cstageok').onclick = () => { const key = sg.t === 'play' ? 'premove' : sg.t === 'take' ? 'pretake' : 'precomm'; st[key] = sg.card; st.stage = null; renderAll(); syncPre(key, sg.card); };
     el.querySelector('#cstagex').onclick = () => { st.stage = null; renderAll(); };
     return;
   }
@@ -538,12 +544,18 @@ function renderPanel() {
   on('#endturn', endTurn);
   on('#ccheck', () => send({ t: 'check' }));
   on('#cready', () => send({ t: 'ready' }));
-  on('[data-unq]', (b) => { st[b.dataset.unq] = null; renderAll(); });
+  on('[data-unq]', (b) => { st[b.dataset.unq] = null; renderAll(); syncPre(b.dataset.unq, null); });
   on('#undo', takeBack);
   on('#sosbtn', () => { st.mode = st.mode === 'sos' ? null : 'sos'; renderPanel(); });
   on('#tweakok', () => { const [a, b] = st.picks; st.picks = []; st.mode = null; send(K.MISSIONS[m.mission].special === 'swaptokens' ? { t: 'tweak', swap: [a, b] } : { t: 'tweak', move: [a, b] }); });
   on('#tweakskip', () => { st.picks = []; st.mode = null; send({ t: 'tweak', skip: true }); });
   on('#pickmis', pickMission);
+}
+// Premoves are kept on the server, which plays them the moment they can go, app open or not.
+const PRE_KIND = { premove: 'play', pretake: 'take', precomm: 'comm' };
+async function syncPre(key, card) {
+  try { await call('premove', { gameId: st.id, seat: st.view, kind: PRE_KIND[key], card: card || null }); }
+  catch (e) { if (st) { C.toast(e.message || 'Could not save that premove.'); st[key] = null; renderAll(); } }
 }
 // Everything queued to happen by itself, each with its own Cancel.
 function queuedHTML() {
@@ -561,7 +573,7 @@ function tapPool(i) {
   // A task premove: while someone else is picking, tap a task twice, then Confirm, to take it on your turn.
   if (m.phase === 'draft' && m.turn !== st.view && mySeats().length === 1 && m.pool[i]?.card) {
     const c = m.pool[i].card;
-    if (st.pretake === c) { st.pretake = null; st.poolSel = null; }
+    if (st.pretake === c) { st.pretake = null; st.poolSel = null; syncPre('pretake', null); }
     else if (st.poolSel === i) { st.poolSel = null; st.stage = { t: 'take', card: c }; }
     else { st.poolSel = i; st.stage = null; }
     renderTable(); renderPanel(); return;
@@ -658,7 +670,7 @@ function tapCard(c, ok) {
     st.sel = null; st.mode = null; st.stage = { t: 'comm', card: c }; renderMe(); renderHand(); renderPanel(); return;
   }
   if (!st.mode && m0.phase === 'play' && m0.turn !== st.view) {
-    if (st.premove === c) { st.premove = null; st.sel = null; renderHand(); renderPanel(); return; }
+    if (st.premove === c) { st.premove = null; st.sel = null; renderHand(); renderPanel(); syncPre('premove', null); return; }
     if (st.sel !== c) { st.sel = c; st.stage = null; renderHand(); renderPanel(); return; }
     st.sel = null; st.stage = { t: 'play', card: c }; renderHand(); renderPanel(); return;
   }
@@ -778,8 +790,9 @@ function finish() {
       }
     }
     // A queued task is taken as soon as it is your turn to pick, if it is still there.
+    // (The server does this itself; this is only for when it did not have the premove.)
     if (st.pretake) {
-      if (m.phase !== 'draft') st.pretake = null;
+      if (m.phase !== 'draft' || !m.pool.some((t) => t.card === st.pretake)) st.pretake = null;
       else if (m.turn === me && !st.pending) {
         const c = st.pretake, i = m.pool.findIndex((t) => t.card === c); st.pretake = null;
         if (i >= 0) { renderAll(); send({ t: 'take', i }); return; }

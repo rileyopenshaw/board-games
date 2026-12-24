@@ -32,6 +32,7 @@ create table public.crew_hands (
   seat int not null,
   pid uuid not null,
   cards jsonb not null,
+  pre jsonb,  -- premoves queued by this seat: { play, take, comm }, played by the server when they can go
   updated_at timestamptz not null default now(),
   primary key (game_id, seat)
 );

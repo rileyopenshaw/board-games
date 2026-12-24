@@ -2,7 +2,7 @@
 // engine.js here must be an exact copy of site/crew-engine.js.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
-import { newGame, startAttempt, act, waitingOn, RuleError, MISSIONS, LAST_MISSION } from './engine.js';
+import { newGame, startAttempt, act, waitingOn, RuleError, MISSIONS, LAST_MISSION, canComm, commPos, legal } from './engine.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -60,8 +60,56 @@ function alerts(g: any, before: any, pub: any, actor: string) {
   if (pub.phase === 'over' && before?.phase !== 'over') {
     for (const pid of new Set(pub.seats.map((s: any) => s.pid))) if (pid !== actor) jobs.push(pushTo(pid as string, { title: pub.result.win ? `The Crew: mission ${pub.mission} complete` : `The Crew: mission ${pub.mission} failed`, body: pub.result.reason, url, tag }));
   } else for (const pid of waitPids(pub)) if (pid !== actor && !was.has(pid)) jobs.push(pushTo(pid, { title: 'The Crew: your move', body: `Mission ${pub.mission}`, url, tag }));
+  // A comm check that just opened pings everyone who still has to answer it.
+  const opened = pub.check && pub.log.find((e: any) => e.t === 'check' && e.n > (before?.seq ?? 0));
+  if (opened) {
+    const by = pub.seats[opened.seat]?.name || 'Someone';
+    const pids = new Set(pub.seats.map((s: any, i: number) => (pub.check.ok.includes(i) ? null : s.pid)).filter((p: any) => p && p !== actor));
+    for (const pid of pids) jobs.push(pushTo(pid as string, { title: 'The Crew: comm check', body: `${by} called a comm check. Communicate or say you are good to go.`, url, tag: 'crewchk-' + g.id }));
+  }
   if (jobs.length) later(Promise.all(jobs));
 }
+
+// ---------------------------------------------------------------- premoves
+// Moves a player queued ahead ({ play, take, comm } per seat), played here as soon as they can go,
+// whether or not that player has the app open. Communications go first (the moment communicating
+// opens), then the task or card of whoever's turn it is. One that can no longer happen is dropped.
+// Returns true if anything was played.
+function runPremoves(game: any, pres: any[]): boolean {
+  const { pub } = game, n = pub.seats.length;
+  let any = false;
+  for (let guard = 0; guard < 60 && pub.phase !== 'over'; guard++) {
+    for (let s = 0; s < n; s++) {
+      const p = pres[s], hand = game.hands[s] || [];
+      if (!p) continue;
+      if (p.play && !hand.includes(p.play)) delete p.play;
+      if (p.comm && (pub.crew[s].commUsed || !hand.includes(p.comm) || pub.roles.mute === s)) delete p.comm;
+      if (p.take && (pub.phase !== 'draft' || !pub.pool.some((t: any) => t.card === p.take))) delete p.take;
+    }
+    let moved = false;
+    for (let s = 0; s < n && !moved; s++) {
+      const p = pres[s];
+      if (p?.comm && canComm(pub, s)) {
+        const c = p.comm; delete p.comm;
+        if (commPos(game.hands[s], c)) { act(game, s, { t: 'comm', card: c }); moved = true; }
+      }
+    }
+    if (!moved && pub.turn != null) {
+      const s = pub.turn, p = pres[s];
+      if (p?.take && pub.phase === 'draft') {
+        const i = pub.pool.findIndex((t: any) => t.card === p.take); delete p.take;
+        if (i >= 0) { act(game, s, { t: 'take', i }); moved = true; }
+      } else if (p?.play && pub.phase === 'play' && !pub.proposal) {
+        const c = p.play; delete p.play;
+        if (legal(pub, game.hands[s]).includes(c)) { act(game, s, { t: 'play', card: c }); moved = true; }
+      }
+    }
+    if (!moved) break;
+    any = true;
+  }
+  return any;
+}
+const preOf = (p: any) => (p && Object.keys(p).length ? p : null);
 
 // ---------------------------------------------------------------- saving
 async function begin(g: any, seats: { pid: string; name: string }[], mission: number) {
@@ -186,6 +234,43 @@ Deno.serve(async (req) => {
       return json({ ok: true });
     }
 
+    if (op === 'premove') {
+      // body: { gameId, seat, kind: 'play' | 'take' | 'comm', card } (card null clears it)
+      if (g.status !== 'active') return json({ error: 'This game is not being played.' }, 400);
+      const seat = Number(body.seat), kind = String(body.kind), card = body.card == null ? null : String(body.card);
+      if (!['play', 'take', 'comm'].includes(kind)) return json({ error: 'Unknown premove.' }, 400);
+      for (let attempt = 0; attempt < 5; attempt++) {
+        const [{ data: cur }, { data: hrows }] = await Promise.all([
+          admin.from('crew_games').select('*').eq('id', g.id).single(),
+          admin.from('crew_hands').select('seat, cards, pre').eq('game_id', g.id),
+        ]);
+        const pub = structuredClone(cur.pub);
+        if (pub.seats[seat]?.pid !== me.id) return json({ error: 'That is not your seat.' }, 403);
+        const hands: string[][] = [], pres: any[] = [];
+        for (const h of hrows || []) { hands[h.seat] = h.cards; pres[h.seat] = h.pre ? { ...h.pre } : null; }
+        pres[seat] = { ...(pres[seat] || {}) };
+        if (card) pres[seat][kind] = card; else delete pres[seat][kind];
+        // If it can go right now (the turn came while it was being set up), play it.
+        const game: any = { pub, hands: hands.map((h) => [...(h || [])]) };
+        const before = cur.pub;
+        let moved = false;
+        try { moved = runPremoves(game, pres); } catch (e) { if (!(e instanceof RuleError)) throw e; }
+        if (!moved) {
+          await admin.from('crew_hands').update({ pre: preOf(pres[seat]) }).eq('game_id', g.id).eq('seat', seat);
+          return json({ ok: true });
+        }
+        const { data: saved } = await admin.from('crew_games').update({
+          pub, mission: pub.mission, waiting_pids: waitPids(pub), version: cur.version + 1, updated_at: new Date().toISOString(),
+        }).eq('id', g.id).eq('version', cur.version).select('id');
+        if (!saved || !saved.length) continue;
+        await admin.from('crew_hands').upsert(game.hands.map((cards: string[], s: number) => ({ game_id: g.id, seat: s, pid: pub.seats[s].pid, cards, pre: preOf(pres[s]), updated_at: new Date().toISOString() })));
+        if (pub.phase === 'over' && before.phase !== 'over' && cur.crew_id && !cur.test) await record(cur.crew_id, pub);
+        alerts(cur, before, pub, me.id);
+        return json({ ok: true, moved: true });
+      }
+      return json({ error: 'The table was busy. Try again.' }, 409);
+    }
+
     if (op === 'act') {
       if (g.status !== 'active') return json({ error: 'This game is not being played.' }, 400);
       const cmd = body.cmd || {};
@@ -193,10 +278,10 @@ Deno.serve(async (req) => {
         // The table and the hands are read together to save a round trip.
         const [{ data: cur }, { data: hrows }] = await Promise.all([
           admin.from('crew_games').select('*').eq('id', g.id).single(),
-          admin.from('crew_hands').select('seat, cards').eq('game_id', g.id),
+          admin.from('crew_hands').select('seat, cards, pre').eq('game_id', g.id),
         ]);
-        const hands: string[][] = [];
-        for (const h of hrows || []) hands[h.seat] = h.cards;
+        const hands: string[][] = [], pres: any[] = [];
+        for (const h of hrows || []) { hands[h.seat] = h.cards; pres[h.seat] = h.pre ? { ...h.pre } : null; }
         const before = cur.pub, pub = structuredClone(cur.pub);
         const game: any = { pub, hands: hands.map((h) => [...(h || [])]) };
         // Which seat is acting: on a test table you sit everywhere, so the page says which.
@@ -215,8 +300,11 @@ Deno.serve(async (req) => {
               if (mission > (crew?.progress?.reached || 1)) return json({ error: 'Your crew has not reached that mission yet.' }, 400);
             }
             startAttempt(game, mission, mission === pub.mission ? pub.attempt + 1 : 1, rng);
+            pres.fill(null); // a new deal: nothing queued carries over
           } else {
             act(game, seat, cmd, rng);
+            // Then whatever the others queued that can go now.
+            runPremoves(game, pres);
             recorded = pub.phase === 'over' && before.phase !== 'over';
           }
         } catch (e) {
@@ -227,7 +315,7 @@ Deno.serve(async (req) => {
           pub, mission: pub.mission, waiting_pids: waitPids(pub), version: cur.version + 1, updated_at: new Date().toISOString(),
         }).eq('id', g.id).eq('version', cur.version).select('id');
         if (!saved || !saved.length) continue; // someone else saved first: try again on the new state
-        await admin.from('crew_hands').upsert(game.hands.map((cards: string[], s: number) => ({ game_id: g.id, seat: s, pid: pub.seats[s].pid, cards, updated_at: new Date().toISOString() })));
+        await admin.from('crew_hands').upsert(game.hands.map((cards: string[], s: number) => ({ game_id: g.id, seat: s, pid: pub.seats[s].pid, cards, pre: preOf(pres[s]), updated_at: new Date().toISOString() })));
         if (recorded && cur.crew_id && !cur.test) await record(cur.crew_id, pub);
         alerts(cur, before, pub, me.id);
         // Send the new table straight back so the player who moved does not have to fetch it again.
