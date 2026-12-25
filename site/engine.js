@@ -802,10 +802,9 @@ function doAction(state, side, card, unit, cmd, actDef, X, rng) {
     case 'conceal': {
       const op = state.players[opp];
       const f = op.supply.find((id) => state.cards[id].type === 'FogOfWar');
-      if (f) {
-        moveCard(state, opp, f, 'supply', 'discard');
-        log(state, side, `${unitLabel(unit)} used Conceal: ${SIDE_NAME[opp]} takes a Fog of War card.`);
-      } else log(state, side, `${unitLabel(unit)} used Conceal, but ${SIDE_NAME[opp]} has no Fog of War left in supply.`);
+      req(f, `${SIDE_NAME[opp]} has no Fog of War left in supply to take.`);
+      moveCard(state, opp, f, 'supply', 'discard');
+      log(state, side, `${unitLabel(unit)} used Conceal: ${SIDE_NAME[opp]} takes a Fog of War card.`);
       break;
     }
     case 'control': {

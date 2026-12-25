@@ -3784,6 +3784,7 @@ function actionBlocked(card, unit, a) {
   if (unit && !t) return 'This unit has no way onto the board.';
   switch (a.k) {
     case 'recon': return v.me.hand.some((c) => c.type === 'FogOfWar') ? null : 'No Fog of War card in your hand.';
+    case 'conceal': return v.them.supply.some((c) => c.type === 'FogOfWar') ? null : 'Your opponent has no Fog of War left in supply.';
     // Moving needs your marker on the tile you step onto; with none next door the button is greyed out.
     case 'move': return E.neighbours(v, t).some((n) => v.control[n] && v.control[n][v.you]) ? null : 'No tile next to it has your marker yet. Scout ahead first.';
     case 'control': return !v.tiles.find((x) => x.id === t)?.obj ? 'This tile is worth no objective points.' : Object.values(v.units).some((u) => u.side === opp && u.tile === t) ? 'An enemy unit is on this tile.' : v.control[t][v.you] === 'controlled' && !(v.radio === t && v.you === 'US') ? 'You already control this tile.' : null;
