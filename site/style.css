@@ -1001,3 +1001,7 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 @keyframes suppduck { 0% { transform: scale(1); } 25% { transform: scale(.82); filter: brightness(.45) grayscale(.6); } 100% { transform: scale(1); } }
 .afx-stamp { font-family: 'Oswald'; font-weight: 600; stroke: #fff; stroke-width: 5px; stroke-linejoin: round; paint-order: stroke; text-transform: uppercase; letter-spacing: .06em; transform-box: fill-box; transform-origin: center; }
 .board-wrap.fit { overflow: hidden; }
+
+/* Dice step aside while an attack animation plays over the map. */
+.diceov.rollov .dicebox { transition: opacity .22s ease, transform .22s ease; }
+.diceov.rollov.aside .dicebox { opacity: 0; transform: translateY(24px) scale(.94); pointer-events: none; }

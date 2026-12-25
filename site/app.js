@@ -3486,7 +3486,9 @@ function showDice(es, { after } = {}) {
       }
       clearInterval(spin);
       if (!fast) await sleep(250);
-      if (after && !done) await after();
+      // The dice step aside while the attack plays, so the scope or the shell is not hidden behind them,
+      // and come back with the result.
+      if (after && !done) { ov.classList.add('aside'); await after(); ov.classList.remove('aside'); }
       if (done) return;
       const res = ov.querySelector('.diceres');
       if (multi) {
