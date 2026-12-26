@@ -112,20 +112,39 @@ const US_ROOTS = {
   german: ['Schultz'],
   jewish: ['Cohen', 'Goldberg'],
 };
+// Every US first name belongs to one background only, so no name can turn up twice in a deck.
 const US_FIRST = {
-  irish: ['Patrick', 'Francis', 'Thomas', 'Michael', 'John', 'James', 'Joseph', 'Daniel', 'Edward', 'Kevin', 'Martin'],
-  italian: ['Anthony', 'Salvatore', 'Dominic', 'Vincent', 'Joseph', 'Frank', 'Carmine', 'Angelo', 'Louis', 'Sal', 'Rocco'],
-  polish: ['Stanley', 'Casimir', 'Walter', 'Edward', 'Joseph', 'Chester', 'Frank', 'Henry', 'Thaddeus', 'Leon', 'Stephen'],
-  scandinavian: ['Lars', 'Nils', 'Carl', 'Erik', 'Gunnar', 'Arne', 'Oscar', 'Elmer', 'Leonard', 'Harold', 'Axel'],
-  german: ['Henry', 'Carl', 'Fred', 'Walter', 'Otto', 'Herman', 'Albert', 'Ernest', 'Frederick', 'Gus', 'William'],
-  jewish: ['Irving', 'Morris', 'Sidney', 'Abraham', 'Samuel', 'Max', 'Harry', 'Sol', 'Benjamin', 'Isadore', 'Nathan'],
-  other: ['James', 'Robert', 'Harold', 'William', 'Charles', 'George', 'Richard', 'Donald', 'Raymond', 'Ralph', 'Howard', 'Earl', 'Roy', 'Clarence', 'Kenneth', 'Lloyd', 'Eugene', 'Norman', 'Jack', 'Arthur', 'Lawrence', 'Herbert', 'Paul'],
+  irish: ['Patrick', 'Francis', 'Thomas', 'Michael', 'John', 'Daniel', 'Kevin', 'Martin', 'Dennis', 'Brendan', 'Cornelius'],
+  italian: ['Anthony', 'Salvatore', 'Dominic', 'Vincent', 'Carmine', 'Angelo', 'Louis', 'Sal', 'Rocco', 'Nicholas', 'Pasquale'],
+  polish: ['Stanley', 'Casimir', 'Chester', 'Thaddeus', 'Leon', 'Stephen'],
+  scandinavian: ['Lars', 'Nils', 'Erik', 'Gunnar', 'Arne', 'Oscar', 'Axel', 'Sven'],
+  german: ['Fred', 'Otto', 'Herman', 'Gus', 'Ernest'],
+  jewish: ['Irving', 'Morris', 'Sidney', 'Abraham', 'Samuel', 'Harry', 'Sol', 'Benjamin', 'Isadore', 'Nathan', 'Max'],
+  other: ['James', 'Robert', 'Harold', 'William', 'Charles', 'George', 'Richard', 'Donald', 'Raymond', 'Ralph', 'Howard', 'Earl', 'Roy', 'Clarence', 'Kenneth', 'Lloyd', 'Eugene', 'Norman', 'Jack', 'Arthur', 'Lawrence', 'Herbert', 'Paul', 'Edward', 'Joseph', 'Frank', 'Walter', 'Henry', 'Carl', 'Elmer', 'Leonard', 'Albert', 'Frederick', 'Wilbur', 'Floyd'],
 };
+// US cards are numbered from 0 in every scenario, so names are handed out once for cards 0 to 58:
+// each card takes the next first name of its background that no earlier card has.
+let US_NAMES = null;
+function usNames() {
+  if (US_NAMES) return US_NAMES;
+  const used = new Set();
+  US_NAMES = [];
+  for (let i = 0; i < SURNAMES.US.length; i++) {
+    const last = SURNAMES.US[(i * 7 + 3) % SURNAMES.US.length];
+    const root = Object.keys(US_ROOTS).find((k) => US_ROOTS[k].includes(last)) || 'other';
+    const pickFrom = (list) => { for (let j = 0; j < list.length; j++) { const f = list[(i * 5 + j) % list.length]; if (!used.has(f)) return f; } return null; };
+    const first = pickFrom(US_FIRST[root]) || pickFrom(US_FIRST.other) || US_FIRST.other[i % US_FIRST.other.length];
+    used.add(first);
+    US_NAMES.push(`${first} ${last}`);
+  }
+  return US_NAMES;
+}
 const DE_FIRST = ['Bruno', 'Hermann', 'Konrad', 'Wilhelm', 'Georg', 'Ewald', 'Fritz', 'Helmut', 'Rudolf', 'Hans', 'Willi', 'Albert', 'Heinz', 'Ludwig', 'Richard', 'Ernst', 'Dieter', 'Manfred', 'Johann', 'Lothar', 'Kurt', 'Siegfried', 'Max', 'Otto', 'Horst', 'Erich', 'Gerhard', 'Heinrich', 'Reinhold', 'Alfred', 'Paul', 'Herbert', 'Gustav', 'Günter', 'Bernhard', 'Karl', 'Joachim', 'Emil', 'Klaus', 'Josef', 'Rolf', 'Franz', 'Wolfgang', 'Arnold', 'Eduard', 'Friedhelm', 'Hubert', 'Theodor', 'August', 'Anton', 'Erwin', 'Oskar', 'Egon', 'Waldemar', 'Alois', 'Leopold', 'Hugo', 'Adam', 'Matthias'];
 export function soldierName(card) {
   if (!card?.id || card.type === 'FogOfWar') return '';
   const i = +String(card.id).replace(/\D/g, '');
   if (!Number.isFinite(i)) return '';
+  if (card.side === 'US' && i < SURNAMES.US.length) return usNames()[i];
   const last = SURNAMES[card.side][(i * 7 + 3) % SURNAMES[card.side].length];
   const root = card.side === 'US' ? Object.keys(US_ROOTS).find((k) => US_ROOTS[k].includes(last)) || 'other' : null;
   const first = card.side === 'US' ? US_FIRST[root] : DE_FIRST;
