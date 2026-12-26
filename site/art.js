@@ -116,12 +116,12 @@ const US_FIRST = {
   irish: ['Patrick', 'Francis', 'Thomas', 'Michael', 'John', 'James', 'Joseph', 'Daniel', 'Edward', 'Kevin', 'Martin'],
   italian: ['Anthony', 'Salvatore', 'Dominic', 'Vincent', 'Joseph', 'Frank', 'Carmine', 'Angelo', 'Louis', 'Sal', 'Rocco'],
   polish: ['Stanley', 'Casimir', 'Walter', 'Edward', 'Joseph', 'Chester', 'Frank', 'Henry', 'Thaddeus', 'Leon', 'Stephen'],
-  scandinavian: ['Lars', 'Nils', 'Carl', 'Erik', 'Gunnar', 'Arne', 'Oscar', 'Elmer', 'Leonard', 'Harold', 'Olaf'],
+  scandinavian: ['Lars', 'Nils', 'Carl', 'Erik', 'Gunnar', 'Arne', 'Oscar', 'Elmer', 'Leonard', 'Harold', 'Axel'],
   german: ['Henry', 'Carl', 'Fred', 'Walter', 'Otto', 'Herman', 'Albert', 'Ernest', 'Frederick', 'Gus', 'William'],
   jewish: ['Irving', 'Morris', 'Sidney', 'Abraham', 'Samuel', 'Max', 'Harry', 'Sol', 'Benjamin', 'Isadore', 'Nathan'],
   other: ['James', 'Robert', 'Harold', 'William', 'Charles', 'George', 'Richard', 'Donald', 'Raymond', 'Ralph', 'Howard', 'Earl', 'Roy', 'Clarence', 'Kenneth', 'Lloyd', 'Eugene', 'Norman', 'Jack', 'Arthur', 'Lawrence', 'Herbert', 'Paul'],
 };
-const DE_FIRST = ['Bruno', 'Hermann', 'Konrad', 'Wilhelm', 'Georg', 'Ewald', 'Fritz', 'Helmut', 'Rudolf', 'Hans', 'Willi', 'Albert', 'Heinz', 'Ludwig', 'Richard', 'Ernst', 'Dieter', 'Manfred', 'Johann', 'Lothar', 'Kurt', 'Siegfried', 'Max', 'Otto', 'Horst', 'Erich', 'Gerhard', 'Heinrich', 'Reinhold', 'Alfred', 'Paul', 'Herbert', 'Gustav', 'Günter', 'Bernhard', 'Karl', 'Joachim', 'Emil', 'Klaus', 'Josef', 'Rolf', 'Franz', 'Wolfgang'];
+const DE_FIRST = ['Bruno', 'Hermann', 'Konrad', 'Wilhelm', 'Georg', 'Ewald', 'Fritz', 'Helmut', 'Rudolf', 'Hans', 'Willi', 'Albert', 'Heinz', 'Ludwig', 'Richard', 'Ernst', 'Dieter', 'Manfred', 'Johann', 'Lothar', 'Kurt', 'Siegfried', 'Max', 'Otto', 'Horst', 'Erich', 'Gerhard', 'Heinrich', 'Reinhold', 'Alfred', 'Paul', 'Herbert', 'Gustav', 'Günter', 'Bernhard', 'Karl', 'Joachim', 'Emil', 'Klaus', 'Josef', 'Rolf', 'Franz', 'Wolfgang', 'Arnold', 'Eduard', 'Friedhelm', 'Hubert', 'Theodor', 'August', 'Anton', 'Erwin', 'Oskar', 'Egon', 'Waldemar', 'Alois', 'Leopold', 'Hugo', 'Adam', 'Matthias'];
 export function soldierName(card) {
   if (!card?.id || card.type === 'FogOfWar') return '';
   const i = +String(card.id).replace(/\D/g, '');
@@ -131,6 +131,8 @@ export function soldierName(card) {
   const first = card.side === 'US' ? US_FIRST[root] : DE_FIRST;
   let h = 0;
   for (const ch of last) h = (h * 31 + ch.charCodeAt(0)) % 9973; // the surname mixes in, so a background's names don't repeat
+  // German first names: one per card, as many names as cards in the biggest deck, so none repeats.
+  if (card.side === 'DE') return `${first[(i * 11 + 5) % first.length]} ${last}`;
   return `${first[(i * 11 + 5 + h) % first.length]} ${last}`;
 }
 
