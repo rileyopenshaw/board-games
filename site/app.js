@@ -1837,6 +1837,7 @@ function logRounds(v) {
 }
 
 function renderGame() {
+  if (current.view) A.setNameScenario(current.view.scenario);
   wake(); // anything new on screen wakes the looping animations
   const v0 = current.view;
   if (!v0) return;

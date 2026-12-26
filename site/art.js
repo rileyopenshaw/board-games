@@ -1,5 +1,5 @@
 // Original artwork drawn as SVG: map tiles, card illustrations, unit tokens, dice.
-import { CARD_TYPES, ACTION_NAME, UNIT_DEFENCE } from './engine.js';
+import { CARD_TYPES, ACTION_NAME, UNIT_DEFENCE, SCENARIOS } from './engine.js';
 
 export const SIDE_INK = { US: '#3f7a3a', DE: '#2e6f7e' };
 export const SQUAD_WASH = { A: '#7fae5a', B: '#cf6a52', C: '#5c93c4' };
@@ -140,7 +140,60 @@ function usNames() {
   return US_NAMES;
 }
 const DE_FIRST = ['Bruno', 'Hermann', 'Konrad', 'Wilhelm', 'Georg', 'Ewald', 'Fritz', 'Helmut', 'Rudolf', 'Hans', 'Willi', 'Albert', 'Heinz', 'Ludwig', 'Richard', 'Ernst', 'Dieter', 'Manfred', 'Johann', 'Lothar', 'Kurt', 'Siegfried', 'Max', 'Otto', 'Horst', 'Erich', 'Gerhard', 'Heinrich', 'Reinhold', 'Alfred', 'Paul', 'Herbert', 'Gustav', 'Günter', 'Bernhard', 'Karl', 'Joachim', 'Emil', 'Klaus', 'Josef', 'Rolf', 'Franz', 'Wolfgang', 'Arnold', 'Eduard', 'Friedhelm', 'Hubert', 'Theodor', 'August', 'Anton', 'Erwin', 'Oskar', 'Egon', 'Waldemar', 'Alois', 'Leopold', 'Hugo', 'Adam', 'Matthias'];
+// The roster, locked in: every soldier card has its own name, the same in every scenario. Keyed by
+// side, card type and squad; the first copy of a card gets the first name, and so on.
+const ROSTER = {
+  'US-PlatoonSergeant-': ["George Parker"],
+  'US-PlatoonGuide-': ["Cornelius Doyle"],
+  'US-SquadLeader-A': ["Carmine Esposito"],
+  'US-SquadLeader-B': ["Lawrence Allen"],
+  'US-SquadLeader-C': ["Frank White"],
+  'US-Rifleman-A': ["Dennis Sullivan", "James Brown", "Martin Kennedy", "Howard Morgan", "Erik Olson"],
+  'US-Rifleman-B': ["Irving Cohen", "Walter Davis", "Stephen Wisniewski", "Angelo Mancini", "Gunnar Peterson"],
+  'US-Rifleman-C': ["Earl Jackson", "Casimir Kaminski", "Herbert Bell", "Henry Mitchell", "Leonard Thompson"],
+  'US-Scout-A': ["Kevin Hughes", "Patrick Reilly", "Roy Smith"],
+  'US-Scout-B': ["Stanley Novak", "John Gallagher", "Carl Cooper"],
+  'US-Scout-C': ["Sven Nelson", "Brendan O'Brien", "Richard Baker"],
+  'US-MachineGunner-A': ["Sal Lombardi", "Lloyd Turner", "Louis Russo"],
+  'US-MachineGunner-B': ["Elmer Harris", "Arne Larson", "Lars Anderson"],
+  'US-MachineGunner-C': ["Oscar Johansen", "Clarence Miller", "Leon Kowalski"],
+  'US-Mortar-': ["Paul Young", "Albert Wilson", "Fred Schultz"],
+  'US-Sniper-': ["Francis Collins", "Donald Stewart", "Thomas Ryan"],
+  'DE-PlatoonSergeant-': ["Kurt Schulz"],
+  'DE-PlatoonGuide-': ["Herbert Richter"],
+  'DE-SquadLeader-A': ["Wolfgang Lange"],
+  'DE-SquadLeader-B': ["Waldemar Hoffmann"],
+  'DE-SquadLeader-C': ["Ewald Roth"],
+  'DE-Rifleman-A': ["Dieter Kuhn", "Heinrich Peters", "Klaus Hartmann", "Anton Lehmann", "Hermann König"],
+  'DE-Rifleman-B': ["Heinz Krüger", "Otto Schwarz", "Bernhard Schmitt", "Friedhelm Sommer", "Hugo Weber"],
+  'DE-Rifleman-C': ["Rudolf Hofmann", "Lothar Möller", "Paul Vogel", "Franz Becker", "Egon Zimmermann"],
+  'DE-Scout-A': ["Georg Schröder", "Ernst Beck", "Gerhard Pohl"],
+  'DE-Scout-B': ["Emil Braun", "August Lang", "Bruno Schneider"],
+  'DE-Scout-C': ["Albert Huber", "Max Müller", "Günter Wolf"],
+  'DE-MachineGunner-A': ["Eduard Schäfer", "Leopold Graf", "Helmut Meyer"],
+  'DE-MachineGunner-B': ["Johann Koch", "Alfred Friedrich", "Rolf Klein"],
+  'DE-MachineGunner-C': ["Oskar Krause", "Wilhelm Wagner", "Richard Scholz"],
+  'DE-Mortar-': ["Erich Lorenz", "Joachim Jung", "Theodor Hahn"],
+  'DE-Sniper-': ["Matthias Herrmann", "Willi Fischer", "Siegfried Neumann"],
+};
+// Card numbers are handed out per scenario in a fixed order, so the scenario says which copy each card is.
+let rosterFor = { sc: null, names: {} };
+export function setNameScenario(sc) {
+  if (rosterFor.sc === sc) return;
+  const names = {}, S = SCENARIOS[sc];
+  if (S) {
+    let n = 0;
+    for (const side of ['US', 'DE']) for (const [key, counts] of Object.entries(S.cards[side])) {
+      const [type, squad] = key.split(':');
+      const list = ROSTER[`${side}-${type}-${squad || ''}`] || [];
+      let copy = 0;
+      for (const zone of ['D', 'S']) for (let i = 0; i < (counts[zone] || 0); i++) { const id = `${side}${++n}`; if (list[copy]) names[id] = list[copy]; copy++; }
+    }
+  }
+  rosterFor = { sc, names };
+}
 export function soldierName(card) {
+  if (card?.id && rosterFor.names[card.id]) return rosterFor.names[card.id];
   if (!card?.id || card.type === 'FogOfWar') return '';
   const i = +String(card.id).replace(/\D/g, '');
   if (!Number.isFinite(i)) return '';
