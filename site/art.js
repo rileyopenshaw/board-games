@@ -103,12 +103,16 @@ const SURNAMES = {
   US: ['Anderson', 'Lewis', 'Olson', 'Nelson', 'Ryan', 'Doyle', 'Mitchell', 'Johansen', 'Campbell', 'Cohen', 'O\'Brien', 'Hall', 'Esposito', 'Thompson', 'Miller', 'Carter', 'Davis', 'Baker', 'Martin', 'Allen', 'Hughes', 'Kowalski', 'Walker', 'Wisniewski', 'Lombardi', 'Romano', 'White', 'Reilly', 'Young', 'Murphy', 'Mancini', 'Turner', 'Clark', 'Sullivan', 'Smith', 'Wilson', 'Moore', 'Peterson', 'Russo', 'Kelly', 'Brown', 'Novak', 'Schultz', 'Taylor', 'Jackson', 'Harris', 'Johnson'],
   DE: ['Jung', 'Köhler', 'Weber', 'Meyer', 'Keller', 'Peters', 'Braun', 'Hahn', 'Winkler', 'Hofmann', 'Koch', 'Kaiser', 'Hartmann', 'Lang', 'Herrmann', 'Berger', 'Möller', 'Friedrich', 'Günther', 'Lehmann', 'Schneider', 'Fischer', 'Schulz', 'Vogel', 'Klein', 'Werner', 'König', 'Huber', 'Neumann', 'Richter', 'Becker', 'Krause', 'Fuchs', 'Krüger', 'Müller', 'Walter', 'Lange', 'Zimmermann', 'Wagner', 'Schmidt', 'Schwarz', 'Wolf', 'Frank', 'Hoffmann', 'Schröder', 'Scholz', 'Weiß'],
 };
+const FIRST = {
+  US: ['Herbert', 'Lawrence', 'Theodore', 'Elmer', 'Arthur', 'Harold', 'Bernard', 'Howard', 'Raymond', 'Edward', 'Charles', 'Roy', 'Walter', 'Dominic', 'Francis', 'Richard', 'Fred', 'Vincent', 'Frank', 'Carl', 'Henry', 'Leonard', 'William', 'Ralph', 'Stanley', 'Lloyd', 'Paul', 'Kenneth', 'Joseph', 'Earl', 'Donald', 'Jack', 'Robert', 'Eugene', 'Louis', 'Anthony', 'Thomas', 'James', 'John', 'Albert', 'Clarence', 'George', 'Norman'],
+  DE: ['Bruno', 'Hermann', 'Konrad', 'Wilhelm', 'Georg', 'Walter', 'Fritz', 'Helmut', 'Rudolf', 'Hans', 'Willi', 'Albert', 'Heinz', 'Ludwig', 'Richard', 'Ernst', 'Dieter', 'Manfred', 'Johann', 'Werner', 'Kurt', 'Siegfried', 'Max', 'Otto', 'Horst', 'Erich', 'Gerhard', 'Heinrich', 'Friedrich', 'Alfred', 'Paul', 'Herbert', 'Gustav', 'Günter', 'Bernhard', 'Karl', 'Joachim', 'Emil', 'Klaus', 'Josef', 'Rolf', 'Franz', 'Wolfgang'],
+};
 export function soldierName(card) {
   if (!card?.id || card.type === 'FogOfWar') return '';
   const i = +String(card.id).replace(/\D/g, '');
   if (!Number.isFinite(i)) return '';
-  const names = SURNAMES[card.side];
-  return names[(i * 7 + 3) % names.length];
+  const names = SURNAMES[card.side], first = FIRST[card.side];
+  return `${first[(i * 11 + 5) % first.length]} ${names[(i * 7 + 3) % names.length]}`;
 }
 
 export function cardFace(card, cls = '') {
