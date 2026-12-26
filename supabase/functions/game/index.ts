@@ -99,7 +99,7 @@ function turnAlerts(game: any, before: any, after: any, actorId: string) {
     const oppName = (side === 'US' ? game.de_name : game.us_name) || SIDE_LABEL[side === 'US' ? 'DE' : 'US'];
     const url = `./#game/${game.id}`;
     if (after.winner && !before.winner) {
-      jobs.push(pushTo(uid, { title: after.winner === side ? 'Victory!' : 'Defeat', body: `${after.winReason || ''} Game ${game.code}.`.trim(), url, tag: 'game-' + game.id }));
+      jobs.push(pushTo(uid, { title: after.winner === side ? 'Undaunted: victory!' : 'Undaunted: defeat', body: `${after.winReason || ''} Against ${oppName}.`.trim(), url, tag: 'game-' + game.id }));
     } else if (needsMove(after, side) && !needsMove(before, side)) {
       const body = after.phase === 'bid'
         ? `Round ${after.round}: choose your initiative card against ${oppName}.`
