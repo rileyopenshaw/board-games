@@ -100,17 +100,17 @@ export function actionGrid(card) {
 // Every soldier card carries the name of the man on it, like the printed cards. These names are made
 // up for this site; each card in a deck gets its own, and keeps it for the whole battle.
 const SURNAMES = {
-  US: ['Anderson', 'Lewis', 'Olson', 'Nelson', 'Ryan', 'Doyle', 'Mitchell', 'Johansen', 'Campbell', 'Cohen', 'O\'Brien', 'Hall', 'Esposito', 'Thompson', 'Miller', 'Carter', 'Davis', 'Baker', 'Martin', 'Allen', 'Hughes', 'Kowalski', 'Walker', 'Wisniewski', 'Lombardi', 'Romano', 'White', 'Reilly', 'Young', 'Murphy', 'Mancini', 'Turner', 'Clark', 'Sullivan', 'Smith', 'Wilson', 'Moore', 'Peterson', 'Russo', 'Kelly', 'Brown', 'Novak', 'Schultz', 'Taylor', 'Jackson', 'Harris', 'Johnson'],
-  DE: ['Jung', 'Köhler', 'Weber', 'Meyer', 'Keller', 'Peters', 'Braun', 'Hahn', 'Winkler', 'Hofmann', 'Koch', 'Kaiser', 'Hartmann', 'Lang', 'Herrmann', 'Berger', 'Möller', 'Friedrich', 'Günther', 'Lehmann', 'Schneider', 'Fischer', 'Schulz', 'Vogel', 'Klein', 'Werner', 'König', 'Huber', 'Neumann', 'Richter', 'Becker', 'Krause', 'Fuchs', 'Krüger', 'Müller', 'Walter', 'Lange', 'Zimmermann', 'Wagner', 'Schmidt', 'Schwarz', 'Wolf', 'Frank', 'Hoffmann', 'Schröder', 'Scholz', 'Weiß'],
+  US: ['Kennedy', 'Gallagher', 'Collins', 'Bianchi', 'Kaminski', 'Larson', 'Goldberg', 'Morgan', 'Cooper', 'Stewart', 'Parker', 'Bell', 'Anderson', 'Lewis', 'Olson', 'Nelson', 'Ryan', 'Doyle', 'Mitchell', 'Johansen', 'Campbell', 'Cohen', 'O\'Brien', 'Hall', 'Esposito', 'Thompson', 'Miller', 'Carter', 'Davis', 'Baker', 'Martin', 'Allen', 'Hughes', 'Kowalski', 'Walker', 'Wisniewski', 'Lombardi', 'Romano', 'White', 'Reilly', 'Young', 'Murphy', 'Mancini', 'Turner', 'Clark', 'Sullivan', 'Smith', 'Wilson', 'Moore', 'Peterson', 'Russo', 'Kelly', 'Brown', 'Novak', 'Schultz', 'Taylor', 'Jackson', 'Harris', 'Johnson'],
+  DE: ['Schmitt', 'Schäfer', 'Bauer', 'Roth', 'Beck', 'Lorenz', 'Baumann', 'Sommer', 'Graf', 'Ziegler', 'Kuhn', 'Pohl', 'Jung', 'Köhler', 'Weber', 'Meyer', 'Keller', 'Peters', 'Braun', 'Hahn', 'Winkler', 'Hofmann', 'Koch', 'Kaiser', 'Hartmann', 'Lang', 'Herrmann', 'Berger', 'Möller', 'Friedrich', 'Günther', 'Lehmann', 'Schneider', 'Fischer', 'Schulz', 'Vogel', 'Klein', 'Werner', 'König', 'Huber', 'Neumann', 'Richter', 'Becker', 'Krause', 'Fuchs', 'Krüger', 'Müller', 'Walter', 'Lange', 'Zimmermann', 'Wagner', 'Schmidt', 'Schwarz', 'Wolf', 'Frank', 'Hoffmann', 'Schröder', 'Scholz', 'Weiß'],
 };
 // First names that fit each family name's background (an Italian first name with an Italian surname).
 const US_ROOTS = {
-  irish: ["O'Brien", 'Murphy', 'Sullivan', 'Kelly', 'Ryan', 'Doyle', 'Reilly', 'Hughes'],
-  italian: ['Russo', 'Esposito', 'Romano', 'Mancini', 'Lombardi'],
-  polish: ['Kowalski', 'Novak', 'Wisniewski'],
-  scandinavian: ['Olson', 'Anderson', 'Peterson', 'Johansen', 'Nelson'],
+  irish: ['Kennedy', 'Gallagher', 'Collins', "O'Brien", 'Murphy', 'Sullivan', 'Kelly', 'Ryan', 'Doyle', 'Reilly', 'Hughes'],
+  italian: ['Bianchi', 'Russo', 'Esposito', 'Romano', 'Mancini', 'Lombardi'],
+  polish: ['Kaminski', 'Kowalski', 'Novak', 'Wisniewski'],
+  scandinavian: ['Larson', 'Olson', 'Anderson', 'Peterson', 'Johansen', 'Nelson'],
   german: ['Schultz'],
-  jewish: ['Cohen'],
+  jewish: ['Cohen', 'Goldberg'],
 };
 const US_FIRST = {
   irish: ['Patrick', 'Francis', 'Thomas', 'Michael', 'John', 'James', 'Joseph', 'Daniel', 'Edward', 'Kevin', 'Martin'],
@@ -121,7 +121,7 @@ const US_FIRST = {
   jewish: ['Irving', 'Morris', 'Sidney', 'Abraham', 'Samuel', 'Max', 'Harry', 'Sol', 'Benjamin', 'Isadore', 'Nathan'],
   other: ['James', 'Robert', 'Harold', 'William', 'Charles', 'George', 'Richard', 'Donald', 'Raymond', 'Ralph', 'Howard', 'Earl', 'Roy', 'Clarence', 'Kenneth', 'Lloyd', 'Eugene', 'Norman', 'Jack', 'Arthur', 'Lawrence', 'Herbert', 'Paul'],
 };
-const DE_FIRST = ['Bruno', 'Hermann', 'Konrad', 'Wilhelm', 'Georg', 'Walter', 'Fritz', 'Helmut', 'Rudolf', 'Hans', 'Willi', 'Albert', 'Heinz', 'Ludwig', 'Richard', 'Ernst', 'Dieter', 'Manfred', 'Johann', 'Werner', 'Kurt', 'Siegfried', 'Max', 'Otto', 'Horst', 'Erich', 'Gerhard', 'Heinrich', 'Friedrich', 'Alfred', 'Paul', 'Herbert', 'Gustav', 'Günter', 'Bernhard', 'Karl', 'Joachim', 'Emil', 'Klaus', 'Josef', 'Rolf', 'Franz', 'Wolfgang'];
+const DE_FIRST = ['Bruno', 'Hermann', 'Konrad', 'Wilhelm', 'Georg', 'Ewald', 'Fritz', 'Helmut', 'Rudolf', 'Hans', 'Willi', 'Albert', 'Heinz', 'Ludwig', 'Richard', 'Ernst', 'Dieter', 'Manfred', 'Johann', 'Lothar', 'Kurt', 'Siegfried', 'Max', 'Otto', 'Horst', 'Erich', 'Gerhard', 'Heinrich', 'Reinhold', 'Alfred', 'Paul', 'Herbert', 'Gustav', 'Günter', 'Bernhard', 'Karl', 'Joachim', 'Emil', 'Klaus', 'Josef', 'Rolf', 'Franz', 'Wolfgang'];
 export function soldierName(card) {
   if (!card?.id || card.type === 'FogOfWar') return '';
   const i = +String(card.id).replace(/\D/g, '');
