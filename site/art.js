@@ -109,16 +109,12 @@ const SURNAMES = {
     'Lorenz', 'Maier', 'Möller', 'Neumann', 'Otto', 'Pohl', 'Richter', 'Roth', 'Sauer', 'Schmitt', 'Schulz', 'Schwarz', 'Seidel',
     'Sommer', 'Stein', 'Vogel', 'Wagner', 'Weber', 'Winkler', 'Wolf', 'Ziegler'],
 };
-const RANKS = {
-  US: { PlatoonSergeant: ['SSgt.'], PlatoonGuide: ['Sgt.'], SquadLeader: ['Sgt.'], unit: ['Pvt.', 'Pvt.', 'PFC', 'PFC', 'Cpl.'] },
-  DE: { PlatoonSergeant: ['Fw.'], PlatoonGuide: ['Uffz.'], SquadLeader: ['Uffz.'], unit: ['Schtz.', 'Schtz.', 'Gefr.', 'Gefr.', 'Ogefr.'] },
-};
 export function soldierName(card) {
   if (!card?.id || card.type === 'FogOfWar') return '';
   const i = +String(card.id).replace(/\D/g, '');
   if (!Number.isFinite(i)) return '';
-  const names = SURNAMES[card.side], ranks = RANKS[card.side][card.type] || RANKS[card.side].unit;
-  return `${ranks[(i * 3 + 1) % ranks.length]} ${names[(i * 7 + 3) % names.length]}`;
+  const names = SURNAMES[card.side];
+  return names[(i * 7 + 3) % names.length];
 }
 
 export function cardFace(card, cls = '') {
