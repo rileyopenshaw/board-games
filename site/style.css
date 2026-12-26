@@ -1010,3 +1010,15 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 /* The soldier's name, printed on the picture like the real cards. */
 .card .artw { position: relative; }
 .card .nm { position: absolute; right: 0; bottom: 1px; font: italic 10px/1.2 Georgia, 'Times New Roman', serif; color: #3a3428; background: rgba(255, 253, 247, .78); padding: 0 4px; border-radius: 3px; white-space: nowrap; max-width: 94%; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }
+
+/* Smaller dice window, so more of the map stays in view. */
+.diceov.rollov .dicebox { padding: 6px 12px 8px; border-radius: 12px; }
+.diceov.rollov .dicerow { gap: 8px; }
+.diceov.rollov .dwrap { width: 44px; height: 47px; }
+.diceov.rollov .diceneed { font-size: 13px; }
+.diceov.rollov .diceres { font-size: 40px; -webkit-text-stroke: 1.5px #fff; }
+.diceov.rollov .diceres small { font-size: 14px; }
+.diceov.rollov .diceok { margin-top: 6px; min-width: 100px; padding: 6px 12px; font-size: 14px; }
+.diceov.rollov.multi .drow { min-width: 64px; }
+.diceov.rollov .dname, .diceov.rollov .dneed { font-size: 11px; }
+.diceov.rollov .dres { font-size: 14px; min-height: 18px; }

@@ -3520,6 +3520,11 @@ function showDice(es, { after } = {}) {
         res.innerHTML = e.hit ? `Hit!${e.kind === 'suppress' ? '<small>Suppressed</small>' : gone(e) ? '<small>Unit wiped out</small>' : ''}` : 'Miss';
         res.className = 'diceres show ' + (e.hit ? 'hit' : 'miss');
       }
+      // Your opponent's dice, live or in a replay, clear by themselves: no Continue to press.
+      if (!play.recap && (play.watch || (es[0].side && es[0].side !== current.view.you))) {
+        closeT = setTimeout(close, 1400);
+        return;
+      }
       if (play.recap) {
         // In a catch-up the result stays up, and Next is all it takes to move on.
         closeT = setTimeout(() => {
