@@ -1012,6 +1012,9 @@ function tableNow(v) {
 function takeOut(list, id, at) {
   let i = at != null && list[at] && list[at].id === id ? at : list.findIndex((c) => c.id === id);
   if (i < 0) i = list.findIndex((c) => c.id === null);
+  // An opponent's secret draw has no id, so which card left their deck (or which card was drawn) can
+  // be guessed wrong. Keep the counts right anyway: take the card at its place, else the last one.
+  if (i < 0) i = at != null && list[at] ? at : list.length - 1;
   if (i >= 0) list.splice(i, 1);
 }
 function applyMove(T, m) {
@@ -2588,7 +2591,11 @@ function diceAverages(v) {
 function diceReport(v) {
   const t = diceAverages(v);
   const cell = (s) => `<div class="vdie ${s}"><b>${t[s].n ? (t[s].sum / t[s].n).toFixed(1) : 'none'}</b><span>${esc(SIDE_LABEL[s])}, ${t[s].n} ${t[s].n === 1 ? 'die' : 'dice'}</span></div>`;
-  return `<div class="vdice"><div class="vdlabel">Average die roll</div><div class="vdrow">${cell('US')}${cell('DE')}</div></div>`;
+  const S = v.shots || E.shotStats(v.log);
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const shot = (s) => { const k = S[s]; return `<div class="vdie ${s}"><b>${k.n ? pct(k.hits / k.n) : 'none'}</b><span>${esc(SIDE_LABEL[s])}, ${k.n ? `${k.hits} of ${k.n} hit, odds ${pct(k.exp / k.n)}` : 'no attacks'}</span></div>`; };
+  return `<div class="vdice"><div class="vdlabel">Average die roll</div><div class="vdrow">${cell('US')}${cell('DE')}</div>
+    <div class="vdlabel">Hit rate against the odds</div><div class="vdrow">${shot('US')}${shot('DE')}</div></div>`;
 }
 
 function showVictory() {
@@ -2804,7 +2811,8 @@ async function playEntry(l, sibs = []) {
   play.instant = mine && !play.recap;
   if (play.table) {
     // Their hand is face up while they are taking their turn, face down for a reveal or a deal.
-    if (!isShuffle(l)) play.oppOpen = play.watch || (l.side === E.other(v.you) && !l.reveal && !isDeal(l));
+    // Their initiative bid is not part of their turn: the hand stays face down.
+    if (!isShuffle(l)) play.oppOpen = play.watch || (l.side === E.other(v.you) && !l.reveal && !isDeal(l) && !/initiative card\.$/.test(l.text));
     // A reshuffle in the middle of a new round's deal carries the cards drawn before it: keep them face down.
     else if ((play.all || []).some((x) => x.q === l.q && x.n > l.n && isDeal(x))) play.oppOpen = play.watch;
     play.table = tableAt(v, l.n);

@@ -853,6 +853,28 @@ function doAction(state, side, card, unit, cmd, actDef, X, rng) {
   }
 }
 
+// A card your opponent draws is secret: in your copy of the log, their draws say only that a card
+// went from their deck to their hand, never which one.
+function secretLog(log, side) {
+  return log.map((l) => {
+    if (!l.mv || !l.mv.some((m) => m.s !== side && m.f === 'deck' && m.t === 'hand')) return l;
+    return { ...l, mv: l.mv.map((m) => (m.s !== side && m.f === 'deck' && m.t === 'hand' ? { s: m.s, f: m.f, t: m.t, c: null } : m)) };
+  });
+}
+// Each side's attacks (attack, suppress and blast): how many there were, how many hit, and how many
+// hits the odds promised (each die hits on a 0 or on the number needed or more).
+export function shotStats(log) {
+  const t = { US: { n: 0, hits: 0, exp: 0 }, DE: { n: 0, hits: 0, exp: 0 } };
+  for (const l of log) {
+    if (!l.dice || l.need == null || !t[l.side]) continue;
+    const p = (1 + Math.max(0, 10 - Math.max(1, l.need))) / 10;
+    t[l.side].n++;
+    if (l.hit) t[l.side].hits++;
+    t[l.side].exp += 1 - Math.pow(1 - Math.min(1, p), l.dice.length);
+  }
+  return t;
+}
+
 export function viewFor(state, side) {
   const opp = other(side);
   const me = state.players[side];
@@ -884,6 +906,7 @@ export function viewFor(state, side) {
       : null,
     points: { US: objectivePoints(state, 'US'), DE: objectivePoints(state, 'DE') },
     dice: state.dice || null,
+    shots: shotStats(state.log),
     me: {
       hand: pub(me.hand),
       play: pub(me.play),
@@ -904,6 +927,6 @@ export function viewFor(state, side) {
       removedCount: them.removed.length,
       deckCount: them.deck.length,
     },
-    log: state.log.slice(-120),
+    log: secretLog(state.log.slice(-120), side),
   };
 }

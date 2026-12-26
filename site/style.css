@@ -1005,3 +1005,4 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 /* Dice step aside while an attack animation plays over the map. */
 .diceov.rollov .dicebox { transition: opacity .22s ease, transform .22s ease; }
 .diceov.rollov.aside .dicebox { opacity: 0; transform: translateY(24px) scale(.94); pointer-events: none; }
+.victory .vdrow + .vdlabel { margin-top: 12px; }
