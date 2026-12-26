@@ -100,14 +100,8 @@ export function actionGrid(card) {
 // Every soldier card carries the name of the man on it, like the printed cards. These names are made
 // up for this site; each card in a deck gets its own, and keeps it for the whole battle.
 const SURNAMES = {
-  US: ['Abernathy', 'Baker', 'Bellamy', 'Brennan', 'Caruso', 'Castillo', 'Collins', 'Daugherty', 'DeLuca', 'Dunbar', 'Ellis', 'Fitzgerald',
-    'Gallagher', 'Garza', 'Hale', 'Hendricks', 'Hollis', 'Jablonski', 'Jennings', 'Kaminski', 'Keller', 'Kowalski', 'Landry', 'Lowell',
-    'Maddox', 'McAllister', 'Moreno', 'Novak', 'O\'Rourke', 'Pearson', 'Petrakis', 'Quinlan', 'Ramsey', 'Reyes', 'Rinaldi', 'Sanders',
-    'Schaefer', 'Sorensen', 'Sullivan', 'Tate', 'Thibodeaux', 'Vance', 'Walsh', 'Whitaker', 'Yates', 'Zielinski', 'Hartley'],
-  DE: ['Albrecht', 'Bauer', 'Becker', 'Brandt', 'Dietrich', 'Eckert', 'Engel', 'Falk', 'Fischer', 'Frank', 'Graf', 'Haas', 'Hahn',
-    'Hartmann', 'Heinrich', 'Hoffmann', 'Jäger', 'Kaiser', 'Keller', 'Klein', 'Koch', 'König', 'Krause', 'Kühn', 'Lang', 'Lehmann',
-    'Lorenz', 'Maier', 'Möller', 'Neumann', 'Otto', 'Pohl', 'Richter', 'Roth', 'Sauer', 'Schmitt', 'Schulz', 'Schwarz', 'Seidel',
-    'Sommer', 'Stein', 'Vogel', 'Wagner', 'Weber', 'Winkler', 'Wolf', 'Ziegler'],
+  US: ['Anderson', 'Lewis', 'Olson', 'Nelson', 'Ryan', 'Doyle', 'Mitchell', 'Johansen', 'Campbell', 'Cohen', 'O\'Brien', 'Hall', 'Esposito', 'Thompson', 'Miller', 'Carter', 'Davis', 'Baker', 'Martin', 'Allen', 'Hughes', 'Kowalski', 'Walker', 'Wisniewski', 'Lombardi', 'Romano', 'White', 'Reilly', 'Young', 'Murphy', 'Mancini', 'Turner', 'Clark', 'Sullivan', 'Smith', 'Wilson', 'Moore', 'Peterson', 'Russo', 'Kelly', 'Brown', 'Novak', 'Schultz', 'Taylor', 'Jackson', 'Harris', 'Johnson'],
+  DE: ['Jung', 'Köhler', 'Weber', 'Meyer', 'Keller', 'Peters', 'Braun', 'Hahn', 'Winkler', 'Hofmann', 'Koch', 'Kaiser', 'Hartmann', 'Lang', 'Herrmann', 'Berger', 'Möller', 'Friedrich', 'Günther', 'Lehmann', 'Schneider', 'Fischer', 'Schulz', 'Vogel', 'Klein', 'Werner', 'König', 'Huber', 'Neumann', 'Richter', 'Becker', 'Krause', 'Fuchs', 'Krüger', 'Müller', 'Walter', 'Lange', 'Zimmermann', 'Wagner', 'Schmidt', 'Schwarz', 'Wolf', 'Frank', 'Hoffmann', 'Schröder', 'Scholz', 'Weiß'],
 };
 export function soldierName(card) {
   if (!card?.id || card.type === 'FogOfWar') return '';
