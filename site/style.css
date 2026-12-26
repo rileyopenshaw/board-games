@@ -1006,3 +1006,7 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .diceov.rollov .dicebox { transition: opacity .22s ease, transform .22s ease; }
 .diceov.rollov.aside .dicebox { opacity: 0; transform: translateY(24px) scale(.94); pointer-events: none; }
 .victory .vdrow + .vdlabel { margin-top: 12px; }
+
+/* The soldier's name, printed on the picture like the real cards. */
+.card .artw { position: relative; }
+.card .nm { position: absolute; right: 0; bottom: 1px; font: italic 10px/1.2 Georgia, 'Times New Roman', serif; color: #3a3428; background: rgba(255, 253, 247, .78); padding: 0 4px; border-radius: 3px; white-space: nowrap; max-width: 78%; overflow: hidden; text-overflow: ellipsis; pointer-events: none; }

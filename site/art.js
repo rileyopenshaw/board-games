@@ -97,11 +97,36 @@ export function actionGrid(card) {
   return `<div class="acts g${acts.length}">${acts.map((a) => `<span>${ACTION_NAME[a.k]}${a.x ? ' ' + NUM(a.x) : ''}${a.squad && card.squad ? ' ' + `<b class="sqi sq${card.squad}">${card.squad}</b>` : ''}</span>`).join('')}</div>`;
 }
 
+// Every soldier card carries the name of the man on it, like the printed cards. These names are made
+// up for this site; each card in a deck gets its own, and keeps it for the whole battle.
+const SURNAMES = {
+  US: ['Abernathy', 'Baker', 'Bellamy', 'Brennan', 'Caruso', 'Castillo', 'Collins', 'Daugherty', 'DeLuca', 'Dunbar', 'Ellis', 'Fitzgerald',
+    'Gallagher', 'Garza', 'Hale', 'Hendricks', 'Hollis', 'Jablonski', 'Jennings', 'Kaminski', 'Keller', 'Kowalski', 'Landry', 'Lowell',
+    'Maddox', 'McAllister', 'Moreno', 'Novak', 'O\'Rourke', 'Pearson', 'Petrakis', 'Quinlan', 'Ramsey', 'Reyes', 'Rinaldi', 'Sanders',
+    'Schaefer', 'Sorensen', 'Sullivan', 'Tate', 'Thibodeaux', 'Vance', 'Walsh', 'Whitaker', 'Yates', 'Zielinski', 'Hartley'],
+  DE: ['Albrecht', 'Bauer', 'Becker', 'Brandt', 'Dietrich', 'Eckert', 'Engel', 'Falk', 'Fischer', 'Frank', 'Graf', 'Haas', 'Hahn',
+    'Hartmann', 'Heinrich', 'Hoffmann', 'Jäger', 'Kaiser', 'Keller', 'Klein', 'Koch', 'König', 'Krause', 'Kühn', 'Lang', 'Lehmann',
+    'Lorenz', 'Maier', 'Möller', 'Neumann', 'Otto', 'Pohl', 'Richter', 'Roth', 'Sauer', 'Schmitt', 'Schulz', 'Schwarz', 'Seidel',
+    'Sommer', 'Stein', 'Vogel', 'Wagner', 'Weber', 'Winkler', 'Wolf', 'Ziegler'],
+};
+const RANKS = {
+  US: { PlatoonSergeant: ['SSgt.'], PlatoonGuide: ['Sgt.'], SquadLeader: ['Sgt.'], unit: ['Pvt.', 'Pvt.', 'PFC', 'PFC', 'Cpl.'] },
+  DE: { PlatoonSergeant: ['Fw.'], PlatoonGuide: ['Uffz.'], SquadLeader: ['Uffz.'], unit: ['Schtz.', 'Schtz.', 'Gefr.', 'Gefr.', 'Ogefr.'] },
+};
+export function soldierName(card) {
+  if (!card?.id || card.type === 'FogOfWar') return '';
+  const i = +String(card.id).replace(/\D/g, '');
+  if (!Number.isFinite(i)) return '';
+  const names = SURNAMES[card.side], ranks = RANKS[card.side][card.type] || RANKS[card.side].unit;
+  return `${ranks[(i * 3 + 1) % ranks.length]} ${names[(i * 7 + 3) % names.length]}`;
+}
+
 export function cardFace(card, cls = '') {
   const t = CARD_TYPES[card.type];
+  const nm = soldierName(card);
   return `<div class="card ${card.side} ${card.type === 'FogOfWar' ? 'fog' : ''} ${cls}" data-card="${card.id}">
     <div class="init">${t.init}</div>${card.squad ? `<div class="sq sq${card.squad}">${card.squad}</div>` : ''}
-    ${cardArt(card)}
+    <div class="artw">${cardArt(card)}${nm ? `<i class="nm">${nm}</i>` : ''}</div>
     <div class="t">${t.name}</div>${actionGrid(card)}</div>`;
 }
 
