@@ -103,16 +103,35 @@ const SURNAMES = {
   US: ['Anderson', 'Lewis', 'Olson', 'Nelson', 'Ryan', 'Doyle', 'Mitchell', 'Johansen', 'Campbell', 'Cohen', 'O\'Brien', 'Hall', 'Esposito', 'Thompson', 'Miller', 'Carter', 'Davis', 'Baker', 'Martin', 'Allen', 'Hughes', 'Kowalski', 'Walker', 'Wisniewski', 'Lombardi', 'Romano', 'White', 'Reilly', 'Young', 'Murphy', 'Mancini', 'Turner', 'Clark', 'Sullivan', 'Smith', 'Wilson', 'Moore', 'Peterson', 'Russo', 'Kelly', 'Brown', 'Novak', 'Schultz', 'Taylor', 'Jackson', 'Harris', 'Johnson'],
   DE: ['Jung', 'Köhler', 'Weber', 'Meyer', 'Keller', 'Peters', 'Braun', 'Hahn', 'Winkler', 'Hofmann', 'Koch', 'Kaiser', 'Hartmann', 'Lang', 'Herrmann', 'Berger', 'Möller', 'Friedrich', 'Günther', 'Lehmann', 'Schneider', 'Fischer', 'Schulz', 'Vogel', 'Klein', 'Werner', 'König', 'Huber', 'Neumann', 'Richter', 'Becker', 'Krause', 'Fuchs', 'Krüger', 'Müller', 'Walter', 'Lange', 'Zimmermann', 'Wagner', 'Schmidt', 'Schwarz', 'Wolf', 'Frank', 'Hoffmann', 'Schröder', 'Scholz', 'Weiß'],
 };
-const FIRST = {
-  US: ['Herbert', 'Lawrence', 'Theodore', 'Elmer', 'Arthur', 'Harold', 'Bernard', 'Howard', 'Raymond', 'Edward', 'Charles', 'Roy', 'Walter', 'Dominic', 'Francis', 'Richard', 'Fred', 'Vincent', 'Frank', 'Carl', 'Henry', 'Leonard', 'William', 'Ralph', 'Stanley', 'Lloyd', 'Paul', 'Kenneth', 'Joseph', 'Earl', 'Donald', 'Jack', 'Robert', 'Eugene', 'Louis', 'Anthony', 'Thomas', 'James', 'John', 'Albert', 'Clarence', 'George', 'Norman'],
-  DE: ['Bruno', 'Hermann', 'Konrad', 'Wilhelm', 'Georg', 'Walter', 'Fritz', 'Helmut', 'Rudolf', 'Hans', 'Willi', 'Albert', 'Heinz', 'Ludwig', 'Richard', 'Ernst', 'Dieter', 'Manfred', 'Johann', 'Werner', 'Kurt', 'Siegfried', 'Max', 'Otto', 'Horst', 'Erich', 'Gerhard', 'Heinrich', 'Friedrich', 'Alfred', 'Paul', 'Herbert', 'Gustav', 'Günter', 'Bernhard', 'Karl', 'Joachim', 'Emil', 'Klaus', 'Josef', 'Rolf', 'Franz', 'Wolfgang'],
+// First names that fit each family name's background (an Italian first name with an Italian surname).
+const US_ROOTS = {
+  irish: ["O'Brien", 'Murphy', 'Sullivan', 'Kelly', 'Ryan', 'Doyle', 'Reilly', 'Hughes'],
+  italian: ['Russo', 'Esposito', 'Romano', 'Mancini', 'Lombardi'],
+  polish: ['Kowalski', 'Novak', 'Wisniewski'],
+  scandinavian: ['Olson', 'Anderson', 'Peterson', 'Johansen', 'Nelson'],
+  german: ['Schultz'],
+  jewish: ['Cohen'],
 };
+const US_FIRST = {
+  irish: ['Patrick', 'Francis', 'Thomas', 'Michael', 'John', 'James', 'Joseph', 'Daniel', 'Edward', 'Kevin', 'Martin'],
+  italian: ['Anthony', 'Salvatore', 'Dominic', 'Vincent', 'Joseph', 'Frank', 'Carmine', 'Angelo', 'Louis', 'Sal', 'Rocco'],
+  polish: ['Stanley', 'Casimir', 'Walter', 'Edward', 'Joseph', 'Chester', 'Frank', 'Henry', 'Thaddeus', 'Leon', 'Stephen'],
+  scandinavian: ['Lars', 'Nils', 'Carl', 'Erik', 'Gunnar', 'Arne', 'Oscar', 'Elmer', 'Leonard', 'Harold', 'Olaf'],
+  german: ['Henry', 'Carl', 'Fred', 'Walter', 'Otto', 'Herman', 'Albert', 'Ernest', 'Frederick', 'Gus', 'William'],
+  jewish: ['Irving', 'Morris', 'Sidney', 'Abraham', 'Samuel', 'Max', 'Harry', 'Sol', 'Benjamin', 'Isadore', 'Nathan'],
+  other: ['James', 'Robert', 'Harold', 'William', 'Charles', 'George', 'Richard', 'Donald', 'Raymond', 'Ralph', 'Howard', 'Earl', 'Roy', 'Clarence', 'Kenneth', 'Lloyd', 'Eugene', 'Norman', 'Jack', 'Arthur', 'Lawrence', 'Herbert', 'Paul'],
+};
+const DE_FIRST = ['Bruno', 'Hermann', 'Konrad', 'Wilhelm', 'Georg', 'Walter', 'Fritz', 'Helmut', 'Rudolf', 'Hans', 'Willi', 'Albert', 'Heinz', 'Ludwig', 'Richard', 'Ernst', 'Dieter', 'Manfred', 'Johann', 'Werner', 'Kurt', 'Siegfried', 'Max', 'Otto', 'Horst', 'Erich', 'Gerhard', 'Heinrich', 'Friedrich', 'Alfred', 'Paul', 'Herbert', 'Gustav', 'Günter', 'Bernhard', 'Karl', 'Joachim', 'Emil', 'Klaus', 'Josef', 'Rolf', 'Franz', 'Wolfgang'];
 export function soldierName(card) {
   if (!card?.id || card.type === 'FogOfWar') return '';
   const i = +String(card.id).replace(/\D/g, '');
   if (!Number.isFinite(i)) return '';
-  const names = SURNAMES[card.side], first = FIRST[card.side];
-  return `${first[(i * 11 + 5) % first.length]} ${names[(i * 7 + 3) % names.length]}`;
+  const last = SURNAMES[card.side][(i * 7 + 3) % SURNAMES[card.side].length];
+  const root = card.side === 'US' ? Object.keys(US_ROOTS).find((k) => US_ROOTS[k].includes(last)) || 'other' : null;
+  const first = card.side === 'US' ? US_FIRST[root] : DE_FIRST;
+  let h = 0;
+  for (const ch of last) h = (h * 31 + ch.charCodeAt(0)) % 9973; // the surname mixes in, so a background's names don't repeat
+  return `${first[(i * 11 + 5 + h) % first.length]} ${last}`;
 }
 
 export function cardFace(card, cls = '') {
