@@ -1815,9 +1815,13 @@ const ZOOMS = [1, 1.7, 2.5];
 const SIDE_SCROLLERS = ['#hand', '.hand.opp', '#board', '.iplay', '.blineup', '.zone.mine .playrow', '.zone.them .playrow'];
 
 // The battle log, one fold per round (newest round on top, entries in the order they happened).
+// Bookkeeping that tells you nothing about the battle stays out of the log: bids being placed or
+// changed, actions taken back, decks reshuffling and the start-of-round draw.
+const LOG_NOISE = /initiative card\.$|took back their last action\.$|shuffled their discard pile|^Round \d+ begins/;
 function logRounds(v) {
   const rounds = new Map();
   for (const l of v.log) {
+    if (LOG_NOISE.test(l.text)) continue;
     if (!rounds.has(l.round)) rounds.set(l.round, []);
     rounds.get(l.round).push(l);
   }
