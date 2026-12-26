@@ -464,6 +464,18 @@ function resolveBids(state) {
   state.active = state.initiative;
 }
 
+// A turn ends by itself once the player has nothing left to do: no card they could play (only Fog of
+// War, or none at all) and nothing they could take back. Several turns can end this way in a row.
+function autoEndTurns(state, rng) {
+  for (let guard = 0; guard < 4; guard++) {
+    if (state.winner || state.phase !== 'turn' || !state.active) return;
+    const p = state.players[state.active];
+    if (p.hand.some((id) => state.cards[id].type !== 'FogOfWar') || (state.undo && state.undo.length)) return;
+    endTurn(state, state.active, rng);
+    state.seq++;
+  }
+}
+
 function endTurn(state, side, rng) {
   const p = state.players[side];
   while (p.hand.length) moveCard(state, side, p.hand[0], 'hand', 'discard', 0);
@@ -599,7 +611,9 @@ function resolveAttack(state, side, kind, dice, attacker, target, rng) {
 export function applyCommand(state, side, cmd, rng = Math.random) {
   state.moves = [];
   try {
-    return applyCommandInner(state, side, cmd, rng);
+    applyCommandInner(state, side, cmd, rng);
+    autoEndTurns(state, rng);
+    return state;
   } finally {
     attachMoves(state);
     delete state.moves;
