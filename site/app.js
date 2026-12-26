@@ -1816,8 +1816,8 @@ const SIDE_SCROLLERS = ['#hand', '.hand.opp', '#board', '.iplay', '.blineup', '.
 
 // The battle log, one fold per round (newest round on top, entries in the order they happened).
 // Bookkeeping that tells you nothing about the battle stays out of the log: bids being placed or
-// changed, actions taken back, decks reshuffling and the start-of-round draw.
-const LOG_NOISE = /initiative card\.$|took back their last action\.$|shuffled their discard pile|^Round \d+ begins/;
+// changed, actions taken back, decks reshuffling, the start-of-round draw and the end of each turn.
+const LOG_NOISE = /initiative card\.$|took back their last action\.$|shuffled their discard pile|^Round \d+ begins| ended their turn\.$/;
 function logRounds(v) {
   const rounds = new Map();
   for (const l of v.log) {
