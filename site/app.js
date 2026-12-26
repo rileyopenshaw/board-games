@@ -1188,6 +1188,8 @@ function applyView(v) {
     return;
   }
   if (play.pendingFrom !== null) { fromN = Math.min(fromN, play.pendingFrom); recap = true; play.pendingFrom = null; }
+  // A catch-up never goes back past the last thing you did (say you last played on another device).
+  if (recap && !current.solo) fromN = Math.max(fromN, ...v.log.filter((l) => played(v, l)).map((l) => l.n));
   lsSet(SEEN_KEY(gid, current.solo ? v.you : null), maxN);
 
   const fresh = v.log.filter((l) => l.n > fromN).sort((a, b) => a.n - b.n);
@@ -1240,14 +1242,19 @@ function rememberRange(v, entries) {
   const gid = current.game.id;
   const from = entries[0].n - 1, to = entries[entries.length - 1].n;
   const old = lsGet(RANGE_KEY(gid));
-  const mineBetween = old && v.log.some((l) => l.side === v.you && l.n > old.to && l.n <= from && !/initiative card\./.test(l.text));
+  const mineBetween = old && v.log.some((l) => played(v, l) && l.n > old.to && l.n <= from);
   const merged = old && !mineBetween && from >= old.from && from <= old.to + 50 ? { from: old.from, to } : { from, to };
   lsSet(RANGE_KEY(gid), merged);
 }
 
+// Something you did yourself (an initiative bid counts; a deck reshuffling on its own does not).
+const played = (v, l) => l.side === v.you && !isShuffle(l);
 function replayRange(v) {
-  const r = lsGet(RANGE_KEY(current.game.id));
+  let r = lsGet(RANGE_KEY(current.game.id));
   if (!r || !v.log.length) return null;
+  // Never replay anything from before the last thing you did.
+  const mine = Math.max(-1, ...v.log.filter((l) => played(v, l) && l.n <= r.to).map((l) => l.n));
+  if (mine > r.from) r = { from: mine, to: r.to };
   const minN = Math.min(...v.log.map((l) => l.n));
   if (r.from < minN - 1) return null;
   return v.log.some((l) => l.n > r.from && l.n <= r.to) ? r : null;
