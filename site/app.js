@@ -2618,6 +2618,10 @@ function showVictory() {
   const w = v.winner, l = E.other(w);
   const title = won ? 'Victory' : 'Defeat';
   const ink = A.SIDE_INK[w];
+  // A battle won because the other side withdrew says so plainly: the points did not decide it.
+  const quit = /withdrew/.test(v.winReason || '');
+  const gname = (sd) => (current.game && (sd === 'US' ? current.game.us_name : current.game.de_name)) || SIDE_LABEL[sd];
+  const reason = quit ? `${l === v.you && !current.solo ? 'You' : gname(l)} withdrew from the battle, so it ended before either side reached its target.` : v.winReason || '';
   const ov = document.createElement('div');
   ov.className = `victory ${won ? 'won' : 'lost'} ${w}`;
   ov.style.setProperty('--ink', ink);
@@ -2636,7 +2640,7 @@ function showVictory() {
         <path class="ribbon" d="M44 84 L36 112 L48 106 L54 116 L58 88 Z M76 84 L84 112 L72 106 L66 116 L62 88 Z"/></svg>
       <div class="vtitle">${letters}</div>
       <div class="vsub">${esc(SIDE_LABEL[w])} ${won && !current.solo ? '(you) ' : ''}takes ${esc(v.scenarioName)}</div>
-      <div class="vreason">${esc(v.winReason || '')}</div>
+      <div class="vreason${quit ? ' quit' : ''}">${esc(reason)}</div>
       <div class="vstats">
         <div class="vstat ${w}"><b>${v.points[w]}</b><span>${esc(SIDE_LABEL[w])} points</span></div>
         <div class="vstat"><b>${v.round}</b><span>Round${v.round > 1 ? 's' : ''} fought</span></div>

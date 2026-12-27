@@ -1022,3 +1022,5 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .diceov.rollov.multi .drow { min-width: 64px; }
 .diceov.rollov .dname, .diceov.rollov .dneed { font-size: 11px; }
 .diceov.rollov .dres { font-size: 14px; min-height: 18px; }
+
+.vreason.quit { font-size: 18px; font-weight: 600; color: #fff; }
