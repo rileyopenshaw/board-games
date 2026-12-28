@@ -2681,7 +2681,7 @@ function luckChart(timeline, gname) {
   for (let r = xs; r <= n; r += xs) xt.push(r);
   const last = pts[pts.length - 1];
   const held = (sd) => timeline.filter((p) => p.init === sd).length;
-  const svg = `<svg class="lchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Luck over the battle, in hits above or below the odds. ${esc(gname('US'))} ended at ${fmt(last.US)}, ${esc(gname('DE'))} at ${fmt(last.DE)}. Initiative: ${esc(gname('US'))} ${held('US')} rounds, ${esc(gname('DE'))} ${held('DE')}.">
+  const svg = `<svg class="lchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Hits above expected, by round. ${esc(gname('US'))} ended at ${fmt(last.US)}, ${esc(gname('DE'))} at ${fmt(last.DE)}. Initiative: ${esc(gname('US'))} ${held('US')} rounds, ${esc(gname('DE'))} ${held('DE')}.">
     ${ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? 'lzero' : 'lgrid'}"/><text x="${L - 6}" y="${y(v) + 5}" class="lyt">${v > 0 ? '+' : ''}${v}</text>`).join('')}
     ${tiles}
     ${xt.map((r) => `<text x="${x(r) - bw / 2}" y="${H - 8}" class="lxt">${r}</text>`).join('')}
@@ -2743,7 +2743,7 @@ async function showStats() {
     <button class="sclose" aria-label="Close">✕</button>
     <h3>Battle stats</h3>
     <p class="ssub">${esc(v.scenarioName || '')}, ${rounds} round${rounds === 1 ? '' : 's'}. ${esc(gname(v.winner))} won.</p>
-    <div class="sluck"><h4>Luck over the battle</h4>${chart.html}</div>
+    <div class="sluck"><h4>Hits above expected</h4>${chart.html}</div>
     <div class="shls">${hl('US')}${hl('DE')}</div>
     <table class="stab"><thead><tr><th>${esc(gname('US'))}</th><th></th><th>${esc(gname('DE'))}</th></tr></thead><tbody>
     ${sec('Shooting', [
@@ -2830,7 +2830,7 @@ function showVictory() {
         <div class="vstat"><b>${v.round}</b><span>Round${v.round > 1 ? 's' : ''} fought</span></div>
         <div class="vstat ${l}"><b>${v.points[l]}</b><span>${esc(SIDE_LABEL[l])} points</span></div>
       </div>
-      <div class="sluck vluck"><h4>Luck over the battle</h4><div class="vluckin"><p class="lwait">Loading…</p></div></div>
+      <div class="sluck vluck"><h4>Hits above expected</h4><div class="vluckin"><p class="lwait">Loading…</p></div></div>
       ${diceReport(v)}
       <div class="vbtns"><button class="btn vstatsb">Battle stats</button></div>
     </div>`;
