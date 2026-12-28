@@ -8,16 +8,25 @@ const PAPER = '#e9e4d2';
 let embId = 0;
 // The cross pattée (Iron Cross): black, flaring arms with curved sides, a white outline and a thin
 // black edge outside that.
-function crossPath(w) {
-  // w widens the shape for the outline layers; the arms end at 50 + w and flare to 23 + w.
-  const e = 50 + w, f = 23 + w, c = 8 + w * 0.7, q = 12 + w * 0.6;
-  return `M${-c},${-c} Q${-q},${-e * 0.55} ${-f},${-e} L${f},${-e} Q${q},${-e * 0.55} ${c},${-c} `
-    + `Q${e * 0.55},${-q} ${e},${-f} L${e},${f} Q${e * 0.55},${q} ${c},${c} `
-    + `Q${q},${e * 0.55} ${f},${e} L${-f},${e} Q${-q},${e * 0.55} ${-c},${c} `
-    + `Q${-e * 0.55},${q} ${-e},${f} L${-e},${-f} Q${-e * 0.55},${-q} ${-c},${-c} Z`;
+function crossPath() {
+  // Measured from the classic Iron Cross: arms 50 long whose ends are about 40% of the full width,
+  // narrowing to under 20% where they meet, their sides bowing gently inward.
+  const e = 50, f = 19.5, c = 9;
+  const p = (x, y) => `${x.toFixed(2)},${y.toFixed(2)}`;
+  // One side of an arm from the inner corner out to the end (v: an up or down arm), and back.
+  const m1 = c + (f - c) * 0.18, m2 = c + (f - c) * 0.55; // a gentle inward bow
+  const out = (sx, sy, v) => (v ? `C${p(sx * m1, sy * e * 0.42)} ${p(sx * m2, sy * e * 0.8)} ${p(sx * f, sy * e)}` : `C${p(sx * e * 0.42, sy * m1)} ${p(sx * e * 0.8, sy * m2)} ${p(sx * e, sy * f)}`);
+  const back = (sx, sy, v) => (v ? `C${p(sx * m2, sy * e * 0.8)} ${p(sx * m1, sy * e * 0.42)} ${p(sx * c, sy * c)}` : `C${p(sx * e * 0.8, sy * m2)} ${p(sx * e * 0.42, sy * m1)} ${p(sx * c, sy * c)}`);
+  return `M${p(-c, -c)} ${out(-1, -1, 1)} L${p(f, -e)} ${back(1, -1, 1)} ${out(1, -1, 0)} L${p(e, f)} ${back(1, 1, 0)} `
+    + `${out(1, 1, 1)} L${p(-f, e)} ${back(-1, 1, 1)} ${out(-1, 1, 0)} L${p(-e, -f)} ${back(-1, -1, 0)} Z`;
 }
+// The outline is drawn as strokes so it keeps an even width all round: a black edge, a cream band,
+// then the black cross itself.
 function ironCross() {
-  return `<path d="${crossPath(9)}" fill="#141414"/><path d="${crossPath(6)}" fill="#f4f1e8"/><path d="${crossPath(0)}" fill="#141414"/>`;
+  const d = crossPath();
+  return `<path d="${d}" fill="#141414" stroke="#141414" stroke-width="10.5" stroke-linejoin="miter" stroke-miterlimit="10"/>`
+    + `<path d="${d}" fill="#141414" stroke="#f4f1e8" stroke-width="5.6" stroke-linejoin="miter" stroke-miterlimit="10"/>`
+    + `<path d="${d}" fill="#141414"/>`;
 }
 // The US national insignia of 1943 to 1945, the star and bars: a white star whose points touch a
 // blue disc, white bars either side, the whole outlined in insignia blue. Proportions follow the
