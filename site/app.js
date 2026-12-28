@@ -1624,6 +1624,33 @@ function cardBack(side, cls = '') {
   return `<div class="cardback ${side} ${cls}"><svg viewBox="-60 -60 120 120" style="overflow:visible">${A.emblem(side, side === 'US' ? 132 : 92)}</svg></div>`;
 }
 
+// The bottom of the game screen: the scenario, then a tidy grid of places to go, then the actions
+// that end or remove a battle, kept apart and quieter.
+const FICON = {
+  games: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
+  forces: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
+  trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/>',
+  flag: '<path d="M6 21V4M6 4c4-2 6 2 10 0v8c-4 2-6-2-10 0"/>',
+  trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+};
+const ficon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${FICON[k]}</svg>`;
+function footPanel(v) {
+  const tiles = [
+    `<a class="ftile" href="#undaunted">${ficon('games')}<span>All games</span></a>`,
+    `<button class="ftile" id="forces">${ficon('forces')}<span>Starting forces</span></button>`,
+    v.winner ? `<button class="ftile" id="seewin">${ficon('trophy')}<span>Victory screen</span></button>` : '',
+  ].filter(Boolean);
+  const quiet = [
+    !v.winner && !current.solo ? `<button class="fquiet" id="resign">${ficon('flag')}Withdraw</button>` : '',
+    current.solo || v.winner ? `<button class="fquiet" id="delgame">${ficon('trash')}Delete game</button>` : '',
+  ].filter(Boolean);
+  return `<div class="footpanel">
+    <div class="fhead"><span class="fnum">${v.scenario}</span><div><small>Scenario</small><b>${esc(v.scenarioName)}</b></div></div>
+    <div class="fgrid">${tiles.join('')}</div>
+    ${quiet.length ? `<div class="fquietrow">${quiet.join('')}</div>` : ''}
+  </div>`;
+}
+
 // Test game seat switcher. The side that has to act next is marked, so you know when to hand over.
 function soloBar(v) {
   const s = current.solo;
@@ -1901,7 +1928,7 @@ function renderGame() {
       ${casualtyRow(v.me.removed, 'Your casualties')}
     </section>
     <details class="panel logpanel" ${ui.logOpen ? 'open' : ''}><summary>Battle log</summary>${logRounds(v)}</details>
-    <div class="row footrow"><span class="muted small">Scenario ${v.scenario}. ${esc(v.scenarioName)}</span><a class="btn ghost small" href="#undaunted">All games</a>${!v.winner && !current.solo ? '<button class="btn ghost small" id="resign">Withdraw</button>' : ''}<button class="btn ghost small" id="forces">Starting forces</button>${v.winner ? '<button class="btn ghost small" id="seewin">Victory screen</button>' : ''}${current.solo || v.winner ? '<button class="btn ghost small" id="delgame">Delete game</button>' : ''}</div>
+    ${footPanel(v)}
   </div>`;
   const nb = document.getElementById('board');
   if (keepBoard) nb.appendChild(oldSvg);

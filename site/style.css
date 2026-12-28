@@ -1124,3 +1124,17 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .cardback::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(233,228,210,.55); border-radius: 5px; pointer-events: none; }
 .cardback.small::after { inset: 2px; }
 .cardback svg { position: relative; }
+
+/* Bottom of the game screen */
+.footpanel { margin: 14px 0 26px; background: #fffdf7; border: 1px solid var(--line); border-radius: 14px; padding: 12px 12px 10px; box-shadow: 0 2px 6px rgba(40,35,20,.08); }
+.footpanel .fhead { display: flex; align-items: center; gap: 10px; margin-bottom: 10px; }
+.footpanel .fnum { width: 34px; height: 34px; border-radius: 8px; background: var(--ink); color: #f2c14e; font-family: 'Oswald'; font-size: 18px; display: flex; align-items: center; justify-content: center; flex: 0 0 auto; }
+.footpanel .fhead small { display: block; font-family: 'Oswald'; font-size: 11px; text-transform: uppercase; letter-spacing: .08em; color: var(--muted, #6f6b60); line-height: 1.2; }
+.footpanel .fhead b { font-family: 'Oswald'; font-size: 18px; font-weight: 500; line-height: 1.2; }
+.footpanel .fgrid { display: grid; grid-template-columns: repeat(auto-fit, minmax(0, 1fr)); gap: 8px; }
+.footpanel .ftile { display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 4px; padding: 10px 6px; min-height: 64px; border-radius: 10px; border: 1px solid var(--line); background: #f6f1e4; color: var(--ink); text-decoration: none; font-family: 'Oswald'; font-size: 13.5px; text-transform: uppercase; letter-spacing: .04em; cursor: pointer; }
+.footpanel .ftile:active { transform: translateY(1px); background: #efe7d3; }
+.footpanel .ftile svg, .footpanel .fquiet svg { width: 22px; height: 22px; fill: none; stroke: currentColor; stroke-width: 1.8; stroke-linecap: round; stroke-linejoin: round; }
+.footpanel .fquietrow { display: flex; justify-content: center; gap: 18px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
+.footpanel .fquiet { display: inline-flex; align-items: center; gap: 5px; background: none; border: 0; color: #8a3a2e; font-family: 'Oswald'; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; padding: 6px 4px; cursor: pointer; }
+.footpanel .fquiet svg { width: 16px; height: 16px; }
