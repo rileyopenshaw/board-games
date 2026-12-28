@@ -1624,10 +1624,9 @@ function cardBack(side, cls = '') {
   return `<div class="cardback ${side} ${cls}"><svg viewBox="-60 -60 120 120" style="overflow:visible">${A.emblem(side, side === 'US' ? 132 : 92)}</svg></div>`;
 }
 
-// The bottom of the game screen: the scenario, then a tidy grid of places to go, then the actions
+// The bottom of the game screen: the scenario, then a tidy row of places to go, then the actions
 // that end or remove a battle, kept apart and quieter.
 const FICON = {
-  games: '<path d="M4 4h7v7H4zM13 4h7v7h-7zM4 13h7v7H4zM13 13h7v7h-7z"/>',
   forces: '<path d="M5 21V4M5 4h11l-2 4 2 4H5"/>',
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/>',
   flag: '<path d="M6 21V4M6 4c4-2 6 2 10 0v8c-4 2-6-2-10 0"/>',
@@ -1636,7 +1635,6 @@ const FICON = {
 const ficon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${FICON[k]}</svg>`;
 function footPanel(v) {
   const tiles = [
-    `<a class="ftile" href="#undaunted">${ficon('games')}<span>All games</span></a>`,
     `<button class="ftile" id="forces">${ficon('forces')}<span>Starting forces</span></button>`,
     v.winner ? `<button class="ftile" id="seewin">${ficon('trophy')}<span>Victory screen</span></button>` : '',
   ].filter(Boolean);
