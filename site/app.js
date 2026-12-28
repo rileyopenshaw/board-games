@@ -1621,7 +1621,7 @@ function bidTray(v) {
 }
 
 function cardBack(side, cls = '') {
-  return `<div class="cardback ${side} ${cls}"><svg viewBox="-60 -60 120 120">${A.emblem(side, side === 'US' ? 116 : 92)}</svg></div>`;
+  return `<div class="cardback ${side} ${cls}"><svg viewBox="-60 -60 120 120" style="overflow:visible">${A.emblem(side, side === 'US' ? 132 : 92)}</svg></div>`;
 }
 
 // Test game seat switcher. The side that has to act next is marked, so you know when to hand over.
