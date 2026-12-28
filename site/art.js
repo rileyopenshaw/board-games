@@ -14,7 +14,8 @@ function swastika() {
 // The US national insignia of 1943 to 1945, the star and bars: a white star whose points touch a
 // blue disc, white bars either side, the whole outlined in insignia blue. Proportions follow the
 // regulation drawing (disc radius R, bars 1R long and R/2 tall, their top edge level with the star's
-// upper arms, a blue border of R/8). Below 40 units only the disc and star are drawn.
+// upper arms, a blue border of R/8), with a red stripe through the middle of each bar. Below 40
+// units only the disc and star are drawn.
 const INSIGNIA_BLUE = '#1b2c4e';
 function starAndBars(R, bars = true) {
   const o = R / 8, top = -0.309 * R, h = R / 2;
@@ -23,6 +24,7 @@ function starAndBars(R, bars = true) {
   return `<rect x="${-2 * R - o}" y="${top - o}" width="${4 * R + 2 * o}" height="${h + 2 * o}" fill="${INSIGNIA_BLUE}"/>
     <circle r="${R + o}" fill="${INSIGNIA_BLUE}"/>
     <rect x="${-2 * R}" y="${top}" width="${4 * R}" height="${h}" fill="#f6f3ea"/>
+    <rect x="${-2 * R}" y="${top + h / 3}" width="${4 * R}" height="${h / 3}" fill="#b5262b"/>
     <circle r="${R}" fill="${INSIGNIA_BLUE}"/>${star}`;
 }
 const STAR_PATH = 'M0,-52 L12.2,-16.8 L49.5,-16.1 L19.8,6.4 L30.6,42 L0,20.8 L-30.6,42 L-19.8,6.4 L-49.5,-16.1 L-12.2,-16.8 Z';
