@@ -770,7 +770,7 @@ async function renderLobby() {
   const others = (players || []).filter((p) => p.id !== me);
   if (!prefs.opp || (prefs.opp !== 'self' && !others.some((p) => p.id === prefs.opp))) prefs.opp = others[0]?.id || 'self';
   const openNew = !invites.length && !mine.length && !theirs.length && !sent.length;
-  const scenCards = Object.entries(E.SCENARIOS).map(([n, sc]) => `<button class="scard ${Number(n) === Number(prefs.scen) ? 'sel' : ''}" data-scen="${n}"><span class="snum os">${n}</span><div class="smap">${miniMap(n, 150, 104)}</div><div class="os sname">${esc(sc.name)}</div><div class="sobj">${sideIcon('US', '#4e5a2b', 10)} ${objText(sc.objectives.US)}<br>${sideIcon('DE', '#4f6070', 10)} ${objText(sc.objectives.DE)}</div></button>`).join('');
+  const scenCards = Object.entries(E.SCENARIOS).map(([n, sc]) => `<button class="scard ${Number(n) === Number(prefs.scen) ? 'sel' : ''}" data-scen="${n}"><span class="snum os">${n}</span><div class="smap">${miniMap(n, 150, 104)}</div><div class="os sname">${esc(sc.name)}</div><div class="sobj">${sideIcon('US', '#2f5486', 10)} ${objText(sc.objectives.US)}<br>${sideIcon('DE', '#8e2f2a', 10)} ${objText(sc.objectives.DE)}</div></button>`).join('');
   const record = {};
   for (const g of done) { if (g.us_player === g.de_player) continue; const o = oppName(g) || '?'; record[o] ||= [0, 0]; record[o][g.winner === mySide(g) ? 0 : 1]++; }
   const heroScen = (mine[0] || theirs[0] || {}).scenario || prefs.scen || 3;

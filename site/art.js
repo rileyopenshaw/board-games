@@ -1,7 +1,7 @@
 // Original artwork drawn as SVG: map tiles, card illustrations, unit tokens, dice.
 import { CARD_TYPES, ACTION_NAME, UNIT_DEFENCE, SCENARIOS } from './engine.js';
 
-export const SIDE_INK = { US: '#4e5a2b', DE: '#4f6070' };
+export const SIDE_INK = { US: '#2f5486', DE: '#8e2f2a' };
 // The two national markings as painted in 1944: the US invasion star (a white star in a broken ring)
 // and the German straight-armed cross (black, outlined in white). Both drawn in a 120 unit box
 // centred on 0, so they scale cleanly from a card corner to the end screen medal.
@@ -21,7 +21,8 @@ export function emblem(side, size, ink = PAPER) {
 export function emblemDisc(side, r) {
   return `<circle r="${r}" fill="${SIDE_INK[side]}"/>${emblem(side, r * (side === 'US' ? 2.05 : 1.7))}`;
 }
-export const SQUAD_WASH = { A: '#7fae5a', B: '#cf6a52', C: '#5c93c4' };
+// Squad colours stay clear of the two side colours (blue and red): green, amber and violet.
+export const SQUAD_WASH = { A: '#7fae5a', B: '#d9a03a', C: '#8a6bb8' };
 const INK = '#2b2a24';
 
 function rng(seed) {
@@ -239,7 +240,7 @@ const TOKEN_NAME = { Rifleman: 'RIFLEMEN', Scout: 'SCOUTS', MachineGunner: 'GUNN
 export function token(u, r) {
   const sup = u.suppressed;
   const ink = sup ? '#6f6e66' : SIDE_INK[u.side];
-  const face = sup ? '#9c9b92' : u.side === 'US' ? '#f1efe3' : '#e6eaee';
+  const face = sup ? '#9c9b92' : u.side === 'US' ? '#eef1f7' : '#f6ecea';
   const k = r / 30;
   // A suppressed unit is knocked flat: greyed out, crossed with red hatching and ringed in red.
   return `${sup ? `<circle r="${r + 4 * k}" fill="none" stroke="#b23a2e" stroke-width="${2.5 * k}" stroke-dasharray="${5 * k} ${3.5 * k}"/>` : ''}<circle class="ring" r="${r}" fill="${face}" stroke="${ink}" stroke-width="${3.5 * k}"/>
