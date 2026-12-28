@@ -25,8 +25,10 @@ function crossPath() {
 function ironCross() {
   const d = crossPath();
   return `<path d="${d}" fill="#141414" stroke="#141414" stroke-width="10.5" stroke-linejoin="miter" stroke-miterlimit="10"/>`
-    + `<path d="${d}" fill="#141414" stroke="#f4f1e8" stroke-width="5.6" stroke-linejoin="miter" stroke-miterlimit="10"/>`
-    + `<path d="${d}" fill="#141414"/>`;
+    + `<path d="${d}" fill="#141414" stroke="#ecebe4" stroke-width="5.6" stroke-linejoin="miter" stroke-miterlimit="10"/>`
+    + `<path d="${d}" fill="#141414" stroke="#a9a8a0" stroke-width="2.2" stroke-linejoin="miter" stroke-miterlimit="10"/>`
+    + `<path d="${d}" fill="#141414"/>`
+    + `<path d="${d}" fill="none" stroke="#3a3a3a" stroke-width=".8" transform="scale(.9)"/>`;
 }
 // The US national insignia of 1943 to 1945, the star and bars: a white star whose points touch a
 // blue disc, white bars either side, the whole outlined in insignia blue. Proportions follow the
@@ -42,7 +44,8 @@ function starAndBars(R, bars = true) {
     <circle r="${R + o}" fill="${INSIGNIA_BLUE}"/>
     <rect x="${-2 * R}" y="${top}" width="${4 * R}" height="${h}" fill="#f6f3ea"/>
     <rect x="${-2 * R}" y="${top + h / 3}" width="${4 * R}" height="${h / 3}" fill="#b5262b"/>
-    <circle r="${R}" fill="${INSIGNIA_BLUE}"/>${star}`;
+    <rect x="${-2 * R}" y="${top + h - R / 22}" width="${4 * R}" height="${R / 22}" fill="#000" opacity=".18"/>
+    <circle r="${R}" fill="${INSIGNIA_BLUE}"/><circle r="${R - R / 14}" fill="none" stroke="#3a5488" stroke-width="${R / 26}" opacity=".9"/>${star}`;
 }
 const STAR_PATH = 'M0,-52 L12.2,-16.8 L49.5,-16.1 L19.8,6.4 L30.6,42 L0,20.8 L-30.6,42 L-19.8,6.4 L-49.5,-16.1 L-12.2,-16.8 Z';
 // emblem(side, size): the emblem alone, size units across.

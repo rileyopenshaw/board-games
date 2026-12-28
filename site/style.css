@@ -1139,3 +1139,13 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .cardback.small::before { inset: 5px; }
 .cardback.US svg { width: 96% !important; height: 64% !important; }
 .cardback.DE svg { width: 80% !important; height: 80% !important; }
+
+/* Card backs, finished: a soft glow and faint rays behind the emblem. */
+.cardback { background-image:
+  radial-gradient(circle at 50% 50%, rgba(255,255,255,.10) 0, rgba(255,255,255,0) 48%),
+  repeating-conic-gradient(from 0deg at 50% 50%, rgba(255,255,255,.035) 0deg 4deg, rgba(255,255,255,0) 4deg 12deg),
+  repeating-linear-gradient(0deg, rgba(255,255,255,.03) 0 1px, transparent 1px 3px),
+  repeating-linear-gradient(90deg, rgba(0,0,0,.035) 0 1px, transparent 1px 3px); }
+.cardback::before { background: none; }
+.cardback.small { background-image: radial-gradient(circle at 50% 50%, rgba(255,255,255,.10) 0, rgba(255,255,255,0) 48%); }
+.cardback.small::before { background: none; }
