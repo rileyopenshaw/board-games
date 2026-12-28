@@ -1,62 +1,19 @@
 // Original artwork drawn as SVG: map tiles, card illustrations, unit tokens, dice.
 import { CARD_TYPES, ACTION_NAME, UNIT_DEFENCE, SCENARIOS } from './engine.js';
 
-export const SIDE_INK = { US: '#2f5486', DE: '#8e2f2a' };
-// The two emblems, drawn in a 120 unit box centred on 0 so they scale from a card corner to the
-// end screen medal. US: the star and bars (below). Germany: the Iron Cross.
-const PAPER = '#e9e4d2';
-let embId = 0;
-// The cross pattée (Iron Cross): black, flaring arms with curved sides, a white outline and a thin
-// black edge outside that.
-function crossPath() {
-  // Measured from the classic Iron Cross: arms 50 long whose ends are about 40% of the full width,
-  // narrowing to under 20% where they meet, their sides bowing gently inward.
-  const e = 50, f = 19.5, c = 9;
-  const p = (x, y) => `${x.toFixed(2)},${y.toFixed(2)}`;
-  // One side of an arm from the inner corner out to the end (v: an up or down arm), and back.
-  const m1 = c + (f - c) * 0.18, m2 = c + (f - c) * 0.55; // a gentle inward bow
-  const out = (sx, sy, v) => (v ? `C${p(sx * m1, sy * e * 0.42)} ${p(sx * m2, sy * e * 0.8)} ${p(sx * f, sy * e)}` : `C${p(sx * e * 0.42, sy * m1)} ${p(sx * e * 0.8, sy * m2)} ${p(sx * e, sy * f)}`);
-  const back = (sx, sy, v) => (v ? `C${p(sx * m2, sy * e * 0.8)} ${p(sx * m1, sy * e * 0.42)} ${p(sx * c, sy * c)}` : `C${p(sx * e * 0.8, sy * m2)} ${p(sx * e * 0.42, sy * m1)} ${p(sx * c, sy * c)}`);
-  return `M${p(-c, -c)} ${out(-1, -1, 1)} L${p(f, -e)} ${back(1, -1, 1)} ${out(1, -1, 0)} L${p(e, f)} ${back(1, 1, 0)} `
-    + `${out(1, 1, 1)} L${p(-f, e)} ${back(-1, 1, 1)} ${out(-1, 1, 0)} L${p(-e, -f)} ${back(-1, -1, 0)} Z`;
-}
-// The outline is drawn as strokes so it keeps an even width all round: a black edge, a cream band,
-// then the black cross itself.
-function ironCross() {
-  const d = crossPath();
-  return `<path d="${d}" fill="#141414" stroke="#141414" stroke-width="10.5" stroke-linejoin="miter" stroke-miterlimit="10"/>`
-    + `<path d="${d}" fill="#141414" stroke="#ecebe4" stroke-width="5.6" stroke-linejoin="miter" stroke-miterlimit="10"/>`
-    + `<path d="${d}" fill="#141414" stroke="#a9a8a0" stroke-width="2.2" stroke-linejoin="miter" stroke-miterlimit="10"/>`
-    + `<path d="${d}" fill="#141414"/>`
-    + `<path d="${d}" fill="none" stroke="#3a3a3a" stroke-width=".8" transform="scale(.9)"/>`;
-}
-// The US national insignia of 1943 to 1945, the star and bars: a white star whose points touch a
-// blue disc, white bars either side, the whole outlined in insignia blue. Proportions follow the
-// regulation drawing (disc radius R, bars 1R long and R/2 tall, their top edge level with the star's
-// upper arms, a blue border of R/8), with a red stripe through the middle of each bar. Below 40
-// units only the disc and star are drawn.
-const INSIGNIA_BLUE = '#1b2c4e';
-function starAndBars(R, bars = true) {
-  const o = R / 8, top = -0.309 * R, h = R / 2;
-  const star = `<path d="${STAR_PATH}" transform="scale(${(R / 52).toFixed(4)}) translate(0 2.5)" fill="#f6f3ea"/>`;
-  if (!bars) return `<circle r="${R + o}" fill="#f6f3ea"/><circle r="${R}" fill="${INSIGNIA_BLUE}"/>${star}`;
-  return `<rect x="${-2 * R - o}" y="${top - o}" width="${4 * R + 2 * o}" height="${h + 2 * o}" fill="${INSIGNIA_BLUE}"/>
-    <circle r="${R + o}" fill="${INSIGNIA_BLUE}"/>
-    <rect x="${-2 * R}" y="${top}" width="${4 * R}" height="${h}" fill="#f6f3ea"/>
-    <rect x="${-2 * R}" y="${top + h / 3}" width="${4 * R}" height="${h / 3}" fill="#b5262b"/>
-    <rect x="${-2 * R}" y="${top + h - R / 22}" width="${4 * R}" height="${R / 22}" fill="#000" opacity=".18"/>
-    <circle r="${R}" fill="${INSIGNIA_BLUE}"/><circle r="${R - R / 14}" fill="none" stroke="#3a5488" stroke-width="${R / 26}" opacity=".9"/>${star}`;
-}
+export const SIDE_INK = { US: '#3f7a3a', DE: '#2e6f7e' };
 const STAR_PATH = 'M0,-52 L12.2,-16.8 L49.5,-16.1 L19.8,6.4 L30.6,42 L0,20.8 L-30.6,42 L-19.8,6.4 L-49.5,-16.1 L-12.2,-16.8 Z';
-// emblem(side, size): the emblem alone, size units across.
-export function emblem(side, size) {
+// emblem(side, size): the emblem alone, size units across: a white five-pointed star for the US and
+// a white cross for Germany.
+const GREEK_CROSS = 'M-13,-48 H13 V-13 H48 V13 H13 V48 H-13 V13 H-48 V-13 H-13 Z';
+export function emblem(side, size, ink = '#fff') {
   const k = size / 120;
-  if (side === 'US') return size < 40 ? `<g transform="scale(${k * 2})">${starAndBars(26, false)}</g>` : `<g transform="scale(${k})">${starAndBars(26)}</g>`;
-  return `<g transform="scale(${k})">${ironCross()}</g>`;
+  if (side === 'US') return `<g transform="scale(${k})"><path d="${STAR_PATH}" transform="translate(0 4) scale(1.08)" fill="${ink}"/></g>`;
+  return `<g transform="scale(${k})"><path d="${GREEK_CROSS}" fill="${ink}"/></g>`;
 }
 // The marking on a disc of the side's colour, r units in radius.
 export function emblemDisc(side, r) {
-  return `<circle r="${r}" fill="${SIDE_INK[side]}"/>${emblem(side, r * (side === 'US' ? 1.75 : 1.5))}`;
+  return `<circle r="${r}" fill="${SIDE_INK[side]}"/>${emblem(side, r * (side === 'US' ? 1.5 : 1.35))}`;
 }
 export const SQUAD_WASH = { A: '#7fae5a', B: '#cf6a52', C: '#5c93c4' };
 const INK = '#2b2a24';
@@ -272,12 +229,12 @@ export function cardFace(card, cls = '') {
 }
 
 // ------------------------------------------------------------------ unit token
-const RIM = { US: '#1b2c4e', DE: '#5e1d19' };
+const RIM = { US: '#24451f', DE: '#1b434c' };
 const TOKEN_NAME = { Rifleman: 'RIFLEMEN', Scout: 'SCOUTS', MachineGunner: 'GUNNERS', Mortar: 'MORTAR', Sniper: 'SNIPERS' };
 export function token(u, r) {
   const sup = u.suppressed;
   const ink = sup ? '#6f6e66' : SIDE_INK[u.side];
-  const face = sup ? '#9c9b92' : u.side === 'US' ? '#eef1f7' : '#f6ecea';
+  const face = sup ? '#9c9b92' : u.side === 'US' ? '#f3eedf' : '#e2eef0';
   const k = r / 30;
   // A suppressed unit is knocked flat: greyed out, crossed with red hatching and ringed in red.
   // A printed chip: a soft shadow, a dark rim, the side's colour ring and a cream face with a fine
