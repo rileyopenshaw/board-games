@@ -3,42 +3,38 @@ import { CARD_TYPES, ACTION_NAME, UNIT_DEFENCE, SCENARIOS } from './engine.js';
 
 export const SIDE_INK = { US: '#2f5486', DE: '#8e2f2a' };
 // The two emblems, drawn in a 120 unit box centred on 0 so they scale from a card corner to the
-// end screen medal. US: a gold eagle on a shield with a blue chief of stars over red and white
-// stripes (below 40 units the eagle is left off and only the shield is drawn). Germany: the period
-// banner's white disc with the black swastika, turned 45 degrees.
+// end screen medal. US: the star and bars (below). Germany: the period banner's white disc with the
+// black swastika, turned 45 degrees.
 const PAPER = '#e9e4d2';
 let embId = 0;
-const SHIELD_D = 'M-38,-20 Q0,-12 38,-20 L38,16 Q38,42 0,58 Q-38,42 -38,16 Z';
-function usShield() {
-  const id = 'shc' + ++embId;
-  const stripes = Array.from({ length: 7 }, (_, i) => `<rect x="${(-38 + i * 76 / 7).toFixed(2)}" y="-4" width="${(76 / 7 + 0.3).toFixed(2)}" height="64" fill="${i % 2 ? '#f4f1e8' : '#b5262b'}"/>`).join('');
-  const star = (x) => `<path transform="translate(${x} -10) scale(.11)" d="M0,-52 L12.2,-16.8 L49.5,-16.1 L19.8,6.4 L30.6,42 L0,20.8 L-30.6,42 L-19.8,6.4 L-49.5,-16.1 L-12.2,-16.8 Z" fill="#f0d27a"/>`;
-  return `<clipPath id="${id}"><path d="${SHIELD_D}"/></clipPath><g clip-path="url(#${id})">${stripes}<rect x="-40" y="-30" width="80" height="26" fill="#22386a"/>${[-26, -13, 0, 13, 26].map(star).join('')}</g>
-    <path d="${SHIELD_D}" fill="none" stroke="#c9a24a" stroke-width="4"/><path d="M-38,-4 H38" stroke="#c9a24a" stroke-width="2"/>`;
-}
-function usEagle() {
-  const wing = 'M-7,-24 L-58,-38 L-51,-33 L-58,-30 L-49,-27 L-54,-24 L-44,-22 L-47,-19 L-33,-18 L-36,-15 L-20,-15 L-8,-14 Z';
-  return `<g fill="#c9a24a" stroke="#7a5c14" stroke-width="1.2" stroke-linejoin="round">
-    <path d="${wing}"/><path d="${wing}" transform="scale(-1 1)"/>
-    <path d="M-9,-14 C-11,-24 -8,-33 0,-35 C8,-33 11,-24 9,-14 Z"/>
-    <path d="M-5,-36 C-6,-44 -1,-48 4,-46 C7,-45 7,-40 5,-36 Z"/><path d="M-5,-44 L-12,-41 L-5,-39 Z"/>
-    <path d="M-7,-15 L-10,-19 M7,-15 L10,-19" fill="none"/></g>
-    <path d="M-50,-33 L-20,-23 M-48,-27 L-18,-19 M-40,-21 L-16,-17 M50,-33 L20,-23 M48,-27 L18,-19 M40,-21 L16,-17" stroke="#7a5c14" stroke-width="1" opacity=".7"/>
-    <circle cx="-2" cy="-43" r="1.3" fill="#2b2a24"/>`;
-}
 function swastika() {
   const u = 12, r = (x, y, w, h) => `<rect x="${x * u}" y="${y * u}" width="${w * u}" height="${h * u}"/>`;
   return `<g transform="rotate(45)" fill="#141414">${r(-0.5, -2.5, 1, 5)}${r(-2.5, -0.5, 5, 1)}${r(-0.5, -2.5, 3, 1)}${r(1.5, -0.5, 1, 3)}${r(-2.5, 1.5, 3, 1)}${r(-2.5, -2.5, 1, 3)}</g>`;
 }
+// The US national insignia of 1943 to 1945, the star and bars: a white star whose points touch a
+// blue disc, white bars either side, the whole outlined in insignia blue. Proportions follow the
+// regulation drawing (disc radius R, bars 1R long and R/2 tall, their top edge level with the star's
+// upper arms, a blue border of R/8). Below 40 units only the disc and star are drawn.
+const INSIGNIA_BLUE = '#1b2c4e';
+function starAndBars(R, bars = true) {
+  const o = R / 8, top = -0.309 * R, h = R / 2;
+  const star = `<path d="${STAR_PATH}" transform="scale(${(R / 52).toFixed(4)}) translate(0 2.5)" fill="#f6f3ea"/>`;
+  if (!bars) return `<circle r="${R + o}" fill="#f6f3ea"/><circle r="${R}" fill="${INSIGNIA_BLUE}"/>${star}`;
+  return `<rect x="${-2 * R - o}" y="${top - o}" width="${4 * R + 2 * o}" height="${h + 2 * o}" fill="${INSIGNIA_BLUE}"/>
+    <circle r="${R + o}" fill="${INSIGNIA_BLUE}"/>
+    <rect x="${-2 * R}" y="${top}" width="${4 * R}" height="${h}" fill="#f6f3ea"/>
+    <circle r="${R}" fill="${INSIGNIA_BLUE}"/>${star}`;
+}
+const STAR_PATH = 'M0,-52 L12.2,-16.8 L49.5,-16.1 L19.8,6.4 L30.6,42 L0,20.8 L-30.6,42 L-19.8,6.4 L-49.5,-16.1 L-12.2,-16.8 Z';
 // emblem(side, size): the emblem alone, size units across.
 export function emblem(side, size) {
   const k = size / 120;
-  if (side === 'US') return size < 40 ? `<g transform="scale(${k * 1.35}) translate(0 -18)">${usShield()}</g>` : `<g transform="scale(${k})">${usEagle()}${usShield()}</g>`;
+  if (side === 'US') return size < 40 ? `<g transform="scale(${k * 2})">${starAndBars(26, false)}</g>` : `<g transform="scale(${k})">${starAndBars(26)}</g>`;
   return `<g transform="scale(${k})"><circle r="52" fill="#f4f1e8"/>${swastika()}</g>`;
 }
 // The marking on a disc of the side's colour, r units in radius.
 export function emblemDisc(side, r) {
-  return `<circle r="${r}" fill="${SIDE_INK[side]}"/>${emblem(side, r * (side === 'US' ? 1.5 : 1.9))}`;
+  return `<circle r="${r}" fill="${SIDE_INK[side]}"/>${emblem(side, r * (side === 'US' ? 1.75 : 1.9))}`;
 }
 export const SQUAD_WASH = { A: '#7fae5a', B: '#cf6a52', C: '#5c93c4' };
 const INK = '#2b2a24';
