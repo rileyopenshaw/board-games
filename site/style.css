@@ -1075,3 +1075,15 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .statsov .lkey span.DE > i { border-top: 3px dashed #2e6f7e; }
 .statsov .lkey span.band i { width: 10px; height: 10px; border: 0; margin-right: 2px; vertical-align: -1px; border-radius: 2px; }
 .statsov .lkey span.band i.US { background: rgba(63,122,58,.3); } .statsov .lkey span.band i.DE { background: rgba(46,111,126,.32); margin-right: 5px; }
+
+.lchart .itile.US { fill: #3f7a3a; } .lchart .itile.DE { fill: #2e6f7e; } .lchart .itile.none { fill: rgba(0,0,0,.12); }
+.statsov .lkey .ini, .vluck .lkey .ini { margin-left: auto; font-size: 12px; }
+.lkey .ini b { display: inline-block; min-width: 22px; padding: 0 5px; margin-left: 3px; border-radius: 3px; color: #fff; text-align: center; font-weight: 500; }
+.lkey .ini b.US { background: #3f7a3a; } .lkey .ini b.DE { background: #2e6f7e; }
+.victory .vluck { margin: 14px 0 6px; text-align: left; background: #faf6ec; color: #2b2a24; border-radius: 12px; padding: 10px 10px 4px; opacity: 0; animation: vfade .6s ease 2.3s forwards; }
+.victory .vluck h4 { margin: 0 0 4px; font-family: 'Oswald'; font-size: 15px; text-transform: uppercase; letter-spacing: .05em; }
+.vluck .lkey { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; margin: 0 2px 4px; align-items: center; }
+.vluck .lkey span > i { display: inline-block; width: 18px; height: 0; border-top: 3px solid #3f7a3a; margin-right: 5px; vertical-align: 3px; }
+.vluck .lkey span.DE > i { border-top: 3px dashed #2e6f7e; }
+.vluck .lread { min-height: 16px; margin: 2px 2px 4px; font-size: 12px; color: #4a463c; }
+.vluck .lwait { font-size: 12px; color: #6f6b60; margin: 20px 0; text-align: center; }
