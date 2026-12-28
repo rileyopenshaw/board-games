@@ -277,14 +277,13 @@ export function token(u, r) {
   const face = sup ? '#9c9b92' : u.side === 'US' ? '#eef1f7' : '#f6ecea';
   const k = r / 30;
   // A suppressed unit is knocked flat: greyed out, crossed with red hatching and ringed in red.
-  // A printed chip: a soft shadow, a dark rim, the side's colour ring, a cream face with a fine
-  // inner line, and the side's emblem at the top.
+  // A printed chip: a soft shadow, a dark rim, the side's colour ring and a cream face with a fine
+  // inner line.
   const rim = sup ? '#55544d' : RIM[u.side];
   return `${sup ? `<circle r="${r + 4 * k}" fill="none" stroke="#b23a2e" stroke-width="${2.5 * k}" stroke-dasharray="${5 * k} ${3.5 * k}"/>` : ''}<circle r="${r + 0.5 * k}" cy="${2.2 * k}" fill="rgba(0,0,0,.28)"/>
     <circle r="${r + 1.2 * k}" fill="${rim}"/>
     <circle class="ring" r="${r}" fill="${face}" stroke="${ink}" stroke-width="${4.2 * k}"/>
     <circle r="${r - 3.6 * k}" fill="none" stroke="${ink}" stroke-width="${0.7 * k}" opacity=".45"/>
-    ${sup ? '' : `<g transform="translate(0 ${-r + 8 * k})">${emblem(u.side, 13 * k * (u.side === 'US' ? 1 : 0.9))}</g>`}
     <g transform="translate(0 ${-7 * k}) scale(${0.6 * k})" opacity="${sup ? 0.55 : 1}">${icon(u.type, sup ? '#45443f' : ink)}</g>
     <rect x="${-r + 3 * k}" y="${6 * k}" width="${2 * r - 6 * k}" height="${11 * k}" rx="${2 * k}" fill="${ink}"/>
     <text y="${14.6 * k}" font-size="${8.2 * k}" text-anchor="middle" fill="#fff" font-family="Oswald" letter-spacing=".3">${TOKEN_NAME[u.type]}</text>
