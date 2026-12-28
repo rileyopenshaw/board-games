@@ -1012,25 +1012,29 @@ function tableNow(v) {
 }
 // Take a card out of a zone: by id, at its recorded place if that matches, else any unknown card.
 function takeOut(list, id, at) {
-  let i = at != null && list[at] && list[at].id === id ? at : list.findIndex((c) => c.id === id);
+  // A secret draw names no card: it takes the card at its place (the top of the deck).
+  let i = at != null && list[at] && (list[at].id === id || id == null) ? at : list.findIndex((c) => c.id === id);
   if (i < 0) i = list.findIndex((c) => c.id === null);
   // An opponent's secret draw has no id, so which card left their deck (or which card was drawn) can
   // be guessed wrong. Keep the counts right anyway: take the card at its place, else the last one.
   if (i < 0) i = at != null && list[at] ? at : list.length - 1;
-  if (i >= 0) list.splice(i, 1);
+  return i >= 0 ? list.splice(i, 1)[0] : null;
 }
+// A secret draw (no card named) carries whichever card it took: when the table knows that card
+// (their hand is open on their turn), it stays face up instead of turning into a blank.
+const carried = (m, got) => (m.c == null && got && got.id ? got : moveCard(m));
 function applyMove(T, m) {
   const z = T[m.s];
   if (!z) return;
-  takeOut(z[m.f], m.c, m.i);
-  z[m.t].push(moveCard(m));
+  const got = takeOut(z[m.f], m.c, m.c == null && m.i == null ? z[m.f].length - 1 : m.i);
+  z[m.t].push(carried(m, got));
 }
 function undoMove(T, m) {
   const z = T[m.s];
   if (!z) return;
-  takeOut(z[m.t], m.c, z[m.t].length - 1);
+  const got = takeOut(z[m.t], m.c, z[m.t].length - 1);
   const at = Math.min(m.i ?? z[m.f].length, z[m.f].length);
-  z[m.f].splice(at, 0, moveCard(m));
+  z[m.f].splice(at, 0, carried(m, got));
 }
 // Whether every entry from n on records its moves (games played before the moves were recorded don't).
 const tableReplayable = (v, n) => v.log.filter((x) => x.n >= n).every((x) => Array.isArray(x.mv));
