@@ -2789,7 +2789,7 @@ function showVictory() {
     const rot = (200 + i * 17 + 90) * (flip ? -1 : 1) + (flip ? 180 : 0);
     return `<ellipse cx="${x}" cy="${y}" rx="5" ry="11" transform="rotate(${rot} ${x} ${y})"/>`;
   }).join('');
-  ov.innerHTML = `<canvas class="vfx"></canvas>
+  ov.innerHTML = `<canvas class="vfx"></canvas><button class="vclose" aria-label="Close">✕</button>
     <div class="vbox">
       <svg class="wreath" viewBox="0 0 120 120" aria-hidden="true"><g class="leaves">${leaves(false)}${leaves(true)}</g>
         <circle cx="60" cy="58" r="30" class="medal"/><circle cx="60" cy="58" r="24" class="medalin"/>
@@ -2805,12 +2805,11 @@ function showVictory() {
       </div>
       <div class="sluck vluck"><h4>Luck over the battle</h4><div class="vluckin"><p class="lwait">Loading…</p></div></div>
       ${diceReport(v)}
-      <div class="vbtns"><button class="btn vstatsb">Battle stats</button><button class="btn vwatch">Watch the whole battle</button><button class="btn vfield">See the battlefield</button><a class="btn ghost vhome" href="#undaunted">All games</a></div>
+      <div class="vbtns"><button class="btn vstatsb">Battle stats</button></div>
     </div>`;
   document.body.appendChild(ov);
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 400); stop = true; };
-  ov.querySelector('.vfield').onclick = close;
-  ov.querySelector('.vwatch').onclick = () => { close(); startWatch(); };
+  ov.querySelector('.vclose').onclick = close;
   ov.querySelector('.vstatsb').onclick = () => showStats();
   // The luck chart needs the whole battle, which comes from the server once.
   battleLog().then((log) => {
@@ -2821,8 +2820,7 @@ function showVictory() {
     box.innerHTML = ch.html;
     ch.wire(box);
   }).catch(() => ov.querySelector('.vluck')?.remove());
-  ov.querySelector('.vhome').onclick = () => { stop = true; ov.remove(); };
-
+  
   // Fireworks for a win, drifting ash for a loss.
   const cv = ov.querySelector('.vfx');
   const ctx = cv.getContext('2d');

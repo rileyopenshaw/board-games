@@ -1128,3 +1128,6 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .cardback::before { content: ''; position: absolute; inset: 10px; border: 1px solid rgba(244,241,232,.45); border-radius: 2px; pointer-events: none; }
 .cardback.small::before { inset: 6px; } .cardback.small::after { border-width: 2px; inset: 3px; }
 .cardback svg { filter: drop-shadow(0 1.5px 1.5px rgba(0,0,0,.35)); position: relative; z-index: 1; }
+
+.victory .vclose { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; z-index: 5; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.5); background: rgba(0,0,0,.35); color: #fff; font-size: 18px; line-height: 1; }
+.vbtns .vstatsb { flex: 0 1 auto !important; min-width: 200px !important; }
