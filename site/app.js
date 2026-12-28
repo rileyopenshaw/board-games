@@ -2619,7 +2619,7 @@ function diceReport(v) {
   const shot = (s) => {
     const k = S[s];
     if (!k.n) return `<div class="vdie ${s}"><b>none</b><span>${esc(SIDE_LABEL[s])}, no attacks</span></div>`;
-    const d = Math.round((k.hits / k.n - k.exp / k.n) * 100);
+    const d = Math.round((k.hits / k.n) * 100) - Math.round((k.exp / k.n) * 100); // matches the rounded numbers shown
     return `<div class="vdie ${s}"><b>${d > 0 ? '+' : ''}${d}%</b><span>${esc(SIDE_LABEL[s])}, hit ${pct(k.hits / k.n)} against odds of ${pct(k.exp / k.n)}</span></div>`;
   };
   return `<div class="vdice"><div class="vdlabel">Average die roll</div><div class="vdrow">${cell('US')}${cell('DE')}</div>
@@ -2673,7 +2673,8 @@ async function showStats() {
       row('Hits', (s) => n(s.hits), (s) => s.hits),
       row('Hit rate', (s) => (s.shots ? pct(s.rate) : 'none'), (s) => s.rate),
       row('Average odds', (s) => (s.shots ? pct(s.avgOdds) : 'none'), (s) => s.avgOdds),
-      row('Luck', (s) => (s.shots ? sign(Math.round(s.luck * 100), (x) => x + '%') : 'none'), (s) => s.luck),
+      // Luck is worked out from the two rounded numbers above, so it always matches them.
+      row('Luck', (s) => (s.shots ? sign(Math.round(s.rate * 100) - Math.round(s.avgOdds * 100), (x) => x + '%') : 'none'), (s) => s.luck),
       row('Hits against expected', (s) => (s.shots ? sign(s.extraHits, (x) => x.toFixed(1)) : 'none'), (s) => s.extraHits),
       row('Attacks, blasts, suppressing fire', (s) => `${s.attacks}, ${s.blasts}, ${s.suppress}`),
       row('Dice rolled', (s) => n(s.dice), (s) => s.dice),
