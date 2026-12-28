@@ -21,8 +21,7 @@ export function emblem(side, size, ink = PAPER) {
 export function emblemDisc(side, r) {
   return `<circle r="${r}" fill="${SIDE_INK[side]}"/>${emblem(side, r * (side === 'US' ? 2.05 : 1.7))}`;
 }
-// Squad colours stay clear of the two side colours (blue and red): green, amber and violet.
-export const SQUAD_WASH = { A: '#7fae5a', B: '#d9a03a', C: '#8a6bb8' };
+export const SQUAD_WASH = { A: '#7fae5a', B: '#cf6a52', C: '#5c93c4' };
 const INK = '#2b2a24';
 
 function rng(seed) {

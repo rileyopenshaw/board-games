@@ -102,7 +102,7 @@ svg.tilepick .unit { pointer-events: none; }
 .card.US .init { background: var(--us); } .card.DE .init { background: var(--de); }
 .card .art { width: 100%; height: auto; display: block; margin-top: 2px; }
 .card .sq { position: absolute; top: 66px; left: 4px; width: 22px; height: 22px; border-radius: 50%; background: #fff; border: 2px solid currentColor; font-family: 'Oswald'; font-size: 13px; display: flex; align-items: center; justify-content: center; z-index: 1; }
-.sqA { color: #5f8f3e; } .sqB { color: #a8731a; } .sqC { color: #6a4f98; }
+.sqA { color: #5f8f3e; } .sqB { color: #b5492f; } .sqC { color: #3d79ad; }
 .card .t { font-family: 'Oswald'; font-size: 14px; text-transform: uppercase; text-align: center; color: #fff; margin: 2px -6px 0; padding: 3px 4px 3px 24px; line-height: 1.1; }
 .card.US .t { background: var(--us); } .card.DE .t { background: var(--de); }
 .card.fog .t { background: #8b8b80; padding-left: 4px; }
@@ -655,7 +655,7 @@ body.casshake #app { animation: screenshake .45s linear; }
 .supgrid { display: flex; flex-direction: column; gap: 8px; padding: 4px 0 8px; }
 .suprow { display: flex; align-items: stretch; gap: 8px; background: rgba(255,255,255,.45); border-radius: 10px; padding: 6px 6px 6px 0; border: 1px solid rgba(0,0,0,.06); }
 .suplabel { writing-mode: vertical-rl; transform: rotate(180deg); font-family: 'Oswald'; font-size: 12px; letter-spacing: .08em; text-transform: uppercase; color: #fff; background: #8b8574; border-radius: 0 8px 8px 0; padding: 6px 3px; text-align: center; flex: 0 0 auto; }
-.suprow.sqA .suplabel { background: #6f9e4b; } .suprow.sqB .suplabel { background: #c4902f; } .suprow.sqC .suplabel { background: #7a5daa; } .suprow.plt .suplabel { background: #a8873f; }
+.suprow.sqA .suplabel { background: #6f9e4b; } .suprow.sqB .suplabel { background: #c2604a; } .suprow.sqC .suplabel { background: #4f86b8; } .suprow.plt .suplabel { background: #a8873f; }
 .supstacks { display: flex; flex-wrap: wrap; gap: 8px 10px; align-items: flex-start; }
 .supgrid .card.tiny { scale: .72; transform-origin: top left; }
 .supgrid .stack { position: relative; width: calc(51px + (var(--n) - 1) * 4px + 6px); height: 80px; flex: 0 0 auto; }
