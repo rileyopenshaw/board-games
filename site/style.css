@@ -1131,3 +1131,11 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 
 .victory .vclose { position: fixed; top: max(12px, env(safe-area-inset-top)); right: 12px; z-index: 5; width: 40px; height: 40px; border-radius: 50%; border: 1px solid rgba(255,255,255,.5); background: rgba(0,0,0,.35); color: #fff; font-size: 18px; line-height: 1; }
 .vbtns .vstatsb { flex: 0 1 auto !important; min-width: 200px !important; }
+/* Slimmer card back frame: a fine cream edge, a thin grey band close to it, a hairline inside. */
+.cardback { border-width: 1.5px; box-shadow: 0 0 0 1px var(--ink), 0 3px 8px rgba(0,0,0,.25), inset 0 0 16px rgba(0,0,0,.26); }
+.cardback.US::after, .cardback.DE::after { border-width: 2px; inset: 3px; border-radius: 6px; }
+.cardback::before { inset: 7px; border-radius: 3px; }
+.cardback.small::after, .cardback.US.small::after, .cardback.DE.small::after { border-width: 1.5px; inset: 2px; }
+.cardback.small::before { inset: 5px; }
+.cardback.US svg { width: 96% !important; height: 64% !important; }
+.cardback.DE svg { width: 80% !important; height: 80% !important; }
