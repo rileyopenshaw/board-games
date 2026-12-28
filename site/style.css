@@ -1115,3 +1115,9 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .cardback { border-color: #e9e4d2; background-image: none; position: relative; }
 .cardback::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(233,228,210,.55); border-radius: 5px; pointer-events: none; }
 .victory .star, .victory.lost .star { animation: none; fill: none; stroke: none; }
+
+/* German card back: the banner's grey border band. */
+.cardback.DE::after { border: 3px solid #c9c9c9; inset: 5px; border-radius: 4px; }
+/* The US eagle and shield spread wide; the German disc sits a little smaller. */
+.cardback.US svg { width: 92% !important; height: 72% !important; }
+.cardback.DE svg { width: 60% !important; height: 60% !important; }

@@ -694,7 +694,7 @@ function miniMap(n, maxW, maxH) {
 }
 const objText = (o) => (o.type === 'pin' ? 'Pin the enemy' : `First to ${o.points} points`);
 // Small inline marking for text: the US star and ring in the given colour, the German cross as painted.
-const sideIcon = (side, c = '#f3e9cf', sz = 14) => `<svg width="${sz}" height="${sz}" viewBox="-60 -60 120 120" style="vertical-align:-2px">${A.emblem(side, 120, c)}</svg>`;
+const sideIcon = (side, c = '#f3e9cf', sz = 14) => `<svg width="${sz}" height="${sz}" viewBox="-18 -18 36 36" style="vertical-align:-2px">${A.emblem(side, 39)}</svg>`;
 const AV_COLORS = ['#3f5a33', '#2f4b56', '#7a4a2a', '#5a3f6b', '#6b5a2a', '#2a5a5a'];
 const avColor = (name) => AV_COLORS[[...String(name || '?')].reduce((a, c) => a + c.charCodeAt(0), 0) % AV_COLORS.length];
 const avatar = (name) => `<span class="av" style="background:${avColor(name)}">${esc(String(name || '?').slice(0, 1).toUpperCase())}</span>`;
@@ -1456,7 +1456,7 @@ function boardSVG(v) {
       const st = v.control[t.id][side];
       if (!st) continue;
       const col = A.SIDE_INK[side];
-      if (st === 'controlled') s += `<g transform="translate(${mx + 12} 20)"><g class="cmark" data-cm="${t.id}-${side}"><circle r="12" fill="${col}" stroke="#fff" stroke-width="2"/>${A.emblem(side, side === 'US' ? 21 : 17)}</g></g>`;
+      if (st === 'controlled') s += `<g transform="translate(${mx + 12} 20)"><g class="cmark" data-cm="${t.id}-${side}"><circle r="12" fill="${col}" stroke="#fff" stroke-width="2"/>${A.emblem(side, side === 'US' ? 16 : 20)}</g></g>`;
       else s += `<g transform="translate(${mx + 12} 20)"><g class="cmark" data-cm="${t.id}-${side}"><circle r="11" fill="#fff" stroke="${col}" stroke-width="3"/><g transform="scale(.42)">${A.icon('Scout', col)}</g></g></g>`;
       mx += 27;
     }
@@ -1621,7 +1621,7 @@ function bidTray(v) {
 }
 
 function cardBack(side, cls = '') {
-  return `<div class="cardback ${side} ${cls}"><svg viewBox="-60 -60 120 120">${A.emblem(side, side === 'US' ? 116 : 92)}</svg></div>`;
+  return `<div class="cardback ${side} ${cls}"><svg viewBox="-60 -60 120 120">${A.emblem(side, side === 'US' ? 112 : 96)}</svg></div>`;
 }
 
 // Test game seat switcher. The side that has to act next is marked, so you know when to hand over.
@@ -2793,7 +2793,7 @@ function showVictory() {
     <div class="vbox">
       <svg class="wreath" viewBox="0 0 120 120" aria-hidden="true"><g class="leaves">${leaves(false)}${leaves(true)}</g>
         <circle cx="60" cy="58" r="30" class="medal"/><circle cx="60" cy="58" r="24" class="medalin"/>
-        <g class="star" transform="translate(60 58)">${A.emblem(w, w === 'US' ? 44 : 36)}</g>
+        <g class="star" transform="translate(60 58)">${A.emblem(w, w === 'US' ? 46 : 44)}</g>
         <path class="ribbon" d="M44 84 L36 112 L48 106 L54 116 L58 88 Z M76 84 L84 112 L72 106 L66 116 L62 88 Z"/></svg>
       <div class="vtitle">${letters}</div>
       <div class="vsub">${esc(SIDE_LABEL[w])} takes ${esc(v.scenarioName)}</div>
