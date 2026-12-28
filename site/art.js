@@ -1,7 +1,26 @@
 // Original artwork drawn as SVG: map tiles, card illustrations, unit tokens, dice.
 import { CARD_TYPES, ACTION_NAME, UNIT_DEFENCE, SCENARIOS } from './engine.js';
 
-export const SIDE_INK = { US: '#3f7a3a', DE: '#2e6f7e' };
+export const SIDE_INK = { US: '#4e5a2b', DE: '#4f6070' };
+// The two national markings as painted in 1944: the US invasion star (a white star in a broken ring)
+// and the German straight-armed cross (black, outlined in white). Both drawn in a 120 unit box
+// centred on 0, so they scale cleanly from a card corner to the end screen medal.
+const PAPER = '#e9e4d2';
+const STAR_D = 'M0,-52 L12.2,-16.8 L49.5,-16.1 L19.8,6.4 L30.6,42 L0,20.8 L-30.6,42 L-19.8,6.4 L-49.5,-16.1 L-12.2,-16.8 Z';
+const RING_D = 'M-48,-7 A48,48 0 0 1 -7,-48 L-7,-41 A41,41 0 0 0 -41,-7 Z M7,-48 A48,48 0 0 1 48,-7 L41,-7 A41,41 0 0 0 7,-41 Z M48,7 A48,48 0 0 1 7,48 L7,41 A41,41 0 0 0 41,7 Z M-7,48 A48,48 0 0 1 -48,7 L-41,7 A41,41 0 0 0 -7,41 Z';
+const CROSS_D = 'M-13,-58 H13 V-13 H58 V13 H13 V58 H-13 V13 H-58 V-13 H-13 Z';
+const CROSS_W = 'M-21,-66 H21 V-21 H66 V21 H21 V66 H-21 V21 H-66 V-21 H-21 Z';
+// emblem(side, size): the marking alone, size units across. ink: the US star's colour (cream on a
+// dark ground, or the side colour on a light one).
+export function emblem(side, size, ink = PAPER) {
+  const k = size / 120;
+  if (side === 'US') return `<g transform="scale(${k})" fill="${ink}"><path d="${RING_D}"/><path d="${STAR_D}" transform="scale(.72)"/></g>`;
+  return `<g transform="scale(${k})"><path d="${CROSS_W}" fill="#ece6d3"/><path d="${CROSS_D}" fill="#141414"/></g>`;
+}
+// The marking on a disc of the side's colour, r units in radius.
+export function emblemDisc(side, r) {
+  return `<circle r="${r}" fill="${SIDE_INK[side]}"/>${emblem(side, r * (side === 'US' ? 2.05 : 1.7))}`;
+}
 export const SQUAD_WASH = { A: '#7fae5a', B: '#cf6a52', C: '#5c93c4' };
 const INK = '#2b2a24';
 
@@ -68,9 +87,7 @@ export function icon(type, color = INK) {
 }
 
 function insignia(side, x, y, r) {
-  if (side === 'US') return `<g transform="translate(${x} ${y})"><circle r="${r}" fill="#fff" stroke="${SIDE_INK.US}" stroke-width="1.5"/><path d="${star(r * 0.75)}" fill="${SIDE_INK.US}"/></g>`;
-  const a = r * 0.7, b = r * 0.22;
-  return `<g transform="translate(${x} ${y})"><circle r="${r}" fill="${SIDE_INK.DE}"/><path d="M${-a} ${-b}h${a - b}v${-(a - b)}h${2 * b}v${a - b}h${a - b}v${2 * b}h${-(a - b)}v${a - b}h${-2 * b}v${-(a - b)}h${-(a - b)}z" fill="#fff"/></g>`;
+  return `<g transform="translate(${x} ${y})">${emblemDisc(side, r)}</g>`;
 }
 function star(r) {
   let d = '';
@@ -222,7 +239,7 @@ const TOKEN_NAME = { Rifleman: 'RIFLEMEN', Scout: 'SCOUTS', MachineGunner: 'GUNN
 export function token(u, r) {
   const sup = u.suppressed;
   const ink = sup ? '#6f6e66' : SIDE_INK[u.side];
-  const face = sup ? '#9c9b92' : u.side === 'US' ? '#f3eedf' : '#e2eef0';
+  const face = sup ? '#9c9b92' : u.side === 'US' ? '#f1efe3' : '#e6eaee';
   const k = r / 30;
   // A suppressed unit is knocked flat: greyed out, crossed with red hatching and ringed in red.
   return `${sup ? `<circle r="${r + 4 * k}" fill="none" stroke="#b23a2e" stroke-width="${2.5 * k}" stroke-dasharray="${5 * k} ${3.5 * k}"/>` : ''}<circle class="ring" r="${r}" fill="${face}" stroke="${ink}" stroke-width="${3.5 * k}"/>
