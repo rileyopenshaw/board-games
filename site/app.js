@@ -2798,7 +2798,7 @@ function showVictory() {
         <path class="star" d="M60 40 L65.3 52.7 L79 53.4 L68.4 62 L72 75.3 L60 67.8 L48 75.3 L51.6 62 L41 53.4 L54.7 52.7 Z"/>
         <path class="ribbon" d="M44 84 L36 112 L48 106 L54 116 L58 88 Z M76 84 L84 112 L72 106 L66 116 L62 88 Z"/></svg>
       <div class="vtitle">${letters}</div>
-      <div class="vsub">${esc(SIDE_LABEL[w])} ${won && !current.solo ? '(you) ' : ''}takes ${esc(v.scenarioName)}</div>
+      <div class="vsub">${esc(SIDE_LABEL[w])} takes ${esc(v.scenarioName)}</div>
       <div class="vreason${quit ? ' quit' : ''}">${esc(reason)}</div>
       <div class="vstats">
         <div class="vstat ${w}"><b>${v.points[w]}</b><span>${esc(SIDE_LABEL[w])} points</span></div>
