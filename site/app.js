@@ -940,6 +940,7 @@ async function send(cmd, opts = {}) {
   const pv = cmd.path && ui.mode && ui.mode.preview ? { side: ui.mode.preview.side, tiles: ui.mode.preview.tiles.slice() } : null;
   ui.sending = true;
   try {
+    ui.lastCmd = cmd.type;
     const res = await call({ op: 'act', gameId: current.game.id, cmd, side: current.solo ? current.view.you : undefined });
     if (opts.beforeApply) await opts.beforeApply();
     ui.mode = null; ui.sel = null; ui.cardSel = null; ui.focus = null; ui.endArm = null;
@@ -1206,7 +1207,11 @@ function applyView(v) {
     (async () => { for (const f of fresh.map(fogMove).filter(Boolean)) await flyFog(f.side, f.n); })();
     return;
   }
-  const show = recap ? fresh.some((l) => isTheirs(v, l)) : fresh.some((l) => worthAnimating(v, l));
+  // Your turn ended by itself (no card left to play, nothing to take back): play out what you drew,
+  // any reshuffle, and the cards going to the discard pile, so you see why it ended.
+  const autoEnded = !recap && ui.lastCmd && ui.lastCmd !== 'endTurn' && fresh.some((l) => l.side === v.you && / ended their turn\.$/.test(l.text));
+  if (autoEnded) { ui.lastCmd = null; play.autoEnd = true; }
+  const show = autoEnded || (recap ? fresh.some((l) => isTheirs(v, l)) : fresh.some((l) => worthAnimating(v, l)));
   // First look at a brand new game: shuffle the decks and deal the opening hands.
   const dealKey = 'un-dealt-' + gid + (current.solo ? '-' + v.you : '');
   if (v.round === 1 && v.phase === 'bid' && !v.bids.mineDone && !lsGet(dealKey) && !reduceMotion()) {
@@ -1224,7 +1229,7 @@ function applyView(v) {
   }
   if (show) {
     rememberRange(v, fresh);
-    startPlayback(fresh, recap, recap ? 'Catching you up' : '');
+    startPlayback(fresh, recap, recap ? 'Catching you up' : autoEnded ? 'Your turn is ending' : '');
   } else if (fresh.some(isShuffle) && !document.hidden) {
     // A reshuffle: show it on the deck first, then the screen catches up (and any draws deal out).
     (async () => { for (const l of fresh.filter(isShuffle)) await deckShuffleFx(l.side); renderGame(); seen.points = { ...v.points }; })();
@@ -2430,7 +2435,7 @@ function wait(ms) {
     play.wake = done;
   });
 }
-const readTime = (text) => Math.min(6500, 1700 + text.length * 30);
+const readTime = (text) => (play.autoEnd ? 1700 : Math.min(6500, 1700 + text.length * 30));
 // In a catch-up or replay you step through at your own pace, so captions don't time out.
 const readPause = (ms) => (play.recap ? Promise.resolve() : wait(ms));
 function dropLinger() { if (play.linger) { play.linger(); play.linger = null; } }
@@ -2457,7 +2462,7 @@ function cancelPlayback() {
   play.token++;
   skipPlayback();
   hideBar();
-  play.active = false;
+  play.active = false; play.autoEnd = false;
   play.board = null; play.aim = null; play.attacker = null;
   play.pendingCas = [];
   play.hold = null;
@@ -2562,7 +2567,7 @@ async function runPlayback(entries, recap, label, start) {
   }
   if (token !== play.token) return;
   hideBar();
-  play.active = false;
+  play.active = false; play.autoEnd = false;
   play.board = null; play.aim = null; play.attacker = null;
   play.pendingCas = [];
   play.hold = null;
@@ -2605,9 +2610,15 @@ function diceReport(v) {
   const cell = (s) => `<div class="vdie ${s}"><b>${t[s].n ? (t[s].sum / t[s].n).toFixed(1) : 'none'}</b><span>${esc(SIDE_LABEL[s])}, ${t[s].n} ${t[s].n === 1 ? 'die' : 'dice'}</span></div>`;
   const S = v.shots || E.shotStats(v.log);
   const pct = (x) => `${Math.round(x * 100)}%`;
-  const shot = (s) => { const k = S[s]; return `<div class="vdie ${s}"><b>${k.n ? pct(k.hits / k.n) : 'none'}</b><span>${esc(SIDE_LABEL[s])}, ${k.n ? `${k.hits} of ${k.n} hit, odds ${pct(k.exp / k.n)}` : 'no attacks'}</span></div>`; };
+  // How far above or below the odds each side hit: 0 means they hit exactly as often as expected.
+  const shot = (s) => {
+    const k = S[s];
+    if (!k.n) return `<div class="vdie ${s}"><b>none</b><span>${esc(SIDE_LABEL[s])}, no attacks</span></div>`;
+    const d = Math.round((k.hits / k.n - k.exp / k.n) * 100);
+    return `<div class="vdie ${s}"><b>${d > 0 ? '+' : ''}${d}%</b><span>${esc(SIDE_LABEL[s])}, hit ${pct(k.hits / k.n)} against odds of ${pct(k.exp / k.n)}</span></div>`;
+  };
   return `<div class="vdice"><div class="vdlabel">Average die roll</div><div class="vdrow">${cell('US')}${cell('DE')}</div>
-    <div class="vdlabel">Hit rate against the odds</div><div class="vdrow">${shot('US')}${shot('DE')}</div></div>`;
+    <div class="vdlabel">Luck: hits above or below the odds</div><div class="vdrow">${shot('US')}${shot('DE')}</div></div>`;
 }
 
 function showVictory() {
@@ -2815,7 +2826,7 @@ async function syncBoard(target) {
 async function playEntry(l, sibs = []) {
   const v = current.view;
   const mine = l.side === v.you;
-  const captions = !mine || play.recap;
+  const captions = !mine || play.recap || play.autoEnd;
   const ins = !play.table && play.merged && play.merged[l.n];
   const text = (ins ? inspireLead(ins) + ' ' : '') + tell(l, v.tiles);
   dropLinger();
@@ -2863,7 +2874,8 @@ async function playEntry(l, sibs = []) {
     return wait(play.recap ? 1400 : 2200);
   }
   const ended = / ended their turn\.$/.test(l.text);
-  const say = ended && l.side !== v.you ? `${SIDE_LABEL[l.side]} ended their turn. Their played and unplayed cards go to their discard pile.` : text;
+  const say = ended && l.side !== v.you ? `${SIDE_LABEL[l.side]} ended their turn. Their played and unplayed cards go to their discard pile.`
+    : ended && !play.recap ? 'No cards left to play, so your turn ends. Your cards go to your discard pile.' : text;
   if (captions) setCaption({ side: l.side, text: l.dice ? say.split(' (needed')[0] + '.' : say });
   const t0 = performance.now();
   // The card leaves the hand first: into the play area, or back to the supply when hunkering down.
