@@ -1046,3 +1046,32 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .statsov .stab td.lead { color: #8a5d00; font-weight: 700; background: rgba(246,211,122,.25); }
 .statsov .stab tr.ssec th { text-align: left; font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .06em; font-size: 12px; color: var(--muted, #6f6b60); padding: 14px 2px 4px; border-bottom: 2px solid rgba(0,0,0,.12); }
 .statsov .snote { font-size: 12px; color: var(--muted, #6f6b60); margin: 12px 2px 0; }
+
+/* Battle stats: luck over the battle and the initiative tracker */
+.statsov .sluck { margin: 4px 0 16px; padding: 12px 10px 10px; border-radius: 12px; background: rgba(0,0,0,.035); }
+.statsov .sluck h4 { margin: 0; font-family: 'Oswald'; font-size: 17px; text-transform: uppercase; letter-spacing: .04em; }
+.statsov .lsum { margin: 2px 0 8px; font-size: 13px; color: #4a463c; }
+.lchart { width: 100%; height: auto; display: block; touch-action: pan-y; cursor: crosshair; }
+.lchart .lband.US { fill: rgba(63,122,58,.13); } .lchart .lband.DE { fill: rgba(46,111,126,.15); }
+.lchart .lgrid { stroke: rgba(0,0,0,.08); stroke-width: 1; } .lchart .lzero { stroke: rgba(0,0,0,.35); stroke-width: 1.2; }
+.lchart .lyt { font: 15px 'Oswald', sans-serif; fill: #6f6b60; text-anchor: end; }
+.lchart .lxt { font: 15px 'Oswald', sans-serif; fill: #6f6b60; text-anchor: middle; }
+.lchart .lline { fill: none; stroke-width: 3; stroke-linejoin: round; stroke-linecap: round; }
+.lchart .lline.US { stroke: #3f7a3a; } .lchart .lline.DE { stroke: #2e6f7e; stroke-dasharray: 7 5; }
+.lchart .ldot.US { fill: #3f7a3a; } .lchart .ldot.DE { fill: #2e6f7e; } .lchart .ldot { stroke: #faf6ec; stroke-width: 2; }
+.lchart .lend { font: 600 17px 'Oswald', sans-serif; } .lchart .lend.US { fill: #3f7a3a; } .lchart .lend.DE { fill: #2e6f7e; }
+.lchart .lcursor { stroke: #2b2a24; stroke-width: 1; stroke-dasharray: 3 3; }
+.statsov .lread { min-height: 18px; margin: 4px 2px 10px; font-size: 12.5px; color: #4a463c; }
+.statsov .ihead { display: flex; align-items: center; gap: 12px; font-size: 12.5px; margin: 0 2px 5px; }
+.statsov .ihead b { font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .05em; font-size: 12px; margin-right: auto; }
+.statsov .ihead i, .statsov .istrip i { display: inline-block; border-radius: 2px; }
+.statsov .ihead i { width: 10px; height: 10px; margin-right: 4px; vertical-align: -1px; }
+.statsov .istrip { display: grid; grid-template-columns: repeat(var(--n), 1fr); gap: 2px; margin: 0 0 0 7.7%; width: 83.5%; }
+.statsov .istrip i { height: 14px; }
+.statsov i.US { background: #3f7a3a; } .statsov i.DE { background: #2e6f7e; } .statsov i.none { background: rgba(0,0,0,.1); }
+
+.statsov .lkey { display: flex; flex-wrap: wrap; gap: 6px 14px; font-size: 12.5px; margin: 0 2px 4px; align-items: center; }
+.statsov .lkey span > i { display: inline-block; width: 18px; height: 0; border-top: 3px solid #3f7a3a; margin-right: 5px; vertical-align: 3px; }
+.statsov .lkey span.DE > i { border-top: 3px dashed #2e6f7e; }
+.statsov .lkey span.band i { width: 10px; height: 10px; border: 0; margin-right: 2px; vertical-align: -1px; border-radius: 2px; }
+.statsov .lkey span.band i.US { background: rgba(63,122,58,.3); } .statsov .lkey span.band i.DE { background: rgba(46,111,126,.32); margin-right: 5px; }

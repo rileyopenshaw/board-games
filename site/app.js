@@ -2619,8 +2619,8 @@ function diceReport(v) {
   const shot = (s) => {
     const k = S[s];
     if (!k.n) return `<div class="vdie ${s}"><b>none</b><span>${esc(SIDE_LABEL[s])}, no attacks</span></div>`;
-    const d = ((k.hits / k.n - k.exp / k.n) * 100).toFixed(1);
-    return `<div class="vdie ${s}"><b>${+d > 0 ? '+' : ''}${d}%</b><span>${esc(SIDE_LABEL[s])}, hit ${pct(k.hits / k.n)} against odds of ${pct(k.exp / k.n)}</span></div>`;
+    const d = (k.hits - k.exp).toFixed(1); // extra hits: how many more (or fewer) hits than the odds promised
+    return `<div class="vdie ${s}"><b>${+d > 0 ? '+' : ''}${d} hits</b><span>${esc(SIDE_LABEL[s])}, hit ${pct(k.hits / k.n)} against odds of ${pct(k.exp / k.n)}</span></div>`;
   };
   return `<div class="vdice"><div class="vdlabel">Average die roll</div><div class="vdrow">${cell('US')}${cell('DE')}</div>
     <div class="vdlabel">Luck: hits above or below the odds</div><div class="vdrow">${shot('US')}${shot('DE')}</div></div>`;
@@ -2633,6 +2633,62 @@ async function battleLog() {
   current.fullLog = { gid: current.game.id, log };
   return log;
 }
+// Luck over the battle: each side's running extra hits by round, over bands showing who held the
+// initiative each round, with an initiative strip underneath. Tap or drag across it to read a round.
+function luckChart(timeline, gname) {
+  const W = 520, H = 230, L = 40, R = 46, T = 12, B = 26;
+  const pts = [{ r: 0, US: 0, DE: 0, init: null }, ...timeline];
+  const n = Math.max(1, pts.length - 1);
+  const vals = pts.flatMap((p) => [p.US, p.DE]);
+  let top = Math.max(1, Math.ceil(Math.max(...vals) * 2) / 2), bot = Math.min(-1, Math.floor(Math.min(...vals) * 2) / 2);
+  const x = (r) => L + (r / n) * (W - L - R);
+  const y = (v) => T + ((top - v) / (top - bot)) * (H - T - B);
+  const step = top - bot > 6 ? 2 : top - bot > 3 ? 1 : 0.5;
+  const ticks = [];
+  for (let v = Math.ceil(bot / step) * step; v <= top + 1e-9; v += step) ticks.push(+v.toFixed(2));
+  const bw = (W - L - R) / n;
+  const bands = timeline.map((p) => (p.init ? `<rect x="${(x(p.r) - bw).toFixed(1)}" y="${T}" width="${bw.toFixed(1)}" height="${H - T - B}" class="lband ${p.init}"/>` : '')).join('');
+  const line = (sd) => pts.map((p, i) => `${i ? 'L' : 'M'}${x(p.r).toFixed(1)} ${y(p[sd]).toFixed(1)}`).join(' ');
+  const fmt = (v) => `${v > 0.05 ? '+' : ''}${(Math.abs(v) < 0.05 ? 0 : v).toFixed(1)}`;
+  const last = pts[pts.length - 1];
+  const xt = [];
+  const xs = n > 20 ? 5 : n > 10 ? 2 : 1;
+  for (let r = xs; r <= n; r += xs) xt.push(r);
+  // End labels, nudged apart when the two lines finish close together.
+  let ly = { US: y(last.US), DE: y(last.DE) };
+  if (Math.abs(ly.US - ly.DE) < 14) { const mid = (ly.US + ly.DE) / 2, up = last.US >= last.DE ? 'US' : 'DE'; ly[up] = mid - 8; ly[up === 'US' ? 'DE' : 'US'] = mid + 8; }
+  const svg = `<svg class="lchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Luck over the battle: ${esc(gname('US'))} finished ${fmt(last.US)} hits, ${esc(gname('DE'))} ${fmt(last.DE)} hits against the odds.">
+    ${bands}
+    ${ticks.map((v) => `<line x1="${L}" x2="${W - R}" y1="${y(v)}" y2="${y(v)}" class="${v === 0 ? 'lzero' : 'lgrid'}"/><text x="${L - 6}" y="${y(v) + 4}" class="lyt">${v > 0 ? '+' : ''}${v}</text>`).join('')}
+    ${xt.map((r) => `<text x="${x(r)}" y="${H - 8}" class="lxt">${r}</text>`).join('')}
+    <path d="${line('DE')}" class="lline DE"/><path d="${line('US')}" class="lline US"/>
+    <circle cx="${x(last.r)}" cy="${y(last.DE)}" r="4" class="ldot DE"/><circle cx="${x(last.r)}" cy="${y(last.US)}" r="4" class="ldot US"/>
+    <text x="${x(last.r) + 8}" y="${ly.US + 4}" class="lend US">${fmt(last.US)}</text><text x="${x(last.r) + 8}" y="${ly.DE + 4}" class="lend DE">${fmt(last.DE)}</text>
+    <line class="lcursor" x1="0" x2="0" y1="${T}" y2="${H - B}" style="display:none"/>
+  </svg>`;
+  const strip = `<div class="istrip" style="--n:${timeline.length}">${timeline.map((p) => `<i class="${p.init || 'none'}" title="Round ${p.r}"></i>`).join('')}</div>`;
+  const held = (sd) => timeline.filter((p) => p.init === sd).length;
+  return {
+    html: `<div class="lkey"><span class="US"><i></i>${esc(gname('US'))}</span><span class="DE"><i></i>${esc(gname('DE'))}</span><span class="band"><i class="US"></i><i class="DE"></i>Shading: who held the initiative</span></div>
+      <div class="lwrap">${svg}</div>
+      <div class="lread" aria-live="polite" aria-atomic="true">Tap the chart to read any round.</div>
+      <div class="ihead"><b>Initiative</b><span><i class="US"></i>${esc(gname('US'))} ${held('US')}</span><span><i class="DE"></i>${esc(gname('DE'))} ${held('DE')}</span></div>${strip}`,
+    wire(root) {
+      const el = root.querySelector('.lchart'), cur = el.querySelector('.lcursor'), out = root.querySelector('.lread');
+      const pick = (ev) => {
+        const b = el.getBoundingClientRect();
+        const px = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - b.left) * (W / b.width);
+        const r = Math.max(1, Math.min(n, Math.round(((px - L) / (W - L - R)) * n)));
+        const p = pts[r];
+        cur.setAttribute('x1', x(r)); cur.setAttribute('x2', x(r)); cur.style.display = '';
+        out.textContent = `Round ${r}: ${gname('US')} ${fmt(p.US)}, ${gname('DE')} ${fmt(p.DE)} hits.${p.init ? ` ${SIDE_LABEL[p.init]} held the initiative.` : ''}`;
+      };
+      el.addEventListener('pointerdown', pick);
+      el.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') pick(e); });
+    },
+  };
+}
+
 async function showStats() {
   const v = current.view;
   let log;
@@ -2660,12 +2716,16 @@ async function showStats() {
     return `<div class="shl ${sd}"><h4>${esc(gname(sd))} <small>${esc(SIDE_LABEL[sd])}</small></h4>${out.map(([k, t]) => `<p><b>${k}</b>${esc(t)}</p>`).join('') || '<p>No highlights.</p>'}</div>`;
   };
   const n = (x) => String(x);
+  const chart = luckChart(battleStats(log).timeline, gname);
   const ov = document.createElement('div');
   ov.className = 'statsov';
   ov.innerHTML = `<div class="sbox">
     <button class="sclose" aria-label="Close">✕</button>
     <h3>Battle stats</h3>
     <p class="ssub">${esc(v.scenarioName || '')}, ${rounds} round${rounds === 1 ? '' : 's'}. ${esc(gname(v.winner))} won.</p>
+    <div class="sluck"><h4>Luck over the battle</h4>
+      <p class="lsum">Hits above or below what the odds promised, as the battle went on. ${esc(gname('US'))} finished ${sign(S.US.extraHits, (x) => x.toFixed(1))}, ${esc(gname('DE'))} ${sign(S.DE.extraHits, (x) => x.toFixed(1))}.</p>
+      ${chart.html}</div>
     <div class="shls">${hl('US')}${hl('DE')}</div>
     <table class="stab"><thead><tr><th>${esc(gname('US'))}</th><th></th><th>${esc(gname('DE'))}</th></tr></thead><tbody>
     ${sec('Shooting', [
@@ -2673,8 +2733,8 @@ async function showStats() {
       row('Hits', (s) => n(s.hits), (s) => s.hits),
       row('Hit rate', (s) => (s.shots ? pct(s.rate) : 'none'), (s) => s.rate),
       row('Average odds', (s) => (s.shots ? pct(s.avgOdds) : 'none'), (s) => s.avgOdds),
-      row('Luck', (s) => (s.shots ? sign(s.luck * 100, (x) => x.toFixed(1) + '%') : 'none'), (s) => s.luck),
-      row('Hits against expected', (s) => (s.shots ? sign(s.extraHits, (x) => x.toFixed(1)) : 'none'), (s) => s.extraHits),
+      row('Extra hits (luck)', (s) => (s.shots ? sign(s.extraHits, (x) => x.toFixed(1)) : 'none'), (s) => s.extraHits),
+      row('Luck per shot', (s) => (s.shots ? sign(s.luck * 100, (x) => x.toFixed(1) + '%') : 'none'), (s) => s.luck),
       row('Attacks, blasts, suppressing fire', (s) => `${s.attacks}, ${s.blasts}, ${s.suppress}`),
       row('Dice rolled', (s) => n(s.dice), (s) => s.dice),
       row('Average roll', (s) => (s.dice ? s.avgRoll.toFixed(1) : 'none'), (s) => s.avgRoll),
@@ -2707,9 +2767,10 @@ async function showStats() {
       row('Actions taken', (s) => n(s.actions), (s) => s.actions),
     ])}
     </tbody></table>
-    <p class="snote">Odds are each shot's chance of at least one hit. Luck is the hit rate minus the average odds; hits against expected is how many more (or fewer) hits than the odds promised.</p>
+    <p class="snote">Odds are each shot's chance of at least one hit. Extra hits is how many more (or fewer) hits a side got than the odds promised. Luck per shot is the hit rate minus the average odds.</p>
   </div>`;
   document.body.appendChild(ov);
+  chart.wire(ov);
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 250); };
   ov.querySelector('.sclose').onclick = close;
   ov.onclick = (e) => { if (e.target === ov) close(); };

@@ -30,12 +30,14 @@ export function battleStats(log) {
   const S = { US: blank(), DE: blank() };
   const streak = { US: { h: 0, m: 0 }, DE: { h: 0, m: 0 } };
   let rounds = 0;
+  const per = {}; // round -> { init, US: extra hits that round, DE: ... }
+  const at = (r) => (per[r] ||= { init: null, US: 0, DE: 0 });
   for (const l of log) {
     rounds = Math.max(rounds, l.round || 0);
     const t = l.text || '';
     if (l.reveal || /^Initiative bids:/.test(t)) {
       const m = /\. (US|Germany) (takes|keeps) the initiative\.$/.exec(t);
-      if (m) S[m[1] === 'US' ? 'US' : 'DE'].initiative++;
+      if (m) { const sd = m[1] === 'US' ? 'US' : 'DE'; S[sd].initiative++; at(l.round).init = sd; }
       continue;
     }
     const s = S[l.side];
@@ -46,6 +48,7 @@ export function battleStats(log) {
     if (l.dice && l.need != null) {
       const p = shotChance(l);
       s.shots++; s.exp += p; s.odds.push(p);
+      at(l.round)[l.side] += (l.hit ? 1 : 0) - p;
       s.dice += l.dice.length;
       for (const r of l.dice) { s.rollSum += r === 0 ? 10 : r; if (r === 0) s.tens++; if (r === 1) s.ones++; }
       if (l.kind === 'blast') s.blasts++; else if (l.kind === 'suppress') s.suppress++; else s.attacks++;
@@ -93,5 +96,14 @@ export function battleStats(log) {
     s.mostShot = top(s.shotAt);
     s.bloodiest = top(s.bigRound);
   }
-  return { rounds, S };
+  // Luck over the battle: each side's running total of hits above or below the odds, round by round,
+  // with who held the initiative that round.
+  const timeline = [];
+  const run = { US: 0, DE: 0 };
+  for (let r = 1; r <= rounds; r++) {
+    const x = per[r] || { init: null, US: 0, DE: 0 };
+    run.US += x.US; run.DE += x.DE;
+    timeline.push({ r, init: x.init, US: run.US, DE: run.DE });
+  }
+  return { rounds, S, timeline };
 }
