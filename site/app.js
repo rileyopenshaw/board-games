@@ -1456,7 +1456,7 @@ function boardSVG(v) {
       const st = v.control[t.id][side];
       if (!st) continue;
       const col = A.SIDE_INK[side];
-      if (st === 'controlled') s += `<g transform="translate(${mx + 12} 20)"><g class="cmark" data-cm="${t.id}-${side}"><circle r="12" fill="${col}" stroke="#fff" stroke-width="2"/>${A.emblem(side, side === 'US' ? 16 : 20)}</g></g>`;
+      if (st === 'controlled') s += `<g transform="translate(${mx + 12} 20)"><g class="cmark" data-cm="${t.id}-${side}"><circle r="12" fill="${col}" stroke="#fff" stroke-width="2"/>${A.emblem(side, side === 'US' ? 16 : 17)}</g></g>`;
       else s += `<g transform="translate(${mx + 12} 20)"><g class="cmark" data-cm="${t.id}-${side}"><circle r="11" fill="#fff" stroke="${col}" stroke-width="3"/><g transform="scale(.42)">${A.icon('Scout', col)}</g></g></g>`;
       mx += 27;
     }

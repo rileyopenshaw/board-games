@@ -3,13 +3,21 @@ import { CARD_TYPES, ACTION_NAME, UNIT_DEFENCE, SCENARIOS } from './engine.js';
 
 export const SIDE_INK = { US: '#2f5486', DE: '#8e2f2a' };
 // The two emblems, drawn in a 120 unit box centred on 0 so they scale from a card corner to the
-// end screen medal. US: the star and bars (below). Germany: the period banner's white disc with the
-// black swastika, turned 45 degrees.
+// end screen medal. US: the star and bars (below). Germany: the Iron Cross.
 const PAPER = '#e9e4d2';
 let embId = 0;
-function swastika() {
-  const u = 12, r = (x, y, w, h) => `<rect x="${x * u}" y="${y * u}" width="${w * u}" height="${h * u}"/>`;
-  return `<g transform="rotate(45)" fill="#141414">${r(-0.5, -2.5, 1, 5)}${r(-2.5, -0.5, 5, 1)}${r(-0.5, -2.5, 3, 1)}${r(1.5, -0.5, 1, 3)}${r(-2.5, 1.5, 3, 1)}${r(-2.5, -2.5, 1, 3)}</g>`;
+// The cross pattée (Iron Cross): black, flaring arms with curved sides, a white outline and a thin
+// black edge outside that.
+function crossPath(w) {
+  // w widens the shape for the outline layers; the arms end at 50 + w and flare to 23 + w.
+  const e = 50 + w, f = 23 + w, c = 8 + w * 0.7, q = 12 + w * 0.6;
+  return `M${-c},${-c} Q${-q},${-e * 0.55} ${-f},${-e} L${f},${-e} Q${q},${-e * 0.55} ${c},${-c} `
+    + `Q${e * 0.55},${-q} ${e},${-f} L${e},${f} Q${e * 0.55},${q} ${c},${c} `
+    + `Q${q},${e * 0.55} ${f},${e} L${-f},${e} Q${-q},${e * 0.55} ${-c},${c} `
+    + `Q${-e * 0.55},${q} ${-e},${f} L${-e},${-f} Q${-e * 0.55},${-q} ${-c},${-c} Z`;
+}
+function ironCross() {
+  return `<path d="${crossPath(9)}" fill="#141414"/><path d="${crossPath(6)}" fill="#f4f1e8"/><path d="${crossPath(0)}" fill="#141414"/>`;
 }
 // The US national insignia of 1943 to 1945, the star and bars: a white star whose points touch a
 // blue disc, white bars either side, the whole outlined in insignia blue. Proportions follow the
@@ -32,11 +40,11 @@ const STAR_PATH = 'M0,-52 L12.2,-16.8 L49.5,-16.1 L19.8,6.4 L30.6,42 L0,20.8 L-3
 export function emblem(side, size) {
   const k = size / 120;
   if (side === 'US') return size < 40 ? `<g transform="scale(${k * 2})">${starAndBars(26, false)}</g>` : `<g transform="scale(${k})">${starAndBars(26)}</g>`;
-  return `<g transform="scale(${k})"><circle r="52" fill="#f4f1e8"/>${swastika()}</g>`;
+  return `<g transform="scale(${k})">${ironCross()}</g>`;
 }
 // The marking on a disc of the side's colour, r units in radius.
 export function emblemDisc(side, r) {
-  return `<circle r="${r}" fill="${SIDE_INK[side]}"/>${emblem(side, r * (side === 'US' ? 1.75 : 1.9))}`;
+  return `<circle r="${r}" fill="${SIDE_INK[side]}"/>${emblem(side, r * (side === 'US' ? 1.75 : 1.5))}`;
 }
 export const SQUAD_WASH = { A: '#7fae5a', B: '#cf6a52', C: '#5c93c4' };
 const INK = '#2b2a24';

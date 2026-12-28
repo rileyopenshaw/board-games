@@ -1121,7 +1121,7 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 /* The US eagle and shield spread wide; the German disc sits a little smaller. */
 .cardback.US svg { width: 94% !important; height: 60% !important; }
 .cardback.US::after { border: 3px solid #c9c9c9; inset: 5px; border-radius: 4px; }
-.cardback.DE svg { width: 60% !important; height: 60% !important; }
+.cardback.DE svg { width: 74% !important; height: 74% !important; }
 
 /* Card backs: a faint linen weave, a soft vignette, and a fine cream line inside the grey band. */
 .cardback { background-image: repeating-linear-gradient(0deg, rgba(255,255,255,.035) 0 1px, transparent 1px 3px), repeating-linear-gradient(90deg, rgba(0,0,0,.04) 0 1px, transparent 1px 3px); box-shadow: 0 0 0 2px var(--ink), 0 3px 8px rgba(0,0,0,.25), inset 0 0 18px rgba(0,0,0,.28); }
