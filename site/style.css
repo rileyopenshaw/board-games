@@ -1,7 +1,7 @@
 :root {
   --bg: #f1ebdd; --paper: #fbf8f1; --ink: #2b2a24; --muted: #7a7466; --line: #d8cfbb;
-  --us: #3f7a3a; --us-dark: #2c5a28; --us-soft: #e3eedd;
-  --de: #2e6f7e; --de-dark: #1f4f5a; --de-soft: #dceaee;
+  --us: #2f5486; --us-dark: #1d3557; --us-soft: #e2e8f2;
+  --de: #8e2f2a; --de-dark: #5e1d19; --de-soft: #f3e2e0;
   --accent: #b0602f; --hl: #f2c14e;
 }
 * { box-sizing: border-box; }
@@ -145,7 +145,7 @@ svg.tilepick .unit { pointer-events: none; }
 .objectives { display: grid; grid-template-columns: minmax(0, 1fr) minmax(0, 1fr); gap: 10px; margin-top: 10px; }
 @media (max-width: 520px) { .objectives { grid-template-columns: minmax(0, 1fr); } }
 .obj { position: relative; padding: 10px 12px; border-radius: 10px; background: #2f3b2a; color: #f1ebdd; overflow: visible; }
-.obj.DE { background: #223c43; }
+.obj.DE { background: #5e1d19; }
 .objhead { display: flex; align-items: center; gap: 8px; font-family: 'Oswald'; text-transform: uppercase; }
 .objhead b { font-size: 17px; font-weight: 500; }
 .objnum { margin-left: auto; font-size: 20px; color: #f6d37a; }
@@ -344,7 +344,7 @@ svg.tilepick .unit { pointer-events: none; }
 .objectives.one { grid-template-columns: minmax(0, 1fr); margin-top: 0; }
 .zone { background: var(--paper); border: 1px solid var(--line); border-radius: 12px; padding: 10px 12px; display: flex; flex-direction: column; gap: 10px; }
 .zone.them { background: #eef3f4; }
-.zone.them.US { background: #eef3ea; }
+.zone.them.US { background: #eef1f7; }
 .zonehead { display: flex; align-items: baseline; gap: 10px; font-family: 'Oswald'; text-transform: uppercase; }
 .zonehead b { font-size: 18px; font-weight: 500; } .zonehead span { color: var(--muted); font-size: 14px; text-transform: none; font-family: 'Source Sans 3'; }
 .zrow { display: flex; flex-direction: column; gap: 4px; min-width: 0; }
@@ -603,7 +603,7 @@ body.casshake #app { animation: screenshake .45s linear; }
 .vstat:nth-child(1) { animation-delay: 2.4s; } .vstat:nth-child(2) { animation-delay: 2.55s; } .vstat:nth-child(3) { animation-delay: 2.7s; }
 .vstat b { display: block; font-family: 'Oswald'; font-size: 34px; line-height: 1.1; }
 .vstat span { font-size: 12px; text-transform: uppercase; letter-spacing: 1px; color: rgba(255,255,255,.7); }
-.vstat.US b { color: #9fd38f; } .vstat.DE b { color: #8fcbd8; }
+.vstat.US b { color: #9fbbe6; } .vstat.DE b { color: #eba59c; }
 .vbtns { display: flex; gap: 10px; justify-content: center; opacity: 0; animation: vfade .5s ease 3s forwards; }
 .vbtns .btn { min-width: 150px; }
 .vbtns .vfield { background: #f2c14e; color: #2b2a24; border-color: #f2c14e; }
@@ -695,7 +695,7 @@ body.casshake #app { animation: screenshake .45s linear; }
 .ftitle small { display: block; font-size: 14px; letter-spacing: .12em; color: var(--muted); }
 .forces { margin: 10px 0 12px; }
 .forces h3 { display: flex; align-items: center; gap: 8px; margin: 0 0 6px; padding: 6px 10px; border-radius: 8px; color: #fff; font-family: 'Oswald'; text-transform: uppercase; font-weight: 500; }
-.forces.US h3 { background: #2f3b2a; } .forces.DE h3 { background: #223c43; }
+.forces.US h3 { background: #1d3557; } .forces.DE h3 { background: #5e1d19; }
 .forces h3 i { font-style: normal; font-size: 11px; background: var(--hl); color: #2b2a24; padding: 1px 7px; border-radius: 9px; }
 .fhead { font-family: 'Oswald'; text-transform: uppercase; font-size: 13px; letter-spacing: .06em; color: var(--muted); margin: 6px 2px 2px; }
 .fhead b { color: var(--ink); font-weight: 500; margin-left: 4px; }
@@ -1052,7 +1052,7 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .statsov .sluck h4 { margin: 0; font-family: 'Oswald'; font-size: 17px; text-transform: uppercase; letter-spacing: .04em; }
 .statsov .lsum { margin: 2px 0 8px; font-size: 13px; color: #4a463c; }
 .lchart { width: 100%; height: auto; display: block; touch-action: pan-y; cursor: crosshair; }
-.lchart .lband.US { fill: rgba(63,122,58,.13); } .lchart .lband.DE { fill: rgba(46,111,126,.15); }
+.lchart .lband.US { fill: rgba(47,84,134,.13); } .lchart .lband.DE { fill: rgba(142,47,42,.15); }
 .lchart .lgrid { stroke: rgba(0,0,0,.08); stroke-width: 1; } .lchart .lzero { stroke: rgba(0,0,0,.35); stroke-width: 1.2; }
 .lchart .lyt { font: 15px 'Oswald', sans-serif; fill: #6f6b60; text-anchor: end; }
 .lchart .lxt { font: 15px 'Oswald', sans-serif; fill: #6f6b60; text-anchor: middle; }
@@ -1074,7 +1074,7 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .statsov .lkey span > i { display: inline-block; width: 18px; height: 0; border-top: 3px solid var(--us); margin-right: 5px; vertical-align: 3px; }
 .statsov .lkey span.DE > i { border-top: 3px dashed var(--de); }
 .statsov .lkey span.band i { width: 10px; height: 10px; border: 0; margin-right: 2px; vertical-align: -1px; border-radius: 2px; }
-.statsov .lkey span.band i.US { background: rgba(63,122,58,.3); } .statsov .lkey span.band i.DE { background: rgba(46,111,126,.32); margin-right: 5px; }
+.statsov .lkey span.band i.US { background: rgba(47,84,134,.3); } .statsov .lkey span.band i.DE { background: rgba(142,47,42,.32); margin-right: 5px; }
 
 .lchart .itile.US { fill: var(--us); } .lchart .itile.DE { fill: var(--de); } .lchart .itile.none { fill: rgba(0,0,0,.12); }
 .statsov .lkey .ini, .vluck .lkey .ini { margin-left: auto; font-size: 12px; }
@@ -1119,13 +1119,8 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .vbtns .vstatsb { flex: 0 1 auto !important; min-width: 200px !important; }
 
 
-/* Card backs: the side's colour with fine diagonal stripes, a white border with a hairline inside it,
-   a soft light at the centre and the white emblem with a gentle shadow. */
-.cardback { position: relative; border: 3px solid #fff; box-shadow: 0 0 0 2px var(--ink), 0 3px 8px rgba(0,0,0,.25);
-  background-image: radial-gradient(circle at 50% 50%, rgba(255,255,255,.16) 0, rgba(255,255,255,0) 55%),
-    repeating-linear-gradient(45deg, rgba(255,255,255,.09) 0 5px, rgba(255,255,255,0) 5px 10px),
-    linear-gradient(180deg, rgba(255,255,255,.06), rgba(0,0,0,.10)); }
-.cardback::after { content: ''; position: absolute; inset: 3px; border: 1px solid rgba(255,255,255,.55); border-radius: 5px; pointer-events: none; }
-.cardback svg { filter: drop-shadow(0 2px 2px rgba(0,0,0,.28)); position: relative; z-index: 1; }
+/* Card backs: the side's paint with a cream border, a fine cream line inside it and the national marking. */
+.cardback { position: relative; border: 3px solid #e9e4d2; background-image: none; box-shadow: 0 0 0 2px var(--ink), 0 3px 8px rgba(0,0,0,.25); }
+.cardback::after { content: ''; position: absolute; inset: 4px; border: 1px solid rgba(233,228,210,.55); border-radius: 5px; pointer-events: none; }
 .cardback.small::after { inset: 2px; }
-.cardback.full svg, .flip .back .cardback.full svg { width: 76px; height: 76px; }
+.cardback svg { position: relative; }

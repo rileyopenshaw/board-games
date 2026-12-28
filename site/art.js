@@ -1,19 +1,23 @@
 // Original artwork drawn as SVG: map tiles, card illustrations, unit tokens, dice.
 import { CARD_TYPES, ACTION_NAME, UNIT_DEFENCE, SCENARIOS } from './engine.js';
 
-export const SIDE_INK = { US: '#3f7a3a', DE: '#2e6f7e' };
+export const SIDE_INK = { US: '#2f5486', DE: '#8e2f2a' };
 const STAR_PATH = 'M0,-52 L12.2,-16.8 L49.5,-16.1 L19.8,6.4 L30.6,42 L0,20.8 L-30.6,42 L-19.8,6.4 L-49.5,-16.1 L-12.2,-16.8 Z';
-// emblem(side, size): the emblem alone, size units across: a white five-pointed star for the US and
-// a white cross for Germany.
-const GREEK_CROSS = 'M-13,-48 H13 V-13 H48 V13 H13 V48 H-13 V13 H-48 V-13 H-13 Z';
-export function emblem(side, size, ink = '#fff') {
+// The two national markings as painted in 1944: the US invasion star (a star in a broken ring) and
+// the German straight-armed cross (black, outlined in cream). Drawn in a 120 unit box centred on 0.
+const PAPER = '#e9e4d2';
+const RING_D = 'M-48,-7 A48,48 0 0 1 -7,-48 L-7,-41 A41,41 0 0 0 -41,-7 Z M7,-48 A48,48 0 0 1 48,-7 L41,-7 A41,41 0 0 0 7,-41 Z M48,7 A48,48 0 0 1 7,48 L7,41 A41,41 0 0 0 41,7 Z M-7,48 A48,48 0 0 1 -48,7 L-41,7 A41,41 0 0 0 -7,41 Z';
+const CROSS_D = 'M-13,-58 H13 V-13 H58 V13 H13 V58 H-13 V13 H-58 V-13 H-13 Z';
+const CROSS_W = 'M-21,-66 H21 V-21 H66 V21 H21 V66 H-21 V21 H-66 V-21 H-21 Z';
+// emblem(side, size): the marking alone, size units across. ink: the US star's colour.
+export function emblem(side, size, ink = PAPER) {
   const k = size / 120;
-  if (side === 'US') return `<g transform="scale(${k})"><path d="${STAR_PATH}" transform="translate(0 4) scale(1.08)" fill="${ink}"/></g>`;
-  return `<g transform="scale(${k})"><path d="${GREEK_CROSS}" fill="${ink}"/></g>`;
+  if (side === 'US') return `<g transform="scale(${k})" fill="${ink}"><path d="${RING_D}"/><path d="${STAR_PATH}" transform="scale(.72)"/></g>`;
+  return `<g transform="scale(${k})"><path d="${CROSS_W}" fill="#ece6d3"/><path d="${CROSS_D}" fill="#141414"/></g>`;
 }
 // The marking on a disc of the side's colour, r units in radius.
 export function emblemDisc(side, r) {
-  return `<circle r="${r}" fill="${SIDE_INK[side]}"/>${emblem(side, r * (side === 'US' ? 1.5 : 1.35))}`;
+  return `<circle r="${r}" fill="${SIDE_INK[side]}"/>${emblem(side, r * (side === 'US' ? 2.05 : 1.7))}`;
 }
 export const SQUAD_WASH = { A: '#7fae5a', B: '#cf6a52', C: '#5c93c4' };
 const INK = '#2b2a24';
@@ -229,12 +233,12 @@ export function cardFace(card, cls = '') {
 }
 
 // ------------------------------------------------------------------ unit token
-const RIM = { US: '#24451f', DE: '#1b434c' };
+const RIM = { US: '#1b2c4e', DE: '#5e1d19' };
 const TOKEN_NAME = { Rifleman: 'RIFLEMEN', Scout: 'SCOUTS', MachineGunner: 'GUNNERS', Mortar: 'MORTAR', Sniper: 'SNIPERS' };
 export function token(u, r) {
   const sup = u.suppressed;
   const ink = sup ? '#6f6e66' : SIDE_INK[u.side];
-  const face = sup ? '#9c9b92' : u.side === 'US' ? '#f3eedf' : '#e2eef0';
+  const face = sup ? '#9c9b92' : u.side === 'US' ? '#eef1f7' : '#f6ecea';
   const k = r / 30;
   // A suppressed unit is knocked flat: greyed out, crossed with red hatching and ringed in red.
   // A printed chip: a soft shadow, a dark rim, the side's colour ring and a cream face with a fine
