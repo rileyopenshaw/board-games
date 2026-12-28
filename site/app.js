@@ -2614,13 +2614,13 @@ function diceReport(v) {
   const t = diceAverages(v);
   const cell = (s) => `<div class="vdie ${s}"><b>${t[s].n ? (t[s].sum / t[s].n).toFixed(1) : 'none'}</b><span>${esc(SIDE_LABEL[s])}, ${t[s].n} ${t[s].n === 1 ? 'die' : 'dice'}</span></div>`;
   const S = v.shots || E.shotStats(v.log);
-  const pct = (x) => `${Math.round(x * 100)}%`;
+  const pct = (x) => `${(x * 100).toFixed(1)}%`;
   // How far above or below the odds each side hit: 0 means they hit exactly as often as expected.
   const shot = (s) => {
     const k = S[s];
     if (!k.n) return `<div class="vdie ${s}"><b>none</b><span>${esc(SIDE_LABEL[s])}, no attacks</span></div>`;
-    const d = Math.round((k.hits / k.n) * 100) - Math.round((k.exp / k.n) * 100); // matches the rounded numbers shown
-    return `<div class="vdie ${s}"><b>${d > 0 ? '+' : ''}${d}%</b><span>${esc(SIDE_LABEL[s])}, hit ${pct(k.hits / k.n)} against odds of ${pct(k.exp / k.n)}</span></div>`;
+    const d = ((k.hits / k.n - k.exp / k.n) * 100).toFixed(1);
+    return `<div class="vdie ${s}"><b>${+d > 0 ? '+' : ''}${d}%</b><span>${esc(SIDE_LABEL[s])}, hit ${pct(k.hits / k.n)} against odds of ${pct(k.exp / k.n)}</span></div>`;
   };
   return `<div class="vdice"><div class="vdlabel">Average die roll</div><div class="vdrow">${cell('US')}${cell('DE')}</div>
     <div class="vdlabel">Luck: hits above or below the odds</div><div class="vdrow">${shot('US')}${shot('DE')}</div></div>`;
@@ -2639,7 +2639,7 @@ async function showStats() {
   try { log = await battleLog(); } catch (e) { toast(e.message); return; }
   const { rounds, S } = battleStats(log);
   const gname = (sd) => (current.game && (sd === 'US' ? current.game.us_name : current.game.de_name)) || SIDE_LABEL[sd];
-  const pct = (x) => `${Math.round(x * 100)}%`;
+  const pct = (x) => `${(x * 100).toFixed(1)}%`;
   const sign = (x, f) => `${x > 0 ? '+' : ''}${f(x)}`;
   const row = (label, f, best) => {
     const a = f(S.US), b = f(S.DE);
@@ -2673,8 +2673,7 @@ async function showStats() {
       row('Hits', (s) => n(s.hits), (s) => s.hits),
       row('Hit rate', (s) => (s.shots ? pct(s.rate) : 'none'), (s) => s.rate),
       row('Average odds', (s) => (s.shots ? pct(s.avgOdds) : 'none'), (s) => s.avgOdds),
-      // Luck is worked out from the two rounded numbers above, so it always matches them.
-      row('Luck', (s) => (s.shots ? sign(Math.round(s.rate * 100) - Math.round(s.avgOdds * 100), (x) => x + '%') : 'none'), (s) => s.luck),
+      row('Luck', (s) => (s.shots ? sign(s.luck * 100, (x) => x.toFixed(1) + '%') : 'none'), (s) => s.luck),
       row('Hits against expected', (s) => (s.shots ? sign(s.extraHits, (x) => x.toFixed(1)) : 'none'), (s) => s.extraHits),
       row('Attacks, blasts, suppressing fire', (s) => `${s.attacks}, ${s.blasts}, ${s.suppress}`),
       row('Dice rolled', (s) => n(s.dice), (s) => s.dice),
