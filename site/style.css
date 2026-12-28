@@ -1024,3 +1024,25 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .diceov.rollov .dres { font-size: 14px; min-height: 18px; }
 
 .vreason.quit { font-size: 18px; font-weight: 600; color: #fff; }
+
+/* Battle stats */
+.statsov { position: fixed; inset: 0; z-index: 200; background: rgba(15,15,10,.6); display: flex; align-items: flex-end; justify-content: center; animation: fadein .2s; }
+.statsov.out { animation: fadeout .25s forwards; }
+.statsov .sbox { position: relative; background: var(--paper); width: 100%; max-width: 560px; max-height: 92vh; overflow-y: auto; border-radius: 16px 16px 0 0; padding: 18px 14px 28px; box-shadow: 0 -8px 30px rgba(0,0,0,.35); }
+.statsov h3 { margin: 0; font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .04em; }
+.statsov .ssub { margin: 2px 0 12px; color: var(--muted, #6f6b60); font-size: 14px; }
+.statsov .sclose { position: absolute; top: 10px; right: 10px; border: 0; background: rgba(0,0,0,.06); width: 34px; height: 34px; border-radius: 50%; font-size: 16px; }
+.statsov .shls { display: grid; grid-template-columns: 1fr 1fr; gap: 8px; margin-bottom: 14px; }
+.statsov .shl { border-radius: 10px; padding: 8px 10px; background: rgba(0,0,0,.04); border-top: 4px solid #4b6a3a; }
+.statsov .shl.DE { border-top-color: #5a5f66; }
+.statsov .shl h4 { margin: 0 0 4px; font-family: 'Oswald'; font-size: 15px; }
+.statsov .shl h4 small { font-weight: 400; color: var(--muted, #6f6b60); }
+.statsov .shl p { margin: 5px 0; font-size: 12.5px; line-height: 1.3; }
+.statsov .shl p b { display: block; font-family: 'Oswald'; font-weight: 500; font-size: 11px; text-transform: uppercase; letter-spacing: .05em; color: var(--muted, #6f6b60); }
+.statsov .stab { width: 100%; border-collapse: collapse; font-size: 14px; }
+.statsov .stab thead th { font-family: 'Oswald'; font-size: 14px; padding-bottom: 4px; }
+.statsov .stab td { width: 26%; text-align: center; padding: 5px 2px; font-family: 'Oswald'; font-size: 16px; border-bottom: 1px solid rgba(0,0,0,.06); }
+.statsov .stab tbody th { font-weight: 400; font-size: 13px; color: #4a463c; padding: 5px 4px; border-bottom: 1px solid rgba(0,0,0,.06); }
+.statsov .stab td.lead { color: #8a5d00; font-weight: 700; background: rgba(246,211,122,.25); }
+.statsov .stab tr.ssec th { text-align: left; font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .06em; font-size: 12px; color: var(--muted, #6f6b60); padding: 14px 2px 4px; border-bottom: 2px solid rgba(0,0,0,.12); }
+.statsov .snote { font-size: 12px; color: var(--muted, #6f6b60); margin: 12px 2px 0; }

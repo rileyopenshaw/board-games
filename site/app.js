@@ -2,6 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY, DEV_FUNCTION, VAPID_PUBLIC } from './config.js';
 import * as E from './engine.js';
 import * as A from './art.js';
+import { battleStats, unitName } from './stats.js';
 import { narrate, inspireLead } from './narrative.js';
 import * as R from './recap.js';
 import { attackFx, blastFx, resultFx } from './attackfx.js';
@@ -2621,6 +2622,95 @@ function diceReport(v) {
     <div class="vdlabel">Luck: hits above or below the odds</div><div class="vdrow">${shot('US')}${shot('DE')}</div></div>`;
 }
 
+// ------------------------------------------------------------------ battle stats
+async function battleLog() {
+  if (current.fullLog && current.fullLog.gid === current.game.id) return current.fullLog.log;
+  const log = (await call({ op: 'history', gameId: current.game.id, side: current.solo ? soloSide() : undefined })).log;
+  current.fullLog = { gid: current.game.id, log };
+  return log;
+}
+async function showStats() {
+  const v = current.view;
+  let log;
+  try { log = await battleLog(); } catch (e) { toast(e.message); return; }
+  const { rounds, S } = battleStats(log);
+  const gname = (sd) => (current.game && (sd === 'US' ? current.game.us_name : current.game.de_name)) || SIDE_LABEL[sd];
+  const pct = (x) => `${Math.round(x * 100)}%`;
+  const sign = (x, f) => `${x > 0 ? '+' : ''}${f(x)}`;
+  const row = (label, f, best) => {
+    const a = f(S.US), b = f(S.DE);
+    const na = typeof best === 'function' ? best(S.US) : null, nb = typeof best === 'function' ? best(S.DE) : null;
+    const win = na == null || na === nb ? '' : na > nb ? 'US' : 'DE';
+    return `<tr><td class="${win === 'US' ? 'lead' : ''}">${a}</td><th>${esc(label)}</th><td class="${win === 'DE' ? 'lead' : ''}">${b}</td></tr>`;
+  };
+  const sec = (title, rows) => `<tr class="ssec"><th colspan="3">${esc(title)}</th></tr>${rows.join('')}`;
+  const hl = (sd) => {
+    const s = S[sd], out = [];
+    if (s.longShot) out.push(['Longest shot', `${unitName(s.longShot.att)} hit ${unitName(s.longShot.tgt, true)} at ${pct(s.longShot.p)} odds, round ${s.longShot.round}.`]);
+    if (s.sureMiss) out.push(['Cruelest miss', `${unitName(s.sureMiss.att)} missed ${unitName(s.sureMiss.tgt, true)} at ${pct(s.sureMiss.p)} odds, round ${s.sureMiss.round}.`]);
+    if (s.deadliest) out.push(['Deadliest unit', `${unitName(s.deadliest.key)}, ${s.deadliest.n} hit${s.deadliest.n > 1 ? 's' : ''}.`]);
+    if (s.busiest) out.push(['Busiest unit', `${unitName(s.busiest.key)}, ${s.busiest.n} action${s.busiest.n > 1 ? 's' : ''}.`]);
+    const shotAt = s.mostShot; // this side's unit the enemy aimed at most
+    if (shotAt) out.push(['Drew the most fire', `${unitName(shotAt.key)}, shot at ${shotAt.n} time${shotAt.n > 1 ? 's' : ''}.`]);
+    if (s.bloodiest) out.push(['Best round', `Round ${s.bloodiest.key}, ${s.bloodiest.n} card${s.bloodiest.n > 1 ? 's' : ''} knocked out.`]);
+    return `<div class="shl ${sd}"><h4>${esc(gname(sd))} <small>${esc(SIDE_LABEL[sd])}</small></h4>${out.map(([k, t]) => `<p><b>${k}</b>${esc(t)}</p>`).join('') || '<p>No highlights.</p>'}</div>`;
+  };
+  const n = (x) => String(x);
+  const ov = document.createElement('div');
+  ov.className = 'statsov';
+  ov.innerHTML = `<div class="sbox">
+    <button class="sclose" aria-label="Close">✕</button>
+    <h3>Battle stats</h3>
+    <p class="ssub">${esc(v.scenarioName || '')}, ${rounds} round${rounds === 1 ? '' : 's'}. ${esc(gname(v.winner))} won.</p>
+    <div class="shls">${hl('US')}${hl('DE')}</div>
+    <table class="stab"><thead><tr><th>${esc(gname('US'))}</th><th></th><th>${esc(gname('DE'))}</th></tr></thead><tbody>
+    ${sec('Shooting', [
+      row('Shots fired', (s) => n(s.shots), (s) => s.shots),
+      row('Hits', (s) => n(s.hits), (s) => s.hits),
+      row('Hit rate', (s) => (s.shots ? pct(s.rate) : 'none'), (s) => s.rate),
+      row('Average odds', (s) => (s.shots ? pct(s.avgOdds) : 'none'), (s) => s.avgOdds),
+      row('Luck', (s) => (s.shots ? sign(Math.round(s.luck * 100), (x) => x + '%') : 'none'), (s) => s.luck),
+      row('Hits against expected', (s) => (s.shots ? sign(s.extraHits, (x) => x.toFixed(1)) : 'none'), (s) => s.extraHits),
+      row('Attacks, blasts, suppressing fire', (s) => `${s.attacks}, ${s.blasts}, ${s.suppress}`),
+      row('Dice rolled', (s) => n(s.dice), (s) => s.dice),
+      row('Average roll', (s) => (s.dice ? s.avgRoll.toFixed(1) : 'none'), (s) => s.avgRoll),
+      row('Tens rolled', (s) => n(s.tens), (s) => s.tens),
+      row('Ones rolled', (s) => n(s.ones), (s) => -s.ones),
+      row('Longest run of hits', (s) => n(s.hitStreak), (s) => s.hitStreak),
+      row('Longest run of misses', (s) => n(s.missStreak), (s) => -s.missStreak),
+      row('Shells on empty ground', (s) => n(s.emptyShells), (s) => -s.emptyShells),
+    ])}
+    ${sec('Damage', [
+      row('Cards knocked out', (s) => n(s.cards), (s) => s.cards),
+      row('Units wiped out', (s) => n(s.wiped), (s) => s.wiped),
+      row('Units suppressed', (s) => n(s.suppressed), (s) => s.suppressed),
+      row('Rallies from suppression', (s) => n(s.rallies)),
+    ])}
+    ${sec('Ground', [
+      row('Moves', (s) => n(s.moves), (s) => s.moves),
+      row('Tiles covered', (s) => n(s.tiles), (s) => s.tiles),
+      row('Scouting runs', (s) => n(s.scouts), (s) => s.scouts),
+      row('Fog of War added by scouting', (s) => n(s.fogAdded)),
+      row('Tiles taken', (s) => n(s.controls), (s) => s.controls),
+      row('Recon, Conceal', (s) => `${s.recon}, ${s.conceal}`),
+    ])}
+    ${sec('Command', [
+      row('Rounds with initiative', (s) => n(s.initiative), (s) => s.initiative),
+      row('Cards bolstered', (s) => n(s.bolstered), (s) => s.bolstered),
+      row('Cards drawn by command', (s) => n(s.drawn), (s) => s.drawn),
+      row('Cards inspired', (s) => n(s.inspired), (s) => s.inspired),
+      row('Times hunkered down', (s) => n(s.hunkers)),
+      row('Actions taken', (s) => n(s.actions), (s) => s.actions),
+    ])}
+    </tbody></table>
+    <p class="snote">Odds are each shot's chance of at least one hit. Luck is the hit rate minus the average odds; hits against expected is how many more (or fewer) hits than the odds promised.</p>
+  </div>`;
+  document.body.appendChild(ov);
+  const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 250); };
+  ov.querySelector('.sclose').onclick = close;
+  ov.onclick = (e) => { if (e.target === ov) close(); };
+}
+
 function showVictory() {
   const v = current.view;
   if (!v || !v.winner) return;
@@ -2658,12 +2748,13 @@ function showVictory() {
         <div class="vstat ${l}"><b>${v.points[l]}</b><span>${esc(SIDE_LABEL[l])} points</span></div>
       </div>
       ${diceReport(v)}
-      <div class="vbtns"><button class="btn vwatch">Watch the whole battle</button><button class="btn vfield">See the battlefield</button><a class="btn ghost vhome" href="#undaunted">All games</a></div>
+      <div class="vbtns"><button class="btn vstatsb">Battle stats</button><button class="btn vwatch">Watch the whole battle</button><button class="btn vfield">See the battlefield</button><a class="btn ghost vhome" href="#undaunted">All games</a></div>
     </div>`;
   document.body.appendChild(ov);
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 400); stop = true; };
   ov.querySelector('.vfield').onclick = close;
   ov.querySelector('.vwatch').onclick = () => { close(); startWatch(); };
+  ov.querySelector('.vstatsb').onclick = () => showStats();
   ov.querySelector('.vhome').onclick = () => { stop = true; ov.remove(); };
 
   // Fireworks for a win, drifting ash for a loss.
