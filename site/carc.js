@@ -523,6 +523,7 @@ function renderProg() {
   el.querySelector('.fill i').style.width = c.river && f ? Math.min(100, (c.river / c.total / f) * 100) + '%' : '0';
   el.classList.toggle('end', c.left <= 10 && st.pub.phase !== 'over');
   el.setAttribute('aria-label', `${c.played} of ${c.total} tiles played, ${c.left} left`);
+  el.onclick = showLibrary;
 }
 function renderDock() {
   renderProg();
@@ -539,10 +540,12 @@ function renderDock() {
   d.innerHTML = `<div class="cc-dk" style="--c:${seatCol(cur.seat)}"><div class="who">${mine ? (st.pub.seats.filter((x) => x.pid === C.player.id).length > 1 ? esc(seatName(cur.seat)) + '’s tile' : 'Your tile') : esc(seatName(cur.seat)) + '’s tile'}</div>
     <div class="stk">${stack}</div><div class="pic" id="ccpic">${imgTag(t, r, +c)}</div>
     ${mine ? `<button class="cc-turn" id="ccturn" aria-label="Turn the tile"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}
-    <div class="left" style="margin-top:${3 + layers * 2.2}px"><b>${left}</b> left</div></div>`;
+    <button class="left" id="cclib" style="margin-top:${3 + layers * 2.2}px" aria-label="See the tiles still to come"><b>${left}</b> left <span class="li">›</span></button></div>`;
   const tb = document.getElementById('ccturn');
   if (tb) tb.onclick = rotateDraft;
   document.getElementById('ccpic').onclick = () => { if (mine) rotateDraft(); };
+  const lb = document.getElementById('cclib');
+  if (lb) lb.onclick = showLibrary;
 }
 function renderFoot() {
   const s = document.getElementById('ccstatus'), a = document.getElementById('ccacts');
@@ -969,6 +972,61 @@ async function intro() {
   };
   ov.onclick = close;
   setTimeout(close, 1400);
+}
+
+// ================================================================ the tiles still to come
+// Every kind of land tile, how many are still in the bag, and your chance of drawing at least one of them before
+// the bag runs out. Turns go round the table, so the draws that will be yours are known: the bag is drawn by
+// the next player, then the one after, and so on. (River tiles, drawn first, are left out.)
+function libraryData() {
+  const p = st.pub, board = st.model.board, n = p.seats.length;
+  const gone = {};
+  const take = (t) => { const id = String(t).split('#')[0]; gone[id] = (gone[id] || 0) + 1; };
+  Object.values(board).forEach((t) => take(t.t));
+  p.log.forEach((e) => { if (e.t === 'discard' && e.n <= st.shown) take(e.tile); });
+  const hand = tileAt(st.shown);
+  if (hand) take(hand.tile);
+  const kinds = Object.keys(E.TILES).filter((id) => !E.TILES[id].river).map((id) => {
+    const total = E.TILES[id].n - (p.river && id === 'D' ? 1 : 0);
+    return { id, total, left: Math.max(0, total - (gone[id] || 0)) };
+  }).filter((k) => k.total > 0);
+  const land = kinds.reduce((a, k) => a + k.left, 0);
+  const riverLeft = p.river ? E.RIVER.reduce((a, id) => a + E.TILES[id].n - (gone[id] || 0), 0) : 0;
+  const bag = land + Math.max(0, riverLeft);
+  // whose turn draws each tile in the bag: the next player after the one holding a tile, then round
+  const me = meSeat(), from = hand ? hand.seat : p.turn;
+  let mine = 0;
+  if (me != null) for (let i = bag - land; i < bag; i++) if ((from + 1 + i) % n === me) mine++;
+  // chance at least one of k such tiles lands among your d draws out of the L land tiles
+  const atLeastOne = (k, d, L) => { if (!k || !d) return 0; let none = 1; for (let i = 0; i < d; i++) none *= (L - k - i) / (L - i); return 1 - Math.max(0, none); };
+  const view = { ...p, board };
+  for (const k of kinds) {
+    k.p = me == null ? (land ? k.left / land : 0) : atLeastOne(k.left, mine, land);
+    k.fits = k.left ? Object.keys(E.legalSpots(view, k.id)).length > 0 : true;
+  }
+  return { kinds, hand, land, mine, me };
+}
+function showLibrary() {
+  document.querySelector('.cc-lib')?.remove();
+  const d = libraryData();
+  const pct = (x) => (!x ? '' : x >= 0.995 ? '100%' : x < 0.01 ? '<1%' : Math.round(x * 100) + '%');
+  const cell = (k) => `<div class="cl-t${k.left ? '' : ' out'}"><div class="cl-pic">${imgTag(k.id, 0, 0)}${k.left && !k.fits ? '<span class="cl-nofit">no spot now</span>' : ''}</div>
+    <div class="cl-ln"><b>${k.left}</b><small>/${k.total}</small><span class="cl-pc">${pct(k.p)}</span></div><div class="cl-bar">${k.p ? `<i style="width:${Math.max(4, k.p * 100)}%"></i>` : ''}</div></div>`;
+  const kinds = d.kinds.sort((a, b) => b.left - a.left || b.total - a.total || a.id.localeCompare(b.id));
+  const you = d.me == null ? '' : mySeats().length > 1 ? esc(seatName(d.me)) + ' has' : 'You have';
+  const sub = d.me == null
+    ? `${d.land} land tiles in the bag. The % is the chance the next one drawn is that kind.`
+    : d.mine ? `${d.land} land tiles in the bag. ${you} ${d.mine} more draw${d.mine === 1 ? '' : 's'}; the % is the chance of drawing at least one of that kind before the game ends.`
+    : `${d.land} land tiles in the bag. ${you} no more draws this game.`;
+  const ov = document.createElement('div');
+  ov.className = 'cc-lib';
+  ov.innerHTML = `<div class="cl-sheet" role="dialog" aria-label="Tiles still to come">
+    <div class="cl-hd"><div><h3>Tiles still to come</h3><small>${sub}</small></div><button class="cl-x" aria-label="Close">×</button></div>
+    <div class="cl-grid">${kinds.map(cell).join('')}</div>
+  </div>`;
+  document.body.appendChild(ov);
+  ov.onclick = (e) => { if (e.target === ov || e.target.closest('.cl-x')) ov.remove(); };
+  window.addEventListener('hashchange', () => ov.remove(), { once: true });
 }
 
 // ================================================================ end of the game
