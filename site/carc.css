@@ -30,7 +30,9 @@ html:has(.cc-lobby) , body.incarc:has(.cc-lobby) { background: #f3ead6; }
 .cc-tiles img { position: absolute; width: 100px; height: 100px; display: block; background: #6f9b3f; box-shadow: 0 0 0 .5px rgba(0,0,0,.35); opacity: 0; transition: opacity .25s; }
 .cc-tiles img.ok { opacity: 1; }
 .cc-tiles img.cc-draftimg { box-shadow: 0 0 0 2.5px #fff3c4, 0 0 22px 6px rgba(255,220,120,.75), 0 14px 20px rgba(0,0,0,.45); z-index: 2; }
-.cc-over { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 3; }
+.cc-over { position: absolute; left: 0; top: 0; overflow: visible; transform: scale(.33333); transform-origin: 0 0; pointer-events: none; z-index: 3; }
+.cc-over { transition: opacity .18s; }
+.cc-over.moving { opacity: 0; transition: opacity .08s; }
 .cc-edge { fill: none; stroke: #ffe8a0; stroke-width: 3.5px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
 .cc-edge.glow { stroke: #ffcf4a; stroke-width: 11px; opacity: .28; }
 .cc-drafted { fill: none; }

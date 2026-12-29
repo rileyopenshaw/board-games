@@ -180,7 +180,7 @@ function renderShell() {
       <button class="cc-menu" id="ccmenu" aria-label="Game menu"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button></div>
     <div class="cc-prog" id="ccprog" role="img"><div class="riv"></div><div class="fill"><i></i></div></div>
     <div class="cc-board" id="ccboard">
-      <div class="cc-world" id="ccworld"><div class="cc-tiles" id="cctiles"></div><svg class="cc-over" id="ccover" width="1" height="1"></svg><div class="cc-meeps" id="ccmeeps"></div></div>
+      <div class="cc-world" id="ccworld"><div class="cc-tiles" id="cctiles"></div><svg class="cc-over" width="1" height="1"><g id="ccover" transform="scale(3)"></g></svg><div class="cc-meeps" id="ccmeeps"></div></div>
       <div class="cc-cap" id="cccap" hidden></div><div class="cc-status" id="ccstatus"></div>
       <button class="cc-fit" id="ccfit" aria-label="Show the whole map"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     </div>
@@ -232,6 +232,14 @@ function applyCam(anim, soft) {
   if (!w) return;
   clampCam(soft);
   w.style.transition = anim && !reduce() ? 'transform .45s cubic-bezier(.3,.8,.3,1)' : 'none';
+  // glows would be stretched from their old size while the camera glides, so they fade out for the move and
+  // come back drawn sharp at the new zoom
+  const ov = w.querySelector('.cc-over');
+  if (ov && anim && !reduce()) {
+    ov.classList.add('moving');
+    clearTimeout(st.ovT);
+    st.ovT = setTimeout(() => ov.classList.remove('moving'), 470);
+  }
   w.style.transform = `translate(${st.cam.x}px, ${st.cam.y}px) scale(${st.cam.s})`;
 }
 // Keep a cell in view (for a tile landing off screen).
@@ -576,11 +584,11 @@ function shapesFor(reg, board) {
 function regionGlow(reg, color, board, dim = true, id = 'hl') {
   const shapes = shapesFor(reg, board);
   const blur = reg.type === 'field' ? 2.4 : 0.7;
-  const merge = `<feGaussianBlur in="SourceAlpha" stdDeviation="${blur}" result="b"/><feComponentTransfer in="b" result="s"><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer>`;
+  const merge = `<feGaussianBlur in="SourceAlpha" stdDeviation="${blur}" result="b"/><feComponentTransfer in="b" result="s"><feFuncA type="linear" slope="7" intercept="-3"/></feComponentTransfer>`;
   return `<defs>
     <filter id="${id}f" x="-5%" y="-5%" width="110%" height="110%">${merge}
       <feFlood flood-color="${color}" flood-opacity=".3"/><feComposite in2="s" operator="in" result="fill"/>
-      <feMorphology in="s" operator="erode" radius="1.3" result="e"/><feComposite in="s" in2="e" operator="out" result="ring"/>
+      <feMorphology in="s" operator="erode" radius="1.3" result="e"/><feComposite in="s" in2="e" operator="out" result="r0"/><feGaussianBlur in="r0" stdDeviation=".35" result="ring"/>
       <feFlood flood-color="#fff6dc"/><feComposite in2="ring" operator="in" result="ringc"/>
       <feMorphology in="s" operator="dilate" radius="3" result="d2"/><feGaussianBlur in="d2" stdDeviation="3.5" result="g"/><feComposite in="g" in2="s" operator="out" result="g2"/>
       <feFlood flood-color="${color}" flood-opacity=".95"/><feComposite in2="g2" operator="in" result="glow"/>
