@@ -15,7 +15,8 @@ html:has(.cc-lobby) , body.incarc:has(.cc-lobby) { background: #f3ead6; }
 .cc-seat::before { content: ''; position: absolute; left: 6px; right: 6px; top: 0; height: 3px; border-radius: 0 0 3px 3px; background: var(--c); }
 .cc-seat .nm { min-width: 0; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f6ead0; }
 .cc-seat .sc { font-family: Oswald, sans-serif; font-size: 19px; font-weight: 600; color: #fff4d6; line-height: 1; text-shadow: 0 2px 4px rgba(0,0,0,.4); }
-.cc-seat .figs { grid-column: 1 / 3; display: flex; justify-content: flex-start; gap: 1px; margin-top: 3px; min-width: 0; padding-left: 2px; }
+.cc-seat .figs { grid-column: 1 / 3; display: flex; justify-content: flex-start; gap: 1px; margin-top: 3px; min-width: 0; padding-left: 2px; overflow: hidden; }
+.cc-seat .figs i { flex: none; position: relative; }
 .cc-seats.many .nm { font-size: 11px; }
 .cc-seats.many .sc { font-size: 16px; }
 .cc-seat .figs i { display: block; line-height: 0; }

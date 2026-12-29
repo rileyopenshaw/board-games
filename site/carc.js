@@ -311,7 +311,7 @@ function setupGestures() {
   }, { passive: false });
   window.addEventListener('resize', onResize);
 }
-function onResize() { if (st && document.getElementById('ccboard')) fitView(false); }
+function onResize() { if (st && document.getElementById('ccboard')) { fitView(false); const b = document.getElementById('ccseats'); if (b) fitFigs(b); } }
 function worldAt(e) {
   const r = document.getElementById('ccboard').getBoundingClientRect();
   return [(e.clientX - r.left - st.cam.x) / st.cam.s, (e.clientY - r.top - st.cam.y) / st.cam.s];
@@ -466,6 +466,19 @@ function renderSpots() {
   sv.querySelector('.spots')?.remove();
   sv.insertAdjacentHTML('afterbegin', `<g class="spots">${s ? `<g class="cc-cell">${cells}</g><path class="cc-edge glow" d="${s}"/><path class="cc-edge mid" d="${s}"/><path class="cc-edge" d="${s}"/>` : ''}</g>`);
 }
+// Squeeze each row of meeples into its card: if they don't fit side by side, they overlap evenly, like pieces
+// standing in a line, so none spill past the card.
+function fitFigs(box) {
+  box.querySelectorAll('.figs').forEach((row) => {
+    const its = [...row.children];
+    its.forEach((x) => (x.style.marginLeft = ''));
+    if (its.length < 2) return;
+    const over = row.scrollWidth - row.clientWidth;
+    if (over <= 0) return;
+    const m = -Math.ceil(over / (its.length - 1));
+    its.slice(1).forEach((x) => (x.style.marginLeft = m + 'px'));
+  });
+}
 function renderSeats() {
   const box = document.getElementById('ccseats');
   if (!box) return;
@@ -476,11 +489,12 @@ function renderSeats() {
     const pv = preview();
     const back = pv.reduce((a, x) => a + x.reg.meeples.filter((m) => m.seat === i).length, 0);
     const left = E.supply(st.model, i) + back;
-    const figs = [...Array(left)].map(() => `<i>${meepleImg(s.color, 'front', n > 4 ? 8 : n > 3 ? 9.5 : n > 2 ? 12 : 14)}</i>`).join('');
+    const figs = [...Array(left)].map(() => `<i>${meepleImg(s.color, 'front', n > 4 ? 11 : n > 3 ? 12 : n > 2 ? 13 : 14)}</i>`).join('');
     const turn = cur && cur.seat === i && st.pub.phase === 'place';
     return `<div class="cc-seat${turn ? ' turn' : ''}${st.pub.result?.winners?.includes(i) && st.shown === st.pub.seq ? ' won' : ''}" style="--c:${COL[s.color]}" data-seat="${i}">
       <div class="nm">${esc(s.name)}</div><div class="sc" data-score="${i}">${st.model.scores[i]}</div><div class="figs">${figs}</div></div>`;
   }).join('');
+  fitFigs(box);
 }
 // How far through the tiles the game is, at the moment being shown: tiles placed or set aside so far, and how
 // many are still in the bag (not counting the one in hand).
