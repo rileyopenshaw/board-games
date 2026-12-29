@@ -926,11 +926,19 @@ function featureShapes(id, r, geo) {
     return pen;
   };
   const taken = [];
-  const crowd = (p) => taken.reduce((a, q) => a + Math.max(0, 30 - Math.hypot(p[0] - q[0], p[1] - q[1])) * 0.55, 0);
+  const crowd = (p) => taken.reduce((a, q) => a + Math.max(0, 18 - Math.hypot(p[0] - q[0], p[1] - q[1])) * 0.5, 0);
+  // The spot at the heart of the area on this tile: the point farthest from every edge of it (the tile's own
+  // border counts as an edge), nudged off buildings, and away from another spot only if they would crowd.
   const best = (inside) => {
     const d = dist(inside);
     let bs = -1, bv = -1e9;
-    for (let s = 0; s < G * G; s++) { if (!inside(s)) continue; const p = at(s % G, (s / G) | 0); const v = Math.min(d[s], 6) * 1.2 - avoid(p) - crowd(p) - Math.hypot(p[0] - 50, p[1] - 50) * 0.03; if (v > bv) { bv = v; bs = s; } }
+    for (let s = 0; s < G * G; s++) {
+      if (!inside(s)) continue;
+      const i = s % G, j = (s / G) | 0, p = at(i, j);
+      const deep = Math.min(d[s], i + 1, j + 1, G - i, G - j) * CELL;
+      const v = deep - avoid(p) * 1.5 - crowd(p);
+      if (v > bv) { bv = v; bs = s; }
+    }
     const pt = bs < 0 ? [50, 50] : at(bs % G, (bs / G) | 0);
     taken.push(pt);
     return pt;
