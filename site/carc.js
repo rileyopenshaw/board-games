@@ -180,7 +180,7 @@ function renderShell() {
       <button class="cc-menu" id="ccmenu" aria-label="Game menu"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button></div>
     <div class="cc-prog" id="ccprog" role="img"><div class="riv"></div><div class="fill"><i></i></div></div>
     <div class="cc-board" id="ccboard">
-      <div class="cc-world" id="ccworld"><div class="cc-tiles" id="cctiles"></div><svg class="cc-over" width="1" height="1"><g id="ccover" transform="scale(3)"></g></svg><div class="cc-meeps" id="ccmeeps"></div></div>
+      <div class="cc-world" id="ccworld"><div class="cc-tiles" id="cctiles"></div><svg class="cc-over" id="ccover" width="1" height="1"></svg><div class="cc-meeps" id="ccmeeps"></div></div>
       <div class="cc-cap" id="cccap" hidden></div><div class="cc-status" id="ccstatus"></div>
       <div class="cc-tools"><div class="cc-open" id="ccopen"></div><button class="cc-fit" id="ccfit" aria-label="Show the whole map"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
     </div>
@@ -634,14 +634,13 @@ function renderOpen() {
     if (st.open.size && st.hl) st.hl = null;
     renderHL();
   });
-  sv.querySelector('.open')?.remove();
   const on = OPEN_KINDS.map(([k]) => k).filter((k) => st.open.has(k) && by[k].length);
+  const key = on.join() + '|' + st.shown + '|' + Object.keys(st.model.board).length + '|' + st.model.meeples.length;
+  if (key === st.openKey && sv.querySelector('.open')) return;
+  st.openKey = key;
+  dropLayer('open');
   if (!on.length) return;
-  // one dimming layer with holes for everything shown, then a glow per kind (each kind drawn as one shape)
-  const holes = on.map((k) => by[k].map((r) => shapesFor(r, st.model.board)).join('')).join('');
-  const glows = on.map((k) => regionGlow({ type: k, parts: by[k].flatMap((r) => r.parts), tiles: by[k].flatMap((r) => r.tiles) }, '#f6d77e', st.model.board, false, 'op' + k)).join('');
-  sv.insertAdjacentHTML('afterbegin', `<g class="open"><defs><mask id="opm" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><g fill="#000">${holes}</g></mask></defs>
-    <rect x="-100000" y="-100000" width="200000" height="200000" fill="#120c04" opacity=".5" mask="url(#opm)"/>${glows}</g>`);
+  glowLayer('open', on.map((k) => [by[k], '#f6d77e', k]), 0.5);
 }
 function shapesFor(reg, board) {
   if (reg.type === 'cloister') return reg.tiles.map((k) => { const [x, y] = E.unkey(k); return `<rect x="${x * TS}" y="${y * TS}" width="${TS}" height="${TS}"/>`; }).join('');
@@ -669,15 +668,66 @@ function regionGlow(reg, color, board, dim = true, id = 'hl') {
     ${dim ? `<rect x="-100000" y="-100000" width="200000" height="200000" fill="#120c04" opacity=".55" mask="url(#${id}m)"/>` : ''}
     <g filter="url(#${id}f)">${shapes}</g>`;
 }
+// Big glows (a whole farm, every open road) are expensive to filter, and the phone would redo the filter every
+// time the zoom changed. So they are drawn once into a picture, and the map just scales that picture.
+function glowBox(regs) {
+  const ks = regs.flatMap((r) => r.parts.map((p) => p[0]).concat(r.tiles || []));
+  const xy = ks.map(E.unkey), xs = xy.map((p) => p[0]), ys = xy.map((p) => p[1]);
+  const x0 = Math.min(...xs) * TS - 24, y0 = Math.min(...ys) * TS - 24;
+  return { x0, y0, w: (Math.max(...xs) + 1) * TS + 24 - x0, h: (Math.max(...ys) + 1) * TS + 24 - y0 };
+}
+async function glowPicture(inner, b) {
+  const sc = Math.min(3, 4096 / Math.max(b.w, b.h));
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" width="${Math.round(b.w * sc)}" height="${Math.round(b.h * sc)}" viewBox="${b.x0} ${b.y0} ${b.w} ${b.h}">${inner}</svg>`;
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  try {
+    const img = new Image();
+    img.src = url;
+    await img.decode();
+    const c = document.createElement('canvas');
+    c.width = Math.round(b.w * sc); c.height = Math.round(b.h * sc);
+    c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+    const blob = await new Promise((res, rej) => { try { c.toBlob((x) => (x ? res(x) : rej(new Error('no bitmap')))); } catch (e) { rej(e); } });
+    URL.revokeObjectURL(url);
+    return URL.createObjectURL(blob);
+  } catch (e) {
+    // a browser that will not hand back the bitmap still gets the glow, drawn from the picture directly
+    return url;
+  }
+}
+// Dims everything but the given shapes (plain shapes, no filter, so it costs nothing to zoom) and lays the glow
+// picture on top once it is ready. tag keeps a late picture from landing after the view has moved on.
+function glowLayer(cls, regsByColor, dim) {
+  const sv = document.getElementById('ccover');
+  const all = regsByColor.flatMap(([regs]) => regs);
+  const holes = all.map((r) => shapesFor(r, st.model.board)).join('');
+  const tag = cls + Math.random().toString(36).slice(2, 8);
+  sv.insertAdjacentHTML(cls === 'open' ? 'afterbegin' : 'beforeend', `<g class="${cls}" data-tag="${tag}">${dim ? `<defs><mask id="${tag}m" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><g fill="#000">${holes}</g></mask></defs>
+    <rect x="-100000" y="-100000" width="200000" height="200000" fill="#120c04" opacity="${dim}" mask="url(#${tag}m)"/>` : ''}</g>`);
+  const b = glowBox(all);
+  const inner = regsByColor.map(([regs, color, type], i) => regionGlow({ type, parts: regs.flatMap((r) => r.parts), tiles: regs.flatMap((r) => r.tiles) }, color, st.model.board, false, tag + 'g' + i)).join('');
+  glowPicture(inner, b).then((src) => {
+    const g = sv.querySelector(`[data-tag="${tag}"]`);
+    if (!g) { URL.revokeObjectURL(src); return; }
+    g.insertAdjacentHTML('beforeend', `<image href="${src}" x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" preserveAspectRatio="none"/>`);
+    g.dataset.src = src;
+  }).catch(() => {});
+}
+function dropLayer(cls) {
+  document.querySelectorAll(`#ccover .${cls}`).forEach((g) => { if (g.dataset.src) URL.revokeObjectURL(g.dataset.src); g.remove(); });
+}
 function renderHL() {
   const sv = document.getElementById('ccover'), cap = document.getElementById('cccap');
   if (!sv) return;
   renderOpen();
-  sv.querySelector('.hl')?.remove();
+  const hlKey = st.hl && st.model.board[st.hl.k] ? [st.hl.k, st.hl.f, st.hl.seat, st.shown, Object.keys(st.model.board).length].join('|') : '';
+  const keep = hlKey && hlKey === st.hlKey && sv.querySelector('.hl');
+  if (!keep) dropLayer('hl');
+  st.hlKey = hlKey;
   document.querySelectorAll('.cc-m.lit').forEach((e) => e.classList.remove('lit'));
   if (!st.hl || !st.model.board[st.hl.k]) { cap.hidden = true; return; }
   const reg = E.region(st.model, st.hl.k, st.hl.f);
-  sv.insertAdjacentHTML('beforeend', `<g class="hl">${regionGlow(reg, seatCol(st.hl.seat), st.model.board)}</g>`);
+  if (!keep) glowLayer('hl', [[[reg], seatCol(st.hl.seat), reg.type]], 0.55);
   // light up every meeple on it
   st.model.meeples.forEach((m, i) => { if (reg.meeples.some((x) => x.k === m.k && x.f === m.f)) document.querySelector(`.cc-m[data-mi="${i}"]`)?.classList.add('lit'); });
   cap.hidden = false;

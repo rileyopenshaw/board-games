@@ -30,13 +30,13 @@ html:has(.cc-lobby) , body.incarc:has(.cc-lobby) { background: #f3ead6; }
 .cc-tiles img { position: absolute; width: 100px; height: 100px; display: block; background: #6f9b3f; box-shadow: 0 0 0 .5px rgba(0,0,0,.35); opacity: 0; transition: opacity .25s; }
 .cc-tiles img.ok { opacity: 1; }
 .cc-tiles img.cc-draftimg { box-shadow: 0 0 0 2.5px #fff3c4, 0 0 22px 6px rgba(255,220,120,.75), 0 14px 20px rgba(0,0,0,.45); z-index: 2; }
-.cc-over { position: absolute; left: 0; top: 0; overflow: visible; transform: scale(.33333); transform-origin: 0 0; pointer-events: none; z-index: 3; }
+.cc-over { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 3; }
 .cc-over { transition: opacity .18s; }
 .cc-over.moving { opacity: 0; transition: opacity .08s; }
-/* where your tile can go: widths are in screen pixels x3, because the overlay is drawn at 3x and shrunk */
-.cc-edge { fill: none; stroke: #fff4c8; stroke-width: 15px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
-.cc-edge.mid { stroke: #ffc83a; stroke-width: 27px; opacity: .85; }
-.cc-edge.glow { stroke: #ffb51f; stroke-width: 66px; opacity: .3; }
+/* where your tile can go */
+.cc-edge { fill: none; stroke: #fff4c8; stroke-width: 5px; stroke-linecap: round; vector-effect: non-scaling-stroke; }
+.cc-edge.mid { stroke: #ffc83a; stroke-width: 9px; opacity: .85; }
+.cc-edge.glow { stroke: #ffb51f; stroke-width: 22px; opacity: .3; }
 .cc-cell rect { fill: #ffd25a; opacity: .13; stroke: #ffd25a; stroke-opacity: .35; stroke-width: 1.5; stroke-dasharray: 6 5; }
 .cc-drafted { fill: none; }
 .cc-meeps { position: absolute; left: 0; top: 0; z-index: 4; }
