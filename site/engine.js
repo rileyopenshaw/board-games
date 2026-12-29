@@ -278,6 +278,33 @@ export function isPinned(state, side) {
   return !Object.values(state.units).some((u) => u.side === side && u.type === 'Rifleman' && u.tile);
 }
 
+// Beyond All Hope: a side whose objective is to control points counts as pinned once it can never
+// take another tile, which is when no Rifleman card can ever be played again. A card can be played
+// again if it is in hand, deck, discard pile or play area, or if it sits in supply and a leader that
+// can itself still be played could bolster it back (Platoon Sergeant and Platoon Guide bolster any
+// card, a Squad Leader only its own squad). Removed cards never come back.
+export function beyondHope(state, side) {
+  const o = state.objectives[side];
+  if (!o || o.type !== 'control') return false;
+  const P = state.players[side], C = state.cards;
+  const live = new Set([...P.hand, ...P.deck, ...P.discard, ...P.play]);
+  let grew = true;
+  while (grew) {
+    grew = false;
+    for (const id of live) {
+      const t = C[id].type;
+      if (t !== 'PlatoonSergeant' && t !== 'PlatoonGuide' && t !== 'SquadLeader') continue;
+      for (const sid of P.supply) {
+        if (live.has(sid) || (t === 'SquadLeader' && C[sid].squad !== C[id].squad)) continue;
+        live.add(sid); grew = true;
+      }
+    }
+  }
+  return ![...live].some((id) => C[id].type === 'Rifleman');
+}
+// Pinned for the purpose of winning: no Riflemen on the board, or beyond all hope.
+const outOfIt = (state, side) => isPinned(state, side) || beyondHope(state, side);
+
 export function spawnTile(state, unit) {
   for (const s of state.spawns) {
     if (s.side !== unit.side) continue;
@@ -493,19 +520,28 @@ function checkVictory(state) {
   for (const side of SIDES) {
     const o = state.objectives[side];
     if (o.type === 'control') results[side] = objectivePoints(state, side) >= o.points;
-    else if (o.type === 'pin') results[side] = isPinned(state, other(side));
+    else if (o.type === 'pin') results[side] = outOfIt(state, other(side));
+  }
+  // Say so once when a side goes beyond all hope, even if the battle carries on.
+  state.hopeless = state.hopeless || {};
+  for (const side of SIDES) {
+    if (!state.hopeless[side] && !isPinned(state, side) && beyondHope(state, side)) {
+      state.hopeless[side] = true;
+      log(state, side, `${SIDE_NAME[side]} is beyond all hope: no Rifleman card can ever be played again, so ${SIDE_NAME[side]} can take no more objectives and counts as pinned.`);
+    }
   }
   const winners = SIDES.filter((s) => results[s]);
   if (winners.length === 1) {
     const s = winners[0];
     const o = state.objectives[s];
-    return finish(state, s, o.type === 'control' ? `${SIDE_NAME[s]} controls ${objectivePoints(state, s)} objective points.` : `${SIDE_NAME[other(s)]} has no Riflemen on the board.`);
+    return finish(state, s, o.type === 'control' ? `${SIDE_NAME[s]} controls ${objectivePoints(state, s)} objective points.`
+      : isPinned(state, other(s)) ? `${SIDE_NAME[other(s)]} has no Riflemen on the board.` : `${SIDE_NAME[other(s)]} is beyond all hope: no Rifleman card can ever be played again.`);
   }
   if (winners.length === 2) {
     return bothPinnedWinner(state, 'Both sides met their objective at once.');
   }
-  if (isPinned(state, 'US') && isPinned(state, 'DE')) {
-    return bothPinnedWinner(state, 'Both sides are pinned.');
+  if (outOfIt(state, 'US') && outOfIt(state, 'DE')) {
+    return bothPinnedWinner(state, isPinned(state, 'US') && isPinned(state, 'DE') ? 'Both sides are pinned.' : 'Both sides are pinned or beyond all hope.');
   }
 }
 
@@ -682,6 +718,8 @@ function applyCommandInner(state, side, cmd, rng) {
     moveCard(state, side, card.id, 'hand', 'supply');
     log(state, side, `${SIDE_NAME[side]} hunkered down with ${cardLabel(card)} (returned to supply).`);
     pushUndo(state, snap);
+    checkVictory(state); // hunkering the last playable Rifleman card puts a side beyond all hope
+    if (state.winner) state.undo = [];
     state.seq++;
     return state;
   }
