@@ -841,7 +841,7 @@ function meepleLie(c, id, size) {
 // The meeples themselves are rendered in 3D (tools/meeple3d.py) as pictures in meeples/: 'up' stands on the
 // board seen from above, 'lie' is a farmer on its back, 'front' stands in front of a player. Each picture is
 // 62 units wide for a 40 unit meeple; foot is where the piece touches the table, as a share of the picture.
-const MEEPLE_VIEW = { up: { foot: [45, 68.7], scale: 62 / 40 }, lie: { foot: [45, 52], scale: 62 / 40 }, front: { foot: [45, 81], scale: 62 / 40 } };
+const MEEPLE_VIEW = { up: { foot: [45, 70.3], scale: 62 / 40 }, lie: { foot: [45, 52], scale: 62 / 40 }, front: { foot: [45, 81], scale: 62 / 40 } };
 export function meepleImg(color, view = 'front', size = 24, cls = '') {
   const v = MEEPLE_VIEW[view], w = +(size * v.scale).toFixed(1);
   // standing in a row, the empty margin round the figure is trimmed so they line up shoulder to shoulder

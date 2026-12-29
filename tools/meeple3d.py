@@ -8,19 +8,21 @@ OUT = sys.argv[1] if len(sys.argv) > 1 else '/home/claude/carc/meeples'
 os.makedirs(OUT, exist_ok=True)
 
 # --- the outline, from the SVG path (y down in the SVG, 40 by 40), sampled to a polygon
-def cubic(p0, p1, p2, p3, n=24):
-    t = np.linspace(0, 1, n)[1:, None]
-    return (1-t)**3*p0 + 3*(1-t)**2*t*p1 + 3*(1-t)*t**2*p2 + t**3*p3
-P = np.array
-segs = [('M',(20,2)),('C',(25.2,2),(28.4,6),(28.4,10.4)),('C',(28.4,13.4),(27,15.6),(25.4,16.8)),('L',(35.6,20.2)),('C',(38.8,21.2),(40,24),(38.6,26.2)),('C',(37.6,27.8),(35.2,28),(32.2,27)),('L',(27.4,25.4)),('L',(33.2,36.8)),('C',(34.2,38.8),(33.2,40),(31.2,40)),('L',(24.4,40)),('L',(20,32)),('L',(15.6,40)),('L',(8.8,40)),('C',(6.8,40),(5.8,38.8),(6.8,36.8)),('L',(12.6,25.4)),('L',(7.8,27)),('C',(4.8,28),(2.4,27.8),(1.4,26.2)),('C',(0,24),(1.2,21.2),(4.4,20.2)),('L',(14.6,16.8)),('C',(13,15.6),(11.6,13.4),(11.6,10.4)),('C',(11.6,6),(14.8,2),(20,2))]
-pts = []; cur = None
-for s in segs:
-    if s[0] == 'M': cur = P(s[1], float); pts.append(cur)
-    elif s[0] == 'L': cur = P(s[1], float); pts.append(cur)
-    else:
-        c = cubic(cur, P(s[1], float), P(s[2], float), P(s[3], float)); pts.extend(c); cur = c[-1]
-poly = np.array(pts)
-
+# A chunky meeple, after a real wooden one: a big round head, short thick arms that slope a little, a wide
+# body and a wide stance with a small notch between the legs. y runs down, in a 40 by 40 box.
+def arc(cx, cy, r, a0, a1, n=40):
+    t = np.radians(np.linspace(a0, a1, n))
+    return np.stack([cx + r * np.cos(t), cy + r * np.sin(t)], -1)
+poly = np.concatenate([
+    arc(20, 8.6, 7.4, 128, 412),           # the head, from the left side of the neck round over the top
+    [[24.3, 14.6], [34.2, 17.6]],          # right shoulder out along the top of the arm
+    [[38.2, 20.2], [38.4, 23.8], [35.6, 25.2]],  # right hand
+    [[28.6, 24.4], [34.4, 38.2], [33.6, 40.0]],  # under the arm and down the right leg
+    [[23.8, 40.0], [20.0, 34.0], [16.2, 40.0]],  # the feet and the notch between them
+    [[6.4, 40.0], [5.6, 38.2], [11.4, 24.4]],    # left leg
+    [[4.4, 25.2], [1.6, 23.8], [1.8, 20.2]],     # left hand
+    [[5.8, 17.6], [15.7, 14.6]],
+])
 # --- 2D signed distance of the outline on a fine grid (units of the 40 box), negative inside
 RES = 0.05
 gx = np.arange(-4, 44, RES)
@@ -29,15 +31,18 @@ img = Image.new('L', (N, N), 0)
 ImageDraw.Draw(img).polygon([((x + 4) / RES, (y + 4) / RES) for x, y in poly], fill=255)
 mask = np.array(img) > 127
 sd = (distance_transform_edt(~mask) - distance_transform_edt(mask)) * RES  # [row=y, col=x]
+RC = 0.9
+mask2 = sd < -RC
+sd = (distance_transform_edt(~mask2) - distance_transform_edt(mask2)) * RES - RC
 from scipy.ndimage import gaussian_filter
-sd = gaussian_filter(sd, 1.5)
+sd = gaussian_filter(sd, 1.0)
 def sdf2(x, y):  # x right, y down in outline space; beyond the grid, add the distance to it
     d = map_coordinates(sd, [(y + 4) / RES, (x + 4) / RES], order=1, mode='nearest')
     ox = np.maximum(np.maximum(-4 - x, x - 43.9), 0); oy = np.maximum(np.maximum(-4 - y, y - 43.9), 0)
     return d + np.hypot(ox, oy)
 
-H = 6.5   # half thickness of the wood (a meeple is about a third as thick as it is wide)
-RAD = 2.6 # how rounded its edges are
+H = 9.0   # half thickness of the wood: a real meeple is nearly half as thick as it is wide
+RAD = 0.45 # just a hair of bevel, so the edges stay sharp
 def sdf_local(q):  # q: (..., 3) in meeple space: x across, y down the outline, z through the wood
     d2 = sdf2(q[..., 0], q[..., 1])
     w = np.stack([d2 + RAD, np.abs(q[..., 2]) - H + RAD], -1)
@@ -55,7 +60,7 @@ def render(view, color, size=200, name=None):
         def to_local(p):
             x, y, z = p[..., 0], p[..., 1], p[..., 2]
             return np.stack([x + 20, 40 - y, z], -1)
-        el = np.radians(47 if view == 'up' else 14)
+        el = np.radians(42 if view == 'up' else 14)
         center, span = np.array([3, 17 if view == 'up' else 20, 0]), 62
     sdf = lambda p: sdf_local(to_local(p))
     # orthographic camera
@@ -66,7 +71,7 @@ def render(view, color, size=200, name=None):
     U, V = np.meshgrid(u, v)
     origin = center - fwd * 80 + U[..., None] * right + V[..., None] * up
     t = np.zeros(U.shape); hit = np.zeros(U.shape, bool); alive = np.ones(U.shape, bool)
-    for _ in range(160):
+    for _ in range(200):
         p = origin + fwd * t[..., None]
         d = sdf(p)
         hit |= alive & (d < 0.01)
@@ -80,7 +85,7 @@ def render(view, color, size=200, name=None):
     base = np.array(color, float) / 255
     diff = np.clip((nrm * L).sum(-1), 0, 1)
     hal = L - fwd; hal /= np.linalg.norm(hal)
-    spec = np.clip((nrm * hal).sum(-1), 0, 1) ** 28 * 0.55
+    spec = np.clip((nrm * hal).sum(-1), 0, 1) ** 18 * 0.16
     rim = (1 - np.clip(-(nrm * fwd).sum(-1), 0, 1)) ** 3 * 0.12
     sky = 0.5 + 0.5 * nrm[..., 1]
     # soft self shadow from the light
@@ -91,7 +96,9 @@ def render(view, color, size=200, name=None):
         sh = np.minimum(sh, np.clip(8 * dq / ts, 0, 1))
         ts += np.clip(dq, 0.2, 3)
     light = 0.36 * sky + 0.72 * diff * (0.4 + 0.6 * sh) + 0.1
-    rgb = base[None, None, :] * light[..., None] + spec[..., None] + rim[..., None] * base
+    lp = to_local(p)
+    grain = 1 + 0.014 * np.sin(lp[..., 1] * 1.3 + np.sin(lp[..., 0] * 0.25) * 2) + 0.008 * np.sin(lp[..., 1] * 6.1 + lp[..., 0] * 0.5)
+    rgb = base[None, None, :] * light[..., None] * grain[..., None] + spec[..., None] + rim[..., None] * base * 0.5
     rgb = np.clip(rgb, 0, 1)
     # shadow on the table: march from the ground toward the light
     t_g = (center - fwd * 80 + U[..., None] * right + V[..., None] * up)
