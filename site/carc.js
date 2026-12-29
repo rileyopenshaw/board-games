@@ -41,7 +41,7 @@ window.carcBusy = () => !!(st && (st.busy || st.draft || st.sending));
 const imgs = new Map();
 const queue = [];
 let painting = 0;
-const ART_V = 'v4'; // bump when the tile art changes, so saved pictures are redrawn
+const ART_V = 'v5'; // bump when the tile art changes, so saved pictures are redrawn
 const store = (() => { try { return 'caches' in window ? caches.open('carc-tiles-' + ART_V) : null; } catch { return null; } })();
 function tileImg(t, r, c) {
   const k = `${t}:${r}:${c}`;

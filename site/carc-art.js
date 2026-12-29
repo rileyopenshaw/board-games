@@ -447,7 +447,8 @@ function cypress(x, y, h, R, u) {
 function cloister(R, u, out, roadIn, y = 60, x = 50) {
   // garden plot
   out.push(`<ellipse cx="${x + 2}" cy="${y + 1}" rx="27" ry="10" fill="#1a1208" opacity=".2" filter="url(#${u}soft2)"/>`);
-  out.push(`<ellipse cx="${x}" cy="${y - 1}" rx="26" ry="9.5" fill="#94bd5e"/><ellipse cx="${x}" cy="${y - 1}" rx="26" ry="9.5" filter="url(#${u}grain)" opacity=".5"/>`);
+  // the grain texture fills its whole filter box, so it is clipped to the lawn or it would cover the tile
+  out.push(`<ellipse cx="${x}" cy="${y - 1}" rx="26" ry="9.5" fill="#94bd5e"/><clipPath id="${u}lawn"><ellipse cx="${x}" cy="${y - 1}" rx="26" ry="9.5"/></clipPath><rect width="100" height="100" clip-path="url(#${u}lawn)" filter="url(#${u}grain)" opacity=".5"/>`);
   let beds = '';
   for (let i = 0; i < 4; i++) { const bx = x - 22 + i * 3.2; beds += `<path d="M${f1(bx)},${f1(y + 4)}l2.2,-5" stroke="#5f8f3a" stroke-width="1.6" stroke-linecap="round"/>`; }
   for (let i = 0; i < 3; i++) { const bx = x + 13 + i * 3.2; beds += `<path d="M${f1(bx)},${f1(y + 4)}l2.2,-5" stroke="#6a9a3e" stroke-width="1.6" stroke-linecap="round"/>`; }
@@ -695,6 +696,32 @@ export function tileSVG(id, r = 0, copy = 0) {
       }
       for (let pass = 0; pass < 2; pass++) for (let i = 1; i < n; i++) l[i] = [(l[i - 1][0] + 2 * l[i][0] + l[i + 1][0]) / 4, (l[i - 1][1] + 2 * l[i][1] + l[i + 1][1]) / 4];
     }
+  });
+  // Every river meets the tile edge at its exact middle, square to the edge, so it joins the next tile cleanly:
+  // the last stretch at each end is eased onto the straight line in from that edge, and the river runs a few
+  // units past the edge so no bank line is drawn across its mouth.
+  rlines.forEach((l, li) => {
+    const [a, b] = rivers[li];
+    const ends = [[a, false], ...(b === 'c' ? [] : [[b, true]])];
+    for (const [e, rev] of ends) {
+      const A = MID[e], d = [(50 - A[0]) / 50, (50 - A[1]) / 50], L = 22;
+      const idx = l.map((_, i) => (rev ? l.length - 1 - i : i));
+      let sAcc = 0;
+      for (let k = 0; k < idx.length; k++) {
+        const i = idx[k];
+        if (k) sAcc += Math.hypot(l[i][0] - l[idx[k - 1]][0], l[i][1] - l[idx[k - 1]][1]);
+        if (sAcc >= L) break;
+        const t = sAcc / L, w = t * t * (3 - 2 * t), along = (l[i][0] - A[0]) * d[0] + (l[i][1] - A[1]) * d[1];
+        const q = [A[0] + d[0] * along, A[1] + d[1] * along];
+        l[i] = [q[0] + (l[i][0] - q[0]) * w, q[1] + (l[i][1] - q[1]) * w];
+      }
+      const out = [A[0] - d[0] * 3, A[1] - d[1] * 3];
+      if (rev) l.push(out); else l.unshift(out);
+    }
+    // even spacing again, so the banks have no kinks where points bunched up
+    const len = l.reduce((t, p, i) => (i ? t + Math.hypot(p[0] - l[i - 1][0], p[1] - l[i - 1][1]) : 0), 0), m = Math.max(8, Math.round(len / 2.5));
+    const even = [...Array(m + 1)].map((_, k) => pointAt(l, k / m).p);
+    l.splice(0, l.length, ...even);
   });
   const inCity = (p, m = 0) => cities.some((c) => inPoly(p, c.area) || (m && c.walls.some((w) => lineDist(p, w) < m)));
   const nearRoad = (p, m = 8) => lines.some((l) => lineDist(p, l) < m) || rlines.some((l) => lineDist(p, l) < m + 6) || rivers.some(([a, b]) => b === 'c' && Math.hypot(p[0] - 50, p[1] - 50) < (T.lake ? 26 : 13));
