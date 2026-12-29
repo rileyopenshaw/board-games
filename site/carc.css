@@ -237,3 +237,4 @@ html:has(.cc-lobby) , body.incarc:has(.cc-lobby) { background: #f3ead6; }
 .cc-lib .cl-t.out .cl-ln b { color: #8c7a5a; }
 .cc-lib .cl-bar { height: 3px; margin-top: 3px; border-radius: 2px; background: rgba(255,255,255,.07); overflow: hidden; }
 .cc-lib .cl-bar i { display: block; height: 100%; background: linear-gradient(90deg, #d8a94e, #f6d77e); }
+.cc-intro .tap { margin-top: 16px; text-align: center; font-size: 14px; color: #e9d9b4; opacity: .85; }

@@ -334,7 +334,6 @@ function tapBoard(e, target) {
   }
   const mp = target.closest?.('[data-mi]');
   if (mp && !d) { highlightMeeple(+mp.dataset.mi); return; }
-  if (target.closest?.('.cc-rot')) { rotateDraft(); return; }
   const [wx, wy] = worldAt(e);
   const k = E.key(Math.floor(wx / TS), Math.floor(wy / TS));
   // step 1: putting the tile down
@@ -416,7 +415,7 @@ function draftMeeps() {
   const [x, y] = E.unkey(d.k);
   const t = st.pub.current.split('#');
   if (d.stage !== 'meeple') {
-    return d.rs.length < 2 ? '' : `<button class="cc-rot" style="left:${x * TS + 100}px;top:${y * TS}px" aria-label="Turn the tile"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+    return '';
   }
   const info = tileInfo(t[0], d.r, +t[1]);
   const col = st.pub.seats[st.pub.turn].color;
@@ -539,11 +538,9 @@ function renderDock() {
   const stack = [...Array(layers)].map((_, i) => `<b style="--i:${layers - i}"></b>`).join('');
   d.innerHTML = `<div class="cc-dk" style="--c:${seatCol(cur.seat)}"><div class="who">${mine ? (st.pub.seats.filter((x) => x.pid === C.player.id).length > 1 ? esc(seatName(cur.seat)) + '’s tile' : 'Your tile') : esc(seatName(cur.seat)) + '’s tile'}</div>
     <div class="stk">${stack}</div><div class="pic" id="ccpic">${imgTag(t, r, +c)}</div>
-    ${mine ? `<button class="cc-turn" id="ccturn" aria-label="Turn the tile"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}
     <button class="left" id="cclib" style="margin-top:${3 + layers * 2.2}px" aria-label="See the tiles still to come"><b>${left}</b> left <span class="li">›</span></button></div>`;
-  const tb = document.getElementById('ccturn');
-  if (tb) tb.onclick = rotateDraft;
-  document.getElementById('ccpic').onclick = () => { if (mine) rotateDraft(); };
+  // tap the tile in the dock to see it big again
+  document.getElementById('ccpic').onclick = () => intro(true);
   const lb = document.getElementById('cclib');
   if (lb) lb.onclick = showLibrary;
 }
@@ -561,7 +558,7 @@ function renderFoot() {
     const d = st.draft;
     if (!d) text = 'Tap next to a glowing edge to place your tile.';
     else if (d.stage !== 'meeple') {
-      text = d.rs.length > 1 ? 'Turn it until it sits how you want, then place it.' : 'It only fits this way. Place it?';
+      text = d.rs.length > 1 ? 'Tap the tile to turn it, then place it.' : 'It only fits this way. Place it?';
       acts = `<button class="cc-btn ghost" id="ccpick">Pick up</button><button class="cc-btn" id="ccplace">Place tile</button>`;
     } else {
       const t = st.pub.current.split('#'), info = tileInfo(t[0], d.r, +t[1]);
@@ -948,21 +945,27 @@ function flashRegion(reg, col) {
 }
 
 // Your turn starts: your tile shows up big, then settles into its spot below the map.
-async function intro() {
+async function intro(again = false) {
   // once the tile settles into the dock the whole map comes into view, so you can see everywhere it could go
-  if (reduce()) { fitView(false); return; }
-  const [t, c] = st.pub.current.split('#');
+  if (reduce() && !again) { fitView(false); return; }
+  const cur = tileAt(st.shown);
+  if (!cur) return;
+  const [t, c] = cur.tile.split('#');
+  const mine = mySeats().includes(cur.seat);
+  const lbl = !mine ? esc(seatName(cur.seat)) + '’s tile' : mySeats().length > 1 ? esc(seatName(cur.seat)) + ', your tile' : 'Your tile';
+  const r = st.draft && cur.seat === st.pub.turn ? st.draft.r : st.rot;
   document.querySelectorAll('.cc-intro').forEach((e) => e.remove());
-  document.body.insertAdjacentHTML('beforeend', `<div class="cc-intro"><div class="lbl">${mySeats().length > 1 ? esc(seatName(st.pub.turn)) + ', your tile' : 'Your tile'}</div><div class="big">${imgTag(t, st.rot, +c)}</div></div>`);
+  document.body.insertAdjacentHTML('beforeend', `<div class="cc-intro"><div class="lbl">${lbl}</div><div class="big">${imgTag(t, r, +c)}</div>${again ? '<div class="tap">Tap anywhere to put it back</div>' : ''}</div>`);
   const ov = document.querySelector('.cc-intro'), big = ov.querySelector('.big');
-  big.animate([{ transform: 'scale(.4) rotate(-12deg)', opacity: 0 }, { transform: 'scale(1.05) rotate(2deg)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'ease-out' });
+  if (!reduce()) big.animate([{ transform: 'scale(.4) rotate(-12deg)', opacity: 0 }, { transform: 'scale(1.05) rotate(2deg)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'ease-out' });
   let closing = false;
   const close = async () => {
     if (!ov.isConnected || closing) return;
     closing = true;
-    if (!st.draft) fitView(true);
+    if (!st.draft && !again) fitView(true);
     const pic = document.getElementById('ccpic');
-    if (pic) {
+    if (pic && !reduce()) {
+      ov.querySelector('.tap')?.remove();
       const a = big.getBoundingClientRect(), b = pic.getBoundingClientRect();
       ov.querySelector('.lbl').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' });
       ov.animate([{ background: 'rgba(10,8,4,.55)' }, { background: 'rgba(10,8,4,0)' }], { duration: 520, fill: 'forwards' });
@@ -971,7 +974,7 @@ async function intro() {
     ov.remove();
   };
   ov.onclick = close;
-  setTimeout(close, 1400);
+  if (!again) setTimeout(close, 1400);
 }
 
 // ================================================================ the tiles still to come
