@@ -744,14 +744,18 @@ function flashRegion(reg, col) {
 
 // Your turn starts: your tile shows up big, then settles into its spot below the map.
 async function intro() {
-  if (reduce()) return;
+  // once the tile settles into the dock the whole map comes into view, so you can see everywhere it could go
+  if (reduce()) { fitView(false); return; }
   const [t, c] = st.pub.current.split('#');
   document.querySelectorAll('.cc-intro').forEach((e) => e.remove());
   document.body.insertAdjacentHTML('beforeend', `<div class="cc-intro"><div class="lbl">${mySeats().length > 1 ? esc(seatName(st.pub.turn)) + ', your tile' : 'Your tile'}</div><div class="big">${imgTag(t, st.rot, +c)}</div></div>`);
   const ov = document.querySelector('.cc-intro'), big = ov.querySelector('.big');
   big.animate([{ transform: 'scale(.4) rotate(-12deg)', opacity: 0 }, { transform: 'scale(1.05) rotate(2deg)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'ease-out' });
+  let closing = false;
   const close = async () => {
-    if (!ov.isConnected) return;
+    if (!ov.isConnected || closing) return;
+    closing = true;
+    if (!st.draft) fitView(true);
     const pic = document.getElementById('ccpic');
     if (pic) {
       const a = big.getBoundingClientRect(), b = pic.getBoundingClientRect();
