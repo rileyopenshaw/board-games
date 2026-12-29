@@ -1572,6 +1572,11 @@ function objectiveBar(v, side) {
     const left = Object.values(v.units).filter((u) => u.side === enemy && u.type === 'Rifleman' && u.tile).length;
     return `<div class="obj compact ${side}"><b class="objname">${name}</b>${init}<span class="objgoal">Pin the enemy. Riflemen left: <b>${left}</b></span>${casChip(v, side)}</div>`;
   }
+  // Beyond all hope: the bar turns to a charred, flickering banner. The points it holds still count
+  // if both sides end up pinned, so they stay, struck through.
+  if (v.hopeless && v.hopeless[side] && !v.winner) {
+    return `<div class="obj compact ${side} doomed"><b class="objname">${name}</b>${init}<span class="doomtxt">Beyond all hope</span><span class="objnum">${v.points[side]}/${o.points}</span>${casChip(v, side)}</div>`;
+  }
   const had = seen.points && seen.gameId === current.game.id ? seen.points[side] : v.points[side];
   const segs = Array.from({ length: o.points }, (_, i) => {
     const on = i < v.points[side];
@@ -1869,11 +1874,36 @@ function logRounds(v) {
   }).join('')}</div>`;
 }
 
+// The moment a side goes beyond all hope, once per side per game: a dark, smoky card across the screen.
+function maybeDoom(v) {
+  if (!v || !v.hopeless || v.winner || play.active) return;
+  for (const side of E.SIDES) {
+    if (!v.hopeless[side]) continue;
+    const key = `un-doom-${current.game.id}-${side}`;
+    if (lsGet(key)) continue;
+    lsSet(key, 1);
+    const you = side === v.you && !current.solo;
+    const ov = document.createElement('div');
+    ov.className = `doomov ${side}`;
+    ov.innerHTML = `<div class="doomsmoke"></div><div class="doombox">
+      <div class="doomkick">${you ? 'Your platoon' : esc(SIDE_LABEL[side])}</div>
+      <div class="doomtitle">Beyond all hope</div>
+      <p>${you ? 'You can never play a Rifleman card again, so you can take no more ground.' : `${esc(SIDE_LABEL[side])} can never play a Rifleman card again and can take no more ground.`} ${you ? 'You now count' : 'They now count'} as pinned. If both sides end up pinned, objective points decide it.</p>
+      <span class="doomhint">Tap to continue</span></div>`;
+    document.body.appendChild(ov);
+    const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 400); };
+    ov.onclick = close;
+    setTimeout(close, 6500);
+    return;
+  }
+}
+
 function renderGame() {
   if (current.view) A.setNameScenario(current.view.scenario);
   wake(); // anything new on screen wakes the looping animations
   const v0 = current.view;
   if (!v0) return;
+  if (v0.hopeless && (v0.hopeless.US || v0.hopeless.DE)) setTimeout(() => maybeDoom(current.view), 400);
   const v = boardView();
   const g = current.game;
   const before = captureCards();

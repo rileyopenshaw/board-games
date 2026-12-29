@@ -959,6 +959,7 @@ export function viewFor(state, side) {
     points: { US: objectivePoints(state, 'US'), DE: objectivePoints(state, 'DE') },
     dice: state.dice || null,
     shots: shotStats(state.log),
+    hopeless: { US: !!(state.hopeless && state.hopeless.US), DE: !!(state.hopeless && state.hopeless.DE) },
     me: {
       hand: pub(me.hand),
       play: pub(me.play),

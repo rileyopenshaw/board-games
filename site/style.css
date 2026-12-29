@@ -1138,3 +1138,23 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .footpanel .fquietrow { display: flex; justify-content: center; gap: 18px; margin-top: 10px; padding-top: 8px; border-top: 1px dashed var(--line); }
 .footpanel .fquiet { display: inline-flex; align-items: center; gap: 5px; background: none; border: 0; color: #8a3a2e; font-family: 'Oswald'; font-size: 13px; text-transform: uppercase; letter-spacing: .05em; padding: 6px 4px; cursor: pointer; }
 .footpanel .fquiet svg { width: 16px; height: 16px; }
+
+/* Beyond all hope: the objective bar turns to a charred, flickering banner with a torn edge. */
+.obj.doomed { background: repeating-linear-gradient(135deg, #2a1010 0 8px, #351414 8px 16px) !important; color: #f3d9d2; clip-path: polygon(0 0, 100% 0, 100% 70%, 97% 100%, 92% 78%, 86% 100%, 79% 82%, 71% 100%, 63% 80%, 55% 100%, 46% 84%, 38% 100%, 30% 80%, 22% 100%, 14% 82%, 7% 100%, 0 80%); padding-bottom: 10px !important; box-shadow: inset 0 0 18px rgba(0,0,0,.6); animation: doomshake .5s ease 1; }
+.obj.doomed .doomtxt { flex: 1; font-family: 'Oswald'; font-weight: 600; text-transform: uppercase; letter-spacing: .14em; color: #ff5b47; text-shadow: 0 0 6px rgba(255,70,40,.65), 0 0 14px rgba(255,40,20,.35); animation: doomflicker 3.2s infinite; }
+.obj.doomed .objnum { color: #a8908a; text-decoration: line-through; text-decoration-color: #ff5b47; }
+.obj.doomed .objname { color: #f3d9d2; }
+@keyframes doomflicker { 0%, 100% { opacity: 1; } 8% { opacity: .55; } 10% { opacity: 1; } 47% { opacity: .9; } 49% { opacity: .35; } 52% { opacity: 1; } 80% { opacity: .8; } }
+@keyframes doomshake { 0%, 100% { transform: translateX(0); } 20% { transform: translateX(-4px); } 40% { transform: translateX(4px); } 60% { transform: translateX(-3px); } 80% { transform: translateX(2px); } }
+
+/* The moment it happens: a dark, smoky card across the screen. */
+.doomov { position: fixed; inset: 0; z-index: 300; display: flex; align-items: center; justify-content: center; background: radial-gradient(circle at 50% 50%, rgba(40,8,5,.86), rgba(5,2,2,.95) 75%); animation: fadein .5s; cursor: pointer; overflow: hidden; }
+.doomov.out { animation: fadeout .4s forwards; }
+.doomsmoke { position: absolute; inset: -20%; background: radial-gradient(ellipse at 30% 60%, rgba(120,110,100,.18), transparent 45%), radial-gradient(ellipse at 70% 40%, rgba(120,110,100,.14), transparent 40%), radial-gradient(ellipse at 50% 80%, rgba(90,80,70,.2), transparent 50%); filter: blur(18px); animation: doomdrift 9s linear infinite alternate; }
+@keyframes doomdrift { from { transform: translate(-3%, 2%) scale(1); } to { transform: translate(3%, -2%) scale(1.12); } }
+.doombox { position: relative; max-width: 330px; text-align: center; color: #f0dcd4; padding: 22px 18px; animation: doomin .9s cubic-bezier(.2,1.2,.4,1); }
+@keyframes doomin { from { transform: scale(1.35); opacity: 0; filter: blur(6px); } to { transform: scale(1); opacity: 1; filter: none; } }
+.doomkick { font-family: 'Oswald'; text-transform: uppercase; letter-spacing: .3em; font-size: 13px; color: #c99a8e; }
+.doomtitle { font-family: 'Oswald'; font-weight: 700; text-transform: uppercase; font-size: 44px; line-height: 1; margin: 6px 0 12px; color: #ff5b47; text-shadow: 0 0 10px rgba(255,60,30,.7), 0 0 28px rgba(255,30,10,.4); animation: doomflicker 3.2s infinite .9s; }
+.doombox p { font-size: 15px; line-height: 1.45; margin: 0 0 14px; color: #e6cfc7; }
+.doomhint { font-size: 12px; color: #9c7f77; letter-spacing: .08em; text-transform: uppercase; }
