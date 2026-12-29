@@ -577,15 +577,45 @@ function clearHL() { st.hl = null; renderHL(); }
 // Buttons on the map light up every road, city or farm that nobody holds yet (and, for roads and cities, that
 // is not finished), so you can see at a glance where a meeple could still go.
 const OPEN_KINDS = [['road', 'Roads'], ['city', 'Cities'], ['field', 'Farms']];
+// Empty spots on the map that at least one tile still to come (or the one in hand) could fill.
+function fillable() {
+  const p = st.pub, board = st.model.board;
+  const ck = st.shown + ':' + Object.keys(board).length;
+  if (st.fillC && st.fillC.k === ck) return st.fillC.cells;
+  const gone = new Set(Object.values(board).map((t) => t.t + '#' + t.c));
+  for (const e of p.log) if (e.t === 'discard' && e.n <= st.shown) gone.add(e.tile);
+  const kinds = new Set();
+  for (const id of Object.keys(E.TILES)) {
+    if (E.TILES[id].river && !p.river) continue;
+    for (let c = 0; c < E.TILES[id].n; c++) if (!gone.has(id + '#' + c)) kinds.add(id);
+  }
+  const view = { ...p, board };
+  const cells = new Set();
+  for (const id of kinds) for (const k of Object.keys(E.legalSpots(view, id))) cells.add(k);
+  st.fillC = { k: ck, cells };
+  return cells;
+}
+const SIDE = [[0, -1], [1, 0], [0, 1], [-1, 0]];
+// A structure can still be claimed only through an empty spot next to its open side that some tile can fill.
+function reachable(reg, cells) {
+  for (const [pk, pf] of reg.parts) {
+    const t = st.model.board[pk], [x, y] = E.unkey(pk);
+    for (const sl of E.featsAt(t.t, t.r)[pf].slots || []) {
+      const d = SIDE[Math.floor(sl / 3)], nk = x + d[0] + ',' + (y + d[1]);
+      if (!st.model.board[nk] && cells.has(nk)) return true;
+    }
+  }
+  return false;
+}
 function openRegions() {
-  const by = { road: [], city: [], field: [] }, seen = new Set();
+  const by = { road: [], city: [], field: [] }, seen = new Set(), cells = fillable();
   for (const k of Object.keys(st.model.board)) {
     const t = st.model.board[k];
     E.featsAt(t.t, t.r).forEach((f, fi) => {
       if (!by[f.type] || seen.has(k + '|' + fi)) return;
       const reg = E.region(st.model, k, fi);
       for (const [pk, pf] of reg.parts) seen.add(pk + '|' + pf);
-      if (reg.meeples.length || (f.type !== 'field' && reg.done)) return;
+      if (reg.meeples.length || reg.done || !reachable(reg, cells)) return;
       by[f.type].push(reg);
     });
   }
