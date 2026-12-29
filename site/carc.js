@@ -451,7 +451,8 @@ function renderFoot() {
       acts = `<button class="cc-btn ghost" id="ccpick">Pick up</button><button class="cc-btn" id="ccplace">Place tile</button>`;
     } else {
       const t = st.pub.current.split('#'), info = tileInfo(t[0], d.r, +t[1]);
-      text = d.f == null ? 'Tap a glowing ring to place a meeple, or confirm without one.' : `Meeple on the ${KIND_NAME[info.feats[d.f].type]}.`;
+      const none = !claimSpots().length;
+      text = none ? (E.supply(st.model, st.pub.turn) < 1 ? 'You have no meeples left. Confirm to end your turn.' : 'No meeple can go on this tile. Confirm to end your turn.') : d.f == null ? 'Tap a glowing ring to place a meeple, or confirm without one.' : `Meeple on the ${KIND_NAME[info.feats[d.f].type]}.`;
       acts = `<button class="cc-btn ghost" id="ccback">Back</button><button class="cc-btn" id="ccgo">Confirm</button>`;
     }
   } else text = cur ? `Waiting on ${esc(seatName(cur.seat))}` : '';
@@ -538,11 +539,11 @@ function describe(reg) {
 }
 
 // ================================================================ your move
-// Step 1 done: the tile is down. Zoom in on it to choose a meeple spot, or send it if there is none.
+// Step 1 done: the tile is down. Zoom in on it to choose a meeple spot; the player always confirms, even when
+// there is nowhere a meeple can go.
 function placeTile() {
   const d = st.draft;
   if (!d) return;
-  if (!claimSpots().length) { confirmMove(); return; }
   d.stage = 'meeple';
   d.f = null;
   st.camBack = { ...st.cam };
