@@ -879,6 +879,8 @@ function featureShapes(id, r, geo) {
   const avoid = (p) => {
     let pen = 0;
     if (geo.pen && Math.hypot(p[0] - geo.pen[0], p[1] - geo.pen[1]) < 11) pen += 6;
+    // keep off the church and its garden (tower, roof and plot), so a farmer never sits on the monk's building
+    if (geo.abbeyY != null && Math.abs(p[0] - 50) < 32 && p[1] < geo.abbeyY + 14) pen += 12;
     for (const b of geo.builds || []) if (Math.abs(p[0] - b.p[0]) < b.w / 2 + 2 && p[1] > b.p[1] - b.h - 7 && p[1] < b.p[1] + 3) pen += 2;
     return pen;
   };
