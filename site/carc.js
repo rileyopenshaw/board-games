@@ -180,10 +180,10 @@ function renderShell() {
       <button class="cc-menu" id="ccmenu" aria-label="Game menu"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button></div>
     <div class="cc-board" id="ccboard">
       <div class="cc-world" id="ccworld"><div class="cc-tiles" id="cctiles"></div><svg class="cc-over" id="ccover" width="1" height="1"></svg><div class="cc-meeps" id="ccmeeps"></div></div>
-      <div class="cc-cap" id="cccap" hidden></div>
+      <div class="cc-cap" id="cccap" hidden></div><div class="cc-status" id="ccstatus"></div>
       <button class="cc-fit" id="ccfit" aria-label="Show the whole map"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
     </div>
-    <div class="cc-foot"><div class="cc-status" id="ccstatus"></div><div class="cc-acts" id="ccacts"></div>
+    <div class="cc-foot"><div class="cc-left"><div class="cc-mine" id="ccmine"></div><div class="cc-acts" id="ccacts"></div></div>
       <div class="cc-dock" id="ccdock"></div></div>
   </div>`;
   document.getElementById('ccmenu').onclick = openMenu;
@@ -330,7 +330,7 @@ function meepleEl(m, i, extra = '') {
   const t = st.model.board[m.k];
   const lying = E.featsAt(t.t, t.r)[m.f].type === 'field';
   const [x, y] = anchorOf(m.k, m.f);
-  return `<div class="cc-m${lying ? ' lie' : ''}${extra}" data-mi="${i}" style="left:${x}px;top:${y}px">${meepleSVG(st.pub.seats[m.seat].color, { size: lying ? 22 : 24, lying })}</div>`;
+  return `<div class="cc-m${lying ? ' lie' : ' up'}${extra}" data-mi="${i}" style="left:${x}px;top:${y}px">${meepleSVG(st.pub.seats[m.seat].color, { size: lying ? 22 : 24, lying, top: true })}</div>`;
 }
 function renderMeeples() {
   const box = document.getElementById('ccmeeps');
@@ -357,7 +357,7 @@ function draftMeeps() {
   let h = '';
   for (const f of claimSpots()) {
     const a = info.feats[f].anchor, lying = info.feats[f].type === 'field', px = x * TS + a[0], py = y * TS + a[1];
-    if (d.f === f) h += `<button class="cc-m mine${lying ? ' lie' : ''}" data-f="${f}" style="left:${px}px;top:${py}px" aria-label="Take the meeple back">${meepleSVG(col, { size: lying ? 22 : 24, lying })}</button>`;
+    if (d.f === f) h += `<button class="cc-m mine${lying ? ' lie' : ' up'}" data-f="${f}" style="left:${px}px;top:${py}px" aria-label="Take the meeple back">${meepleSVG(col, { size: lying ? 22 : 24, lying, top: true })}</button>`;
     else h += `<button class="cc-spotm" data-f="${f}" style="left:${px}px;top:${py}px;--c:${COL[col]}" aria-label="Put a meeple on the ${KIND_NAME[info.feats[f].type]}"></button>`;
   }
   return h;
@@ -410,7 +410,7 @@ function renderSeats() {
   const cur = tileAt(st.shown);
   box.innerHTML = st.pub.seats.map((s, i) => {
     const left = E.supply(st.model, i);
-    const figs = [...Array(E.MEEPLES)].map((_, j) => `<i class="${j < left ? '' : 'gone'}">${meepleSVG(s.color, { size: n > 4 ? 7 : n > 3 ? 8.5 : n > 2 ? 11 : 13 })}</i>`).join('');
+    const figs = [...Array(left)].map(() => `<i>${meepleSVG(s.color, { size: n > 4 ? 7 : n > 3 ? 8.5 : n > 2 ? 11 : 13 })}</i>`).join('');
     const turn = cur && cur.seat === i && st.pub.phase === 'place';
     return `<div class="cc-seat${turn ? ' turn' : ''}${st.pub.result?.winners?.includes(i) && st.shown === st.pub.seq ? ' won' : ''}" style="--c:${COL[s.color]}" data-seat="${i}">
       <div class="nm">${esc(s.name)}</div><div class="sc" data-score="${i}">${st.model.scores[i]}</div><div class="figs">${figs}</div></div>`;
@@ -455,7 +455,15 @@ function renderFoot() {
       acts = `<button class="cc-btn ghost" id="ccback">Back</button><button class="cc-btn" id="ccgo">Confirm</button>`;
     }
   } else text = cur ? `Waiting on ${esc(seatName(cur.seat))}` : '';
+  // your meeples, standing in front of you (on a test table: the seat whose turn it is)
+  const me = mySeats().length > 1 ? (cur ? cur.seat : st.pub.turn) : mySeats()[0];
+  const row = document.getElementById('ccmine');
+  if (row && me != null) {
+    const n = E.supply(st.model, me) - (st.draft && st.draft.stage === 'meeple' && st.draft.f != null && me === st.pub.turn ? 1 : 0);
+    row.innerHTML = [...Array(Math.max(0, n))].map(() => meepleSVG(st.pub.seats[me].color, { size: 30 })).join('') || '<span class="none">No meeples left</span>';
+  }
   s.innerHTML = text;
+  s.hidden = !text;
   a.innerHTML = acts;
   const go = document.getElementById('ccgo'), pk = document.getElementById('ccpick'), pl = document.getElementById('ccplace'), bk = document.getElementById('ccback');
   if (go) go.onclick = confirmMove;
@@ -479,29 +487,25 @@ function shapesFor(reg, board) {
 }
 // A soft light over a feature, with the rest of the map dimmed. Farms are drawn from a fine grid, so they are
 // smoothed into one rounded shape with a bright rim; cities and roads use their exact outlines.
+// A soft light over a feature, with the rest of the map dimmed. The pieces of a feature are merged first, so
+// the bright rim runs only round its true outline (walls, road sides, the edge of the map), never along the
+// seams between tiles. Farms come from a fine grid, so they are smoothed into one rounded shape.
 function regionGlow(reg, color, board, dim = true, id = 'hl') {
   const shapes = shapesFor(reg, board);
-  if (reg.type === 'field') {
-    const smooth = `<feGaussianBlur in="SourceAlpha" stdDeviation="2.4" result="b"/><feComponentTransfer in="b" result="s"><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer>`;
-    return `<defs>
-      <filter id="${id}f" x="-5%" y="-5%" width="110%" height="110%">${smooth}
-        <feFlood flood-color="${color}" flood-opacity=".34"/><feComposite in2="s" operator="in" result="fill"/>
-        <feMorphology in="s" operator="dilate" radius="1.4" result="d"/><feComposite in="d" in2="s" operator="out" result="ring"/>
-        <feFlood flood-color="#fff6dc"/><feComposite in2="ring" operator="in" result="ringc"/>
-        <feMorphology in="s" operator="dilate" radius="3.5" result="d2"/><feGaussianBlur in="d2" stdDeviation="3.5" result="g"/><feComposite in="g" in2="s" operator="out" result="g2"/>
-        <feFlood flood-color="${color}" flood-opacity=".9"/><feComposite in2="g2" operator="in" result="glow"/>
-        <feMerge><feMergeNode in="glow"/><feMergeNode in="fill"/><feMergeNode in="ringc"/></feMerge></filter>
-      <filter id="${id}k" x="-5%" y="-5%" width="110%" height="110%">${smooth}<feFlood flood-color="#000"/><feComposite in2="s" operator="in"/></filter>
-      <mask id="${id}m" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><g filter="url(#${id}k)">${shapes}</g></mask></defs>
-      ${dim ? `<rect x="-100000" y="-100000" width="200000" height="200000" fill="#120c04" opacity=".55" mask="url(#${id}m)"/>` : ''}
-      <g filter="url(#${id}f)">${shapes}</g>`;
-  }
-  return `<defs><filter id="${id}b" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.2"/></filter>
-    <filter id="${id}g" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
-    <mask id="${id}m" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><g fill="#000" filter="url(#${id}b)">${shapes}</g></mask></defs>
+  const blur = reg.type === 'field' ? 2.4 : 0.7;
+  const merge = `<feGaussianBlur in="SourceAlpha" stdDeviation="${blur}" result="b"/><feComponentTransfer in="b" result="s"><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer>`;
+  return `<defs>
+    <filter id="${id}f" x="-5%" y="-5%" width="110%" height="110%">${merge}
+      <feFlood flood-color="${color}" flood-opacity=".3"/><feComposite in2="s" operator="in" result="fill"/>
+      <feMorphology in="s" operator="erode" radius="1.3" result="e"/><feComposite in="s" in2="e" operator="out" result="ring"/>
+      <feFlood flood-color="#fff6dc"/><feComposite in2="ring" operator="in" result="ringc"/>
+      <feMorphology in="s" operator="dilate" radius="3" result="d2"/><feGaussianBlur in="d2" stdDeviation="3.5" result="g"/><feComposite in="g" in2="s" operator="out" result="g2"/>
+      <feFlood flood-color="${color}" flood-opacity=".95"/><feComposite in2="g2" operator="in" result="glow"/>
+      <feMerge><feMergeNode in="glow"/><feMergeNode in="fill"/><feMergeNode in="ringc"/></feMerge></filter>
+    <filter id="${id}k" x="-5%" y="-5%" width="110%" height="110%">${merge}<feFlood flood-color="#000"/><feComposite in2="s" operator="in"/></filter>
+    <mask id="${id}m" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><g filter="url(#${id}k)">${shapes}</g></mask></defs>
     ${dim ? `<rect x="-100000" y="-100000" width="200000" height="200000" fill="#120c04" opacity=".55" mask="url(#${id}m)"/>` : ''}
-    <g fill="${color}" opacity=".26" filter="url(#${id}b)">${shapes}</g>
-    <g fill="none" stroke="${color}" stroke-width="7" opacity=".55" filter="url(#${id}g)">${shapes}</g><g fill="none" stroke="#fff6dc" stroke-width="1.6" opacity=".9">${shapes}</g>`;
+    <g filter="url(#${id}f)">${shapes}</g>`;
 }
 function renderHL() {
   const sv = document.getElementById('ccover'), cap = document.getElementById('cccap');

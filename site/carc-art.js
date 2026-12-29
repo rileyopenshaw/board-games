@@ -765,9 +765,10 @@ const MEEPLE = 'M20,2 C25.2,2 28.4,6 28.4,10.4 C28.4,13.4 27,15.6 25.4,16.8 L35.
 
 // A wooden follower with real thickness: the front face, the edge of the wood showing below and to
 // the right, a glossy highlight and a soft shadow on the table. lying: a farmer laid on its side.
-export function meepleSVG(color, { lying = false, size = 40, glow = false } = {}) {
+export function meepleSVG(color, { lying = false, size = 40, glow = false, top = false } = {}) {
   const c = COLORS[color] || COLORS.red;
   const id = 'm' + uidN++;
+  if (top && !lying) return meepleTop(c, id, size);
   const depth = 5;
   // lying: the outline turned on its side, head to the left; the wood still shows below and right.
   const tf = lying ? ' transform="translate(0 40) rotate(-90)"' : '';
@@ -790,6 +791,21 @@ export function meepleSVG(color, { lying = false, size = 40, glow = false } = {}
   }
   const sh = `<ellipse cx="23" cy="44.5" rx="17" ry="3.6" fill="#000" opacity=".3"/>`;
   return `<svg class="meeple${glow ? ' glow' : ''}" viewBox="-2 -2 48 52" width="${size}" height="${f1(size * 52 / 48)}" aria-hidden="true">${defs}${sh}${body}</svg>`;
+}
+
+// A follower standing on the board, seen from above the table: its front is foreshortened, the tops of its
+// head, arms and shoulders catch the light above it, and its shadow falls on the tile.
+function meepleTop(c, id, size) {
+  const sy = 0.6, depth = 6;
+  const face = (fill, dy, extra = '') => `<path d="${MEEPLE}" transform="translate(0 ${f1(40 * (1 - sy) + dy)}) scale(1 ${sy})" fill="${fill}"${extra}/>`;
+  let o = `<defs><linearGradient id="${id}g" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="${c.face}"/><stop offset="1" stop-color="${c.side}"/></linearGradient>
+    <linearGradient id="${id}t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c.light}"/><stop offset="1" stop-color="${c.face}"/></linearGradient></defs>`;
+  o += `<ellipse cx="25" cy="39.5" rx="18" ry="5" fill="#000" opacity=".35"/>`;
+  // the thickness of the wood, seen from above: the outline stepped back (up the page), lit on top
+  for (let i = depth; i > 0; i -= 0.5) o += face(i > depth - 0.6 ? c.dark : `url(#${id}t)`, -i);
+  o += face(`url(#${id}g)`, 0, ` stroke="${c.dark}" stroke-width=".7" stroke-linejoin="round"`);
+  o += `<path d="M13.5,${f1(16 * sy + 40 * (1 - sy) - depth + 1)} C15,${f1(10 * sy + 16 - depth)} 25,${f1(10 * sy + 16 - depth)} 26.5,${f1(16 * sy + 40 * (1 - sy) - depth + 1)}" stroke="#fff" stroke-opacity=".55" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
+  return `<svg class="meeple mtop" viewBox="-2 4 48 40" width="${f1(size * 1.1)}" height="${f1(size * 0.92)}" aria-hidden="true">${o}</svg>`;
 }
 
 // For tests: the wall lines and road lines of a tile as drawn.
@@ -866,29 +882,41 @@ function featureShapes(id, r, geo) {
     for (const b of geo.builds || []) if (Math.abs(p[0] - b.p[0]) < b.w / 2 + 2 && p[1] > b.p[1] - b.h - 7 && p[1] < b.p[1] + 3) pen += 2;
     return pen;
   };
+  const taken = [];
+  const crowd = (p) => taken.reduce((a, q) => a + Math.max(0, 30 - Math.hypot(p[0] - q[0], p[1] - q[1])) * 0.55, 0);
   const best = (inside) => {
     const d = dist(inside);
     let bs = -1, bv = -1e9;
-    for (let s = 0; s < G * G; s++) { if (!inside(s)) continue; const p = at(s % G, (s / G) | 0); const v = Math.min(d[s], 7) - avoid(p) - Math.hypot(p[0] - 50, p[1] - 50) * 0.04; if (v > bv) { bv = v; bs = s; } }
-    return bs < 0 ? [50, 50] : at(bs % G, (bs / G) | 0);
+    for (let s = 0; s < G * G; s++) { if (!inside(s)) continue; const p = at(s % G, (s / G) | 0); const v = Math.min(d[s], 6) * 1.2 - avoid(p) - crowd(p) - Math.hypot(p[0] - 50, p[1] - 50) * 0.03; if (v > bv) { bv = v; bs = s; } }
+    const pt = bs < 0 ? [50, 50] : at(bs % G, (bs / G) | 0);
+    taken.push(pt);
+    return pt;
   };
   const runs = (inside) => {
     let d = '';
     for (let j = 0; j < G; j++) { let i = 0; while (i < G) { if (!inside(j * G + i)) { i++; continue; } let e = i; while (e < G && inside(j * G + e)) e++; d += `M${f1(i * CELL)},${f1(j * CELL)}h${f1((e - i) * CELL)}v${f1(CELL)}h${f1(-(e - i) * CELL)}z`; i = e; } }
     return d;
   };
-  let ci = 0, ri = 0;
-  const out = feats.map((f, fi) => {
-    if (f.type === 'city') { const c = geo.cities[ci], idx = ci++; return { type: 'city', anchor: best((s) => lab[s] === idx), shape: PZ(c.area) }; }
+  // Spots are chosen cloister first, then roads, cities and fields, each kept clear of the ones before.
+  const order = feats.map((f, i) => i).sort((a, b) => ['cloister', 'road', 'city', 'field'].indexOf(feats[a].type) - ['cloister', 'road', 'city', 'field'].indexOf(feats[b].type));
+  const cityIdx = {}, roadIdx = {};
+  { let ci = 0, ri = 0; feats.forEach((f, i) => { if (f.type === 'city') cityIdx[i] = ci++; if (f.type === 'road') roadIdx[i] = ri++; }); }
+  const out = [];
+  for (const fi of order) {
+    const f = feats[fi];
+    if (f.type === 'cloister') { const p = [50, (geo.abbeyY || 60) - 4]; taken.push(p); out[fi] = { type: 'cloister', anchor: p, shape: 'M0,0h100v100h-100z' }; continue; }
     if (f.type === 'road') {
-      const l = geo.roads[ri++];
-      const k = pointAt(l, f.hub ? 0.42 : 0.5);
-      return { type: 'road', anchor: [k.p[0], k.p[1]], shape: PZ(ribbon(l, -5.4, 5.4)) };
+      const l = geo.roads[roadIdx[fi]];
+      let bp = null, bv = -1e9;
+      for (let t = f.hub ? 0.25 : 0.25; t <= (f.hub ? 0.62 : 0.75); t += 0.03) { const k = pointAt(l, t); const v = -crowd(k.p) - Math.abs(t - (f.hub ? 0.42 : 0.5)) * 8 - avoid(k.p); if (v > bv) { bv = v; bp = k.p; } }
+      taken.push(bp);
+      out[fi] = { type: 'road', anchor: [bp[0], bp[1]], shape: PZ(ribbon(l, -5.4, 5.4)) };
+      continue;
     }
-    if (f.type === 'cloister') return { type: 'cloister', anchor: [50, (geo.abbeyY || 60) - 4], shape: 'M0,0h100v100h-100z' };
+    if (f.type === 'city') { const idx = cityIdx[fi], c = geo.cities[idx]; out[fi] = { type: 'city', anchor: best((s) => lab[s] === idx), shape: PZ(c.area) }; continue; }
     const set = new Set(fieldComps[fi]);
     const inside = (s) => set.has(comp[s]);
-    return { type: 'field', anchor: best(inside), shape: runs(inside) };
-  });
+    out[fi] = { type: 'field', anchor: best(inside), shape: runs(inside) };
+  }
   return out;
 }
