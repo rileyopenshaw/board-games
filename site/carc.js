@@ -601,7 +601,7 @@ function placeTile() {
 function zoomTo(k) {
   const el = document.getElementById('ccboard');
   const [x, y] = E.unkey(k), W = el.clientWidth, H = el.clientHeight;
-  const s = Math.min(4, (Math.min(W, H) * 0.72) / TS);
+  const s = Math.min(2.4, (Math.min(W, H) * 0.48) / TS);
   st.cam = { s, x: W / 2 - (x + 0.5) * TS * s, y: H / 2 - (y + 0.5) * TS * s };
   applyCam(true);
 }
