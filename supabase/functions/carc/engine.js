@@ -280,6 +280,13 @@ export function act(game, seat, cmd) {
   const x = Math.trunc(cmd.x), y = Math.trunc(cmd.y), r = mod(Math.trunc(cmd.r || 0), 4);
   if (!canPlace(pub, id, x, y, r)) throw new RuleError('That tile does not fit there.');
   const k = key(x, y);
+  // check the meeple choice before anything changes, so a refused move leaves the table as it was
+  if (cmd.f != null && cmd.f !== '') {
+    const fi = Math.trunc(cmd.f), opts = placeOptions(pub, tile, x, y, r, seat);
+    if (!featsAt(id, r)[fi]) throw new RuleError('There is nothing there to claim.');
+    if (opts.left < 1) throw new RuleError('You have no meeples left.');
+    if (!opts.spots.includes(fi)) throw new RuleError(finished({ ...pub, board: { ...pub.board, [k]: { t: id, r } } }, k).some((g) => g.meeples.length && g.parts.some((q) => q[0] === k && q[1] === fi)) ? 'That was just scored. Put your meeple somewhere else.' : 'Someone already holds that.');
+  }
   pub.board[k] = { t: id, c: +tile.split('#')[1], r, n: pub.placed++ };
   if (KIND[id].rivers.length) {
     const piece = KIND[id].rivers[0], end = pub.riverEnd;
@@ -288,24 +295,33 @@ export function act(game, seat, cmd) {
     if (out === 'c') pub.riverEnd = null;
     else { const turn = out === end[2] ? 0 : out === mod(end[2] + 1, 4) ? 1 : -1; if (turn) pub.riverTurn = turn; pub.riverEnd = [x, y, out]; }
   }
+  // House rule: whatever the tile finishes scores first and its meeples come home; then the player may put a
+  // meeple (even one that just came back) on any other feature of the tile. A finished feature nobody held
+  // can still be claimed, and scores at once.
+  const scored = finished(pub, k).filter((reg) => reg.meeples.length).map((reg) => award(pub, reg, false));
+  const shut = new Set(scored.flatMap((x) => x.parts.map((p) => p.join('|'))));
   let meeple = null;
   if (cmd.f != null && cmd.f !== '') {
     const fi = Math.trunc(cmd.f);
     const feats = featsAt(id, r);
     if (!feats[fi]) throw new RuleError('There is nothing there to claim.');
+    if (shut.has(k + '|' + fi)) throw new RuleError('That was just scored. Put your meeple somewhere else.');
     if (supply(pub, seat) < 1) throw new RuleError('You have no meeples left.');
     if (region(pub, k, fi).meeples.length) throw new RuleError('Someone already holds that.');
     meeple = { seat, k, f: fi };
     pub.meeples.push(meeple);
+    const reg = region(pub, k, fi);
+    if (reg.done) scored.push(award(pub, reg, false));
   }
-  const scored = scoreAfter(pub, k);
+  // finished features nobody held: noted for the table (no points)
+  for (const reg of finished(pub, k)) if (!reg.meeples.length && (reg.type === 'road' || reg.type === 'city')) { const id0 = reg.parts.map((p) => p.join('|')).sort()[0]; if (![...scored].some((x) => x.parts.map((p) => p.join('|')).sort()[0] === id0)) scored.push({ type: reg.type, pts: value(reg), who: [], parts: reg.parts, back: [], tiles: reg.tiles.length }); }
   logIt(pub, { t: 'place', seat, tile, k, r, meeple, scored });
   pub.turn = (pub.turn + 1) % pub.seats.length;
   draw(game);
 }
 
-// Score whatever the new tile finished: its own roads and cities, and any cloister in its ring.
-function scoreAfter(pub, k) {
+// Everything the tile at k finishes: its own roads and cities, and any cloister in its ring (each once).
+export function finished(pub, k) {
   const out = [];
   const t = pub.board[k];
   const done = new Set();
@@ -315,7 +331,7 @@ function scoreAfter(pub, k) {
     const id = reg.parts.map((p) => p.join('|')).sort()[0];
     if (done.has(id) || !reg.done) return;
     done.add(id);
-    out.push(award(pub, reg, false));
+    out.push(reg);
   });
   const [x, y] = unkey(k);
   for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) {
@@ -324,10 +340,23 @@ function scoreAfter(pub, k) {
     featsAt(n.t, n.r).forEach((f, fi) => {
       if (f.type !== 'cloister') return;
       const reg = region(pub, nk, fi);
-      if (reg.done && reg.meeples.length) out.push(award(pub, reg, false));
+      if (reg.done) out.push(reg);
     });
   }
-  return out.filter((s) => s);
+  return out;
+}
+// For the table while a player is choosing: with this tile placed here, which features can take a meeple,
+// and how many meeples the player will have (counting any that come home from what the tile finishes).
+export function placeOptions(pub, tile, x, y, r, seat) {
+  const id = tile.split('#')[0], k = key(x, y);
+  const p2 = { ...pub, board: { ...pub.board, [k]: { t: id, c: +(tile.split('#')[1] || 0), r } }, meeples: [...pub.meeples] };
+  const regs = finished(p2, k).filter((reg) => reg.meeples.length);
+  const shut = new Set(regs.flatMap((reg) => reg.parts.map((q) => q.join('|'))));
+  const home = regs.flatMap((reg) => reg.meeples);
+  p2.meeples = p2.meeples.filter((m) => !home.includes(m));
+  const left = supply(p2, seat);
+  const spots = left < 1 ? [] : featsAt(id, r).map((f, i) => i).filter((i) => !shut.has(k + '|' + i) && region(p2, k, i).meeples.length === 0);
+  return { spots, left, home: home.filter((m) => m.seat === seat).length };
 }
 function award(pub, reg, final) {
   const who = owners(reg.meeples), pts = value(reg, final);

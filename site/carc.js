@@ -338,12 +338,14 @@ function renderMeeples() {
   box.innerHTML = st.model.meeples.map((m, i) => meepleEl(m, i)).join('') + draftMeeps();
 }
 // Where a meeple could go on the tile just placed (none if you have none left).
-function claimSpots() {
+// What the tile finishes scores first and its meeples come home, so those count too (house rule).
+function claimOpts() {
   const d = st.draft;
-  if (!d || E.supply(st.model, st.pub.turn) < 1) return [];
-  const t = st.pub.current.split('#');
-  return E.meepleSpots({ ...st.pub, board: { ...st.pub.board, [d.k]: { t: t[0], c: +t[1], r: d.r } } }, d.k);
+  if (!d) return { spots: [], left: 0, home: 0 };
+  const [x, y] = E.unkey(d.k);
+  return E.placeOptions(st.pub, st.pub.current, x, y, d.r, st.pub.turn);
 }
+const claimSpots = () => claimOpts().spots;
 function draftMeeps() {
   const d = st.draft;
   if (!d) return '';
@@ -451,8 +453,9 @@ function renderFoot() {
       acts = `<button class="cc-btn ghost" id="ccpick">Pick up</button><button class="cc-btn" id="ccplace">Place tile</button>`;
     } else {
       const t = st.pub.current.split('#'), info = tileInfo(t[0], d.r, +t[1]);
-      const none = !claimSpots().length;
-      text = none ? (E.supply(st.model, st.pub.turn) < 1 ? 'You have no meeples left. Confirm to end your turn.' : 'No meeple can go on this tile. Confirm to end your turn.') : d.f == null ? 'Tap a glowing ring to place a meeple, or confirm without one.' : `Meeple on the ${KIND_NAME[info.feats[d.f].type]}.`;
+      const o = claimOpts(), none = !o.spots.length;
+      const back = o.home ? `${o.home > 1 ? o.home + ' meeples come' : 'Your meeple comes'} home from what this tile finishes. ` : '';
+      text = none ? (o.left < 1 ? 'You have no meeples left. Confirm to end your turn.' : back + 'No meeple can go on this tile. Confirm to end your turn.') : d.f == null ? back + 'Tap a glowing ring to place a meeple, or confirm without one.' : `Meeple on the ${KIND_NAME[info.feats[d.f].type]}.`;
       acts = `<button class="cc-btn ghost" id="ccback">Back</button><button class="cc-btn" id="ccgo">Confirm</button>`;
     }
   } else text = cur ? `Waiting on ${esc(seatName(cur.seat))}` : '';
@@ -460,7 +463,8 @@ function renderFoot() {
   const me = mySeats().length > 1 ? (cur ? cur.seat : st.pub.turn) : mySeats()[0];
   const row = document.getElementById('ccmine');
   if (row && me != null) {
-    const n = E.supply(st.model, me) - (st.draft && st.draft.stage === 'meeple' && st.draft.f != null && me === st.pub.turn ? 1 : 0);
+    const choosing = st.draft && st.draft.stage === 'meeple' && me === st.pub.turn;
+    const n = (choosing ? claimOpts().left : E.supply(st.model, me)) - (choosing && st.draft.f != null ? 1 : 0);
     row.innerHTML = [...Array(Math.max(0, n))].map(() => meepleImg(st.pub.seats[me].color, 'front', 30)).join('') || '<span class="none">No meeples left</span>';
   }
   s.innerHTML = text;
