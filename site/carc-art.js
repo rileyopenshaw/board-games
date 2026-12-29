@@ -528,27 +528,52 @@ function road(line, R, u, out, ends) {
 // The river: muddy banks, reeds, deep blue water with a lighter current and ripples. A spring wells up from
 // a rocky pool; the lake is a wide water at the middle of its tile.
 function river(line, R, u, out, end) {
-  const d = P(line);
-  out.push(`<path d="${d}" fill="none" stroke="#2c3e18" stroke-width="17" opacity=".3" filter="url(#${u}soft)" stroke-linecap="round"/>`);
-  out.push(`<path d="${d}" fill="none" stroke="#8a7a52" stroke-width="14" stroke-linecap="round"/>`);
-  out.push(`<path d="${d}" fill="none" stroke="#6f8f4a" stroke-width="12.6" stroke-linecap="round" opacity=".55"/>`);
-  out.push(`<path d="${d}" fill="none" stroke="#2f6d96" stroke-width="10.6" stroke-linecap="round"/>`);
-  out.push(`<path d="${d}" fill="none" stroke="#4f91bc" stroke-width="8" stroke-linecap="round"/>`);
-  out.push(`<path d="${d}" fill="none" stroke="#8cc3e0" stroke-width="3.2" opacity=".5" filter="url(#${u}soft)"/>`);
-  const N = normals(line);
-  for (const k of [-2.6, 1.8]) out.push(`<path d="${P(line.map((p, i) => [p[0] + N[i][0] * k, p[1] + N[i][1] * k]))}" fill="none" stroke="#d6ecf6" stroke-width=".35" stroke-dasharray="2.4 3.6 1.2 4" opacity=".75"/>`);
-  let reeds = '';
-  for (const k of walk(line, 1.7)) for (const sg of [-1, 1]) {
-    if (R() < 0.45) continue;
-    const off = sg * (6 + R() * 1.6), x = k.p[0] + k.n[0] * off, y = k.p[1] + k.n[1] * off;
-    reeds += tuft(x, y + 0.6, R, 1.1 + R() * 0.6, R() < 0.5 ? '#3f6a2a' : '#5b8a36');
-    if (R() < 0.1) reeds += `<path d="M${f1(x)},${f1(y)} v-2.6" stroke="#5a3b22" stroke-width=".55" stroke-linecap="round"/><ellipse cx="${f1(x)}" cy="${f1(y - 2.6)}" rx=".45" ry=".9" fill="#6b4226"/>`;
+  // A wide, pale, painted river: it swells and narrows, its banks are soft grass and bushes, darker water runs
+  // along the banks and light streaks flow down the middle, with now and then a small island.
+  const n = line.length - 1, N = normals(line);
+  const wob = [R() * 6.28, R() * 6.28, R() * 6.28];
+  const isle = end ? -1 : R() < 0.55 ? 0.35 + R() * 0.3 : -1;
+  const half = (i, sg) => {
+    const t = i / n, env = Math.min(1, t * 5, end ? 1 : (1 - t) * 5);
+    const swell = isle >= 0 ? Math.exp(-Math.pow((t - isle) / 0.1, 2)) * 4.5 : 0;
+    return 7.5 + env * (1.6 * Math.sin(t * 7 + wob[0] + sg) + 0.7 * Math.sin(t * 17 + wob[1] * sg) + swell);
+  };
+  const L = line.map((p, i) => [p[0] + N[i][0] * half(i, 1), p[1] + N[i][1] * half(i, 1)]);
+  const Rr = line.map((p, i) => [p[0] - N[i][0] * half(i, -1), p[1] - N[i][1] * half(i, -1)]);
+  const poly = [...L, ...[...Rr].reverse()];
+  out.push(`<path d="${PZ(poly)}" fill="#2c4a18" opacity=".35" filter="url(#${u}soft)" transform="translate(.4 .8)"/>`);
+  out.push(`<path d="${PZ(poly)}" fill="#cfe5f1" stroke="#5c7d3a" stroke-width="1.6" stroke-linejoin="round"/>`);
+  const id = `${u}rv${out.length}`;
+  out.push(`<clipPath id="${id}"><path d="${PZ(poly)}"/></clipPath><g clip-path="url(#${id})">`);
+  out.push(`<path d="${PZ(poly)}" fill="#9cc9e6"/>`);
+  // deeper water along both banks
+  out.push(`<path d="${P(L)}" fill="none" stroke="#5f9fcf" stroke-width="3.4" opacity=".75" filter="url(#${u}soft)"/><path d="${P(Rr)}" fill="none" stroke="#5f9fcf" stroke-width="3.4" opacity=".75" filter="url(#${u}soft)"/>`);
+  out.push(`<path d="${P(line)}" fill="none" stroke="#c4e2f3" stroke-width="5" opacity=".7" filter="url(#${u}soft)"/>`);
+  // painted streaks of current
+  let fl = '';
+  for (let k = 0; k < 9; k++) {
+    const off = (R() - 0.5) * 9, a0 = R() * 0.7, a1 = Math.min(1, a0 + 0.15 + R() * 0.3);
+    const seg = line.filter((_, i) => i / n >= a0 && i / n <= a1).map((p, j, arr) => { const i = line.indexOf(p); const o = off * (half(i, off > 0 ? 1 : -1) / 8); return [p[0] + N[i][0] * o, p[1] + N[i][1] * o]; });
+    if (seg.length > 1) fl += `<path d="${P(seg)}" fill="none" stroke="${R() < 0.6 ? '#ffffff' : '#e3f2fa'}" stroke-width="${f1(0.35 + R() * 0.45)}" stroke-linecap="round" opacity="${f1(0.55 + R() * 0.4)}"/>`;
   }
-  out.push(reeds);
-  if (R() < 0.6) { const k = pointAt(line, 0.3 + R() * 0.4); out.push(`<ellipse cx="${f1(k.p[0] + k.n[0] * 2)}" cy="${f1(k.p[1] + k.n[1] * 2)}" rx="1.4" ry="1" fill="#5f9a46"/><circle cx="${f1(k.p[0] + k.n[0] * 2 + 0.4)}" cy="${f1(k.p[1] + k.n[1] * 2 - 0.2)}" r=".4" fill="#f6e7f0"/>`); }
+  out.push(fl);
+  if (isle >= 0) {
+    const k = pointAt(line, isle), ang = (Math.atan2(k.t[1], k.t[0]) * 180) / Math.PI;
+    out.push(`<g transform="translate(${f1(k.p[0])} ${f1(k.p[1])}) rotate(${f1(ang)})"><ellipse rx="5.2" ry="2.4" fill="#e6d6a8" stroke="#a89567" stroke-width=".3"/><ellipse rx="4.2" ry="1.8" fill="#6fa84a"/><circle cx="-1.2" cy="-.3" r="1.2" fill="#3f6a2a"/><circle cx="1.4" cy=".2" r="1" fill="#4f7d31"/></g>`);
+  }
+  out.push('</g>');
+  // bushes and tufts along the banks
+  let bk = '';
+  for (const [side, sg] of [[L, 1], [Rr, -1]]) for (let i = 2; i < n - 1; i += 2) {
+    if (R() < 0.55) continue;
+    const p = side[i], o = [N[i][0] * sg, N[i][1] * sg], d = 0.8 + R() * 1.2, x = p[0] + o[0] * d, y = p[1] + o[1] * d;
+    if (R() < 0.35) bk += `<circle cx="${f1(x + 0.4)}" cy="${f1(y + 0.6)}" r="${f1(1.6)}" fill="#1d3311" opacity=".3"/><circle cx="${f1(x)}" cy="${f1(y)}" r="${f1(1.3 + R())}" fill="${R() < 0.5 ? '#3f6a2a' : '#4b7a33'}"/><circle cx="${f1(x - 0.4)}" cy="${f1(y - 0.5)}" r=".6" fill="#6a9a44"/>`;
+    else bk += tuft(x, y + 0.6, R, 1 + R() * 0.5, R() < 0.5 ? '#3f6a2a' : '#5b8a36');
+  }
+  out.push(bk);
   if (end === 'spring') {
     const [x, y] = line[line.length - 1];
-    out.push(`<circle cx="${x + 1}" cy="${y + 1.5}" r="10" fill="#1a1208" opacity=".3" filter="url(#${u}soft)"/><circle cx="${x}" cy="${y}" r="9.4" fill="#8a7a52"/><circle cx="${x}" cy="${y}" r="7.6" fill="#2f6d96"/><circle cx="${x - 1}" cy="${y - 1}" r="5" fill="#5da0c8"/><circle cx="${x - 1.4}" cy="${y - 1.6}" r="2.2" fill="#a8d6ec" opacity=".8"/>`);
+    out.push(`<circle cx="${x + 1}" cy="${y + 1.5}" r="10" fill="#1a1208" opacity=".3" filter="url(#${u}soft)"/><circle cx="${x}" cy="${y}" r="9.4" fill="#8a7a52"/><circle cx="${x}" cy="${y}" r="7.6" fill="#9cc9e6"/><circle cx="${x}" cy="${y + 0.5}" r="5.2" fill="#5f9fcf"/><circle cx="${x + 0.3}" cy="${y + 0.8}" r="3" fill="#3f78b0"/><circle cx="${x - 1.4}" cy="${y - 1.6}" r="2.2" fill="#a8d6ec" opacity=".8"/>`);
     let rocks = '';
     for (let i = 0; i < 11; i++) { const a = (i / 11) * 6.28 + R() * 0.3, rr = 8.6 + R() * 1.2, rx = x + Math.cos(a) * rr, ry = y + Math.sin(a) * rr, sz = 1.2 + R() * 1.1; if (Math.abs(Math.atan2(Math.sin(a), Math.cos(a)) - Math.atan2(line[0][1] - y, line[0][0] - x)) < 0.5) continue; rocks += `<ellipse cx="${f1(rx + 0.3)}" cy="${f1(ry + 0.5)}" rx="${f1(sz)}" ry="${f1(sz * 0.75)}" fill="#3b2c19" opacity=".35"/><ellipse cx="${f1(rx)}" cy="${f1(ry)}" rx="${f1(sz)}" ry="${f1(sz * 0.75)}" fill="${['#b9b2a2', '#a39a87', '#cfc8b6'][i % 3]}" stroke="#6f6656" stroke-width=".2"/>`; }
     out.push(rocks);
@@ -558,7 +583,7 @@ function river(line, R, u, out, end) {
     const blob = [...Array(18)].map((_, i) => { const a = (i / 18) * 6.283, rr = 22 + Math.sin(a * 3 + 1) * 3 + R() * 2; return [x + Math.cos(a) * rr, y + Math.sin(a) * rr * 0.78]; });
     out.push(`<path d="${PZ(blob)}" fill="#1a1208" opacity=".25" filter="url(#${u}soft2)" transform="translate(1 2)"/><path d="${PZ(blob)}" fill="#8a7a52" stroke="#6b5c3c" stroke-width=".5"/>`);
     const inner = blob.map(([bx, by]) => [x + (bx - x) * 0.9, y + (by - y) * 0.9]);
-    out.push(`<path d="${PZ(inner)}" fill="#2f6d96"/><path d="${PZ(inner.map(([bx, by]) => [x - 2 + (bx - x) * 0.7, y - 2 + (by - y) * 0.65]))}" fill="#4f91bc"/><ellipse cx="${x - 5}" cy="${y - 4}" rx="7" ry="3" fill="#a8d6ec" opacity=".35" filter="url(#${u}soft)"/>`);
+    out.push(`<path d="${PZ(inner)}" fill="#9cc9e6"/><path d="${PZ(inner.map(([bx, by]) => [x + (bx - x) * 0.78, y + 1 + (by - y) * 0.74]))}" fill="#5f9fcf"/><path d="${PZ(inner.map(([bx, by]) => [x + 1 + (bx - x) * 0.55, y + 2 + (by - y) * 0.5]))}" fill="#3f78b0"/><ellipse cx="${x - 5}" cy="${y - 4}" rx="7" ry="3" fill="#a8d6ec" opacity=".35" filter="url(#${u}soft)"/>`);
     for (let i = 0; i < 5; i++) out.push(`<path d="M${f1(x - 12 + R() * 22)},${f1(y - 8 + R() * 14)} h${f1(2 + R() * 3)}" stroke="#d6ecf6" stroke-width=".35" opacity=".7"/>`);
     let lr = '';
     for (const [bx, by] of blob) if (R() < 0.6) lr += tuft(bx, by + 0.6, R, 1.3, R() < 0.5 ? '#3f6a2a' : '#5b8a36');
@@ -571,12 +596,12 @@ function river(line, R, u, out, end) {
 function bridge(k, u) {
   const { p, t, n } = k;
   const at = (a, b) => [p[0] + t[0] * a + n[0] * b, p[1] + t[1] * a + n[1] * b];
-  const deck = [at(-8, -4.6), at(8, -4.6), at(8, 4.6), at(-8, 4.6)];
+  const deck = [at(-11, -4.6), at(11, -4.6), at(11, 4.6), at(-11, 4.6)];
   let o = `<path d="${PZ(deck)}" fill="#1a1208" opacity=".35" filter="url(#${u}soft)" transform="translate(.8 1.4)"/>`;
   o += `<path d="${PZ(deck)}" fill="#c9b891" stroke="#6f604a" stroke-width=".4"/>`;
-  for (let a = -7; a < 8; a += 1.6) o += `<path d="${P([at(a, -3.6), at(a, 3.6)])}" stroke="#a8977a" stroke-width=".25"/>`;
+  for (let a = -10; a < 11; a += 1.6) o += `<path d="${P([at(a, -3.6), at(a, 3.6)])}" stroke="#a8977a" stroke-width=".25"/>`;
   for (const sg of [-1, 1]) {
-    const wall = [at(-8.4, sg * 4.6), at(8.4, sg * 4.6), at(8.4, sg * 3.4), at(-8.4, sg * 3.4)];
+    const wall = [at(-11.4, sg * 4.6), at(11.4, sg * 4.6), at(11.4, sg * 3.4), at(-11.4, sg * 3.4)];
     o += `<path d="${PZ(wall.map(([x, y]) => [x, y + 1]))}" fill="#a8977a"/><path d="${PZ(wall)}" fill="#ece2c8" stroke="#6f604a" stroke-width=".3"/>`;
   }
   return o;
@@ -616,7 +641,8 @@ export function tileSVG(id, r = 0, copy = 0) {
     if (gateRoad) {
       const A = MID[a];
       let g = [50, 50];
-      for (let t = 0; t <= 1; t += 0.005) { const p = [A[0] + (50 - A[0]) * t, A[1] + (50 - A[1]) * t]; if (cities.some((c) => inPoly(p, c.area))) { g = p; break; } }
+      // walk from the road's edge straight across the tile until the city starts
+      for (let t = 0; t <= 2; t += 0.005) { const p = [A[0] + (50 - A[0]) * t, A[1] + (50 - A[1]) * t]; if (cities.some((c) => inPoly(p, c.area))) { g = p; break; } }
       gates.push({ p: g, d: [(50 - A[0]) / 50, (50 - A[1]) / 50] });
       return roadLine(a, b, R, [g[0] + (50 - A[0]) / 50 * 2, g[1] + (50 - A[1]) / 50 * 2]);
     }
@@ -625,8 +651,15 @@ export function tileSVG(id, r = 0, copy = 0) {
   // Rivers: like roads but calmer; a river crossing a cloister tile bows away to the south.
   const rlines = rivers.map(([a, b]) => {
     if (b === 'c') return roadLine(a, b, R, [50, 50]);
+    // a river passing a city gate swings well away from the city, so the gate and its road have room
+    if (gateRoad && (a + 2) % 4 === b) {
+      const A = MID[a], B = MID[b], m = MID[(EI[T.city[0][0]] + r) % 4];
+      const push = [(50 - m[0]) / 50 * 20, (50 - m[1]) / 50 * 20];
+      const c1 = [A[0] + (B[0] - A[0]) * 0.3 + push[0], A[1] + (B[1] - A[1]) * 0.3 + push[1]], c2 = [A[0] + (B[0] - A[0]) * 0.7 + push[0], A[1] + (B[1] - A[1]) * 0.7 + push[1]];
+      return [A, ...cubic(A, c1, c2, B, 26)];
+    }
     if (T.cloister) { const A = MID[a], B = MID[b]; return riverUpDown ? [A, ...cubic(A, [90, A[1] + (B[1] - A[1]) * 0.3], [90, A[1] + (B[1] - A[1]) * 0.7], B, 26)] : [A, ...cubic(A, [A[0] + (B[0] - A[0]) * 0.3, 88], [A[0] + (B[0] - A[0]) * 0.7, 88], B, 26)]; }
-    return roadLine(a, b, R, undefined, true);
+    return roadLine(a, b, R, undefined, cities.length > 0);
   });
   // Roads (and rivers) bend away from city walls so a clear strip of field always runs between them.
   const allWalls = cities.flatMap((c) => c.walls);
@@ -645,7 +678,7 @@ export function tileSVG(id, r = 0, copy = 0) {
     }
   });
   const inCity = (p, m = 0) => cities.some((c) => inPoly(p, c.area) || (m && c.walls.some((w) => lineDist(p, w) < m)));
-  const nearRoad = (p, m = 8) => lines.some((l) => lineDist(p, l) < m) || rlines.some((l) => lineDist(p, l) < m + 2) || rivers.some(([a, b]) => b === 'c' && Math.hypot(p[0] - 50, p[1] - 50) < (T.lake ? 26 : 13));
+  const nearRoad = (p, m = 8) => lines.some((l) => lineDist(p, l) < m) || rlines.some((l) => lineDist(p, l) < m + 6) || rivers.some(([a, b]) => b === 'c' && Math.hypot(p[0] - 50, p[1] - 50) < (T.lake ? 26 : 13));
   const nearAbbey = (p) => T.cloister && Math.abs(p[0] - abbeyX) < 30 && p[1] > abbeyY - 40 && p[1] < abbeyY + 12;
   const free = (p, m = 8) => !inCity(p, 9) && !nearRoad(p, m) && !nearAbbey(p) && !(hub && Math.abs(p[0] - hubAt[0]) < 12 && Math.abs(p[1] - hubAt[1]) < 12);
 
@@ -737,7 +770,7 @@ export function tileSVG(id, r = 0, copy = 0) {
     wall(w, side, R, u, out, gp);
     if (!towers && lengthOf(w) > 85 && R() < 0.3) {
       const k = pointAt(w, 0.22 + R() * 0.56);
-      if (!gp.some((g) => Math.hypot(g[0] - k.p[0], g[1] - k.p[1]) < 12)) { out.push(tower(k.p[0], k.p[1] + 3, 3.6, 9, R, u)); towers++; }
+      if (!gp.some((g) => Math.hypot(g[0] - k.p[0], g[1] - k.p[1]) < 26)) { out.push(tower(k.p[0], k.p[1] + 3, 3.6, 9, R, u)); towers++; }
     }
   }));
   // a gate where the road meets the wall: a stone arch with a crenellated top
@@ -877,7 +910,7 @@ function featureShapes(id, r, geo) {
   const feats = featsAt(id, r);
   const lab = new Int16Array(G * G).fill(-1); // -1 field, -2 road/river/wall, >= 0 city index
   const at = (i, j) => [(i + 0.5) * CELL, (j + 0.5) * CELL];
-  const blockers = [...geo.roads.map((l) => [l, 5.2]), ...(geo.rivers || []).map((l) => [l, 6.6])];
+  const blockers = [...geo.roads.map((l) => [l, 5.2]), ...(geo.rivers || []).map((l) => [l, 10])];
   for (let j = 0; j < G; j++) for (let i = 0; i < G; i++) {
     const p = at(i, j);
     const ci = geo.cities.findIndex((c) => inPoly(p, c.area));

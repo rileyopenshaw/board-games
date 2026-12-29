@@ -51,7 +51,7 @@ export const TILES = {
   R7: { n: 1, river: [['N', 'S']], city: [['E'], ['W']] },
   R8: { n: 1, river: [['S', 'W']], city: [['N', 'E']] },
   R9: { n: 1, river: [['W', 'E']], cloister: true, road: [['S', 'c']] },
-  R10: { n: 1, river: [['N', 'S']], city: [['W']] },
+  R10: { n: 1, river: [['W', 'E']], city: [['N']], road: [['S', 'c']] }, // a road from the city gate crosses the river
 };
 export const BASE = Object.keys(TILES).filter((k) => !TILES[k].river);
 export const RIVER = Object.keys(TILES).filter((k) => TILES[k].river);
