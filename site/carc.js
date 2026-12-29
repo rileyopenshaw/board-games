@@ -204,7 +204,7 @@ function fitView(anim) {
   const b = bounds(st.model.board), W = el.clientWidth, H = el.clientHeight;
   const s = Math.min(1.6, Math.max(0.25, Math.min(W / ((b.x1 - b.x0) * TS), (H - 40) / ((b.y1 - b.y0) * TS))));
   st.cam = { s, x: W / 2 - ((b.x0 + b.x1) / 2) * TS * s, y: (H - 20) / 2 - ((b.y0 + b.y1) / 2) * TS * s };
-  applyCam(anim);
+  applyCam(anim, false, true);
 }
 // Keep the map from getting lost: you can move and zoom freely as long as a good piece of it (about 140px, or
 // all of it when it is smaller) stays on screen. Past that a drag gets springy, and it glides back on release.
@@ -227,7 +227,7 @@ function clampCam(soft) {
   st.cam.y = f(st.cam.y, L.y);
 }
 // soft: while a finger is moving the map, being out of bounds only adds resistance
-function applyCam(anim, soft) {
+function applyCam(anim, soft, fade = false) {
   const w = document.getElementById('ccworld');
   if (!w) return;
   clampCam(soft);
@@ -235,7 +235,7 @@ function applyCam(anim, soft) {
   // glows would be stretched from their old size while the camera glides, so they fade out for the move and
   // come back drawn sharp at the new zoom
   const ov = w.querySelector('.cc-over');
-  if (ov && anim && !reduce()) {
+  if (ov && anim && fade && !reduce()) {
     ov.classList.add('moving');
     clearTimeout(st.ovT);
     st.ovT = setTimeout(() => ov.classList.remove('moving'), 470);
@@ -638,8 +638,7 @@ function renderOpen() {
   const key = on.join() + '|' + st.shown + '|' + Object.keys(st.model.board).length + '|' + st.model.meeples.length;
   if (key === st.openKey && sv.querySelector('.open')) return;
   st.openKey = key;
-  dropLayer('open');
-  if (!on.length) return;
+  if (!on.length) { dropLayer('open'); return; }
   glowLayer('open', on.map((k) => [by[k], '#f6d77e', k]), 0.5);
 }
 function shapesFor(reg, board) {
@@ -700,17 +699,22 @@ async function glowPicture(inner, b) {
 function glowLayer(cls, regsByColor, dim) {
   const sv = document.getElementById('ccover');
   const all = regsByColor.flatMap(([regs]) => regs);
-  const holes = all.map((r) => shapesFor(r, st.model.board)).join('');
   const tag = cls + Math.random().toString(36).slice(2, 8);
-  sv.insertAdjacentHTML(cls === 'open' ? 'afterbegin' : 'beforeend', `<g class="${cls}" data-tag="${tag}">${dim ? `<defs><mask id="${tag}m" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><g fill="#000">${holes}</g></mask></defs>
-    <rect x="-100000" y="-100000" width="200000" height="200000" fill="#120c04" opacity="${dim}" mask="url(#${tag}m)"/>` : ''}</g>`);
-  const b = glowBox(all);
-  const inner = regsByColor.map(([regs, color, type], i) => regionGlow({ type, parts: regs.flatMap((r) => r.parts), tiles: regs.flatMap((r) => r.tiles) }, color, st.model.board, false, tag + 'g' + i)).join('');
+  sv.insertAdjacentHTML(cls === 'open' ? 'afterbegin' : 'beforeend', `<g class="${cls}" data-tag="${tag}"></g>`);
+  // the picture covers the whole map (plus a margin) when it dims, else just the lit structures
+  const bb = bounds(st.model.board);
+  const b = dim ? { x0: bb.x0 * TS, y0: bb.y0 * TS, w: (bb.x1 - bb.x0) * TS, h: (bb.y1 - bb.y0) * TS } : glowBox(all);
+  const holes = all.map((r) => shapesFor(r, st.model.board)).join('');
+  const shade = dim ? `<defs><mask id="${tag}m" maskUnits="userSpaceOnUse" x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}"><g fill="#fff">${Object.keys(st.model.board).map((k) => { const [x, y] = E.unkey(k); return `<rect x="${x * TS}" y="${y * TS}" width="${TS}" height="${TS}"/>`; }).join('')}</g><g fill="#000">${holes}</g></mask></defs>
+    <rect x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" fill="#120c04" opacity="${dim}" mask="url(#${tag}m)"/>` : '';
+  const inner = shade + regsByColor.map(([regs, color, type], i) => regionGlow({ type, parts: regs.flatMap((r) => r.parts), tiles: regs.flatMap((r) => r.tiles) }, color, st.model.board, false, tag + 'g' + i)).join('');
   glowPicture(inner, b).then((src) => {
     const g = sv.querySelector(`[data-tag="${tag}"]`);
     if (!g) { URL.revokeObjectURL(src); return; }
-    g.insertAdjacentHTML('beforeend', `<image href="${src}" x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" preserveAspectRatio="none"/>`);
+    g.innerHTML = `<image href="${src}" x="${b.x0}" y="${b.y0}" width="${b.w}" height="${b.h}" preserveAspectRatio="none"/>`;
     g.dataset.src = src;
+    // swap in without a gap: the old picture stays until the new one is ready
+    sv.querySelectorAll(`.${cls}`).forEach((o) => { if (o !== g) { if (o.dataset.src) URL.revokeObjectURL(o.dataset.src); o.remove(); } });
   }).catch(() => {});
 }
 function dropLayer(cls) {
@@ -722,7 +726,7 @@ function renderHL() {
   renderOpen();
   const hlKey = st.hl && st.model.board[st.hl.k] ? [st.hl.k, st.hl.f, st.hl.seat, st.shown, Object.keys(st.model.board).length].join('|') : '';
   const keep = hlKey && hlKey === st.hlKey && sv.querySelector('.hl');
-  if (!keep) dropLayer('hl');
+  if (!keep && !(st.hl && st.model.board[st.hl.k])) dropLayer('hl');
   st.hlKey = hlKey;
   document.querySelectorAll('.cc-m.lit').forEach((e) => e.classList.remove('lit'));
   if (!st.hl || !st.model.board[st.hl.k]) { cap.hidden = true; return; }
@@ -767,7 +771,7 @@ function zoomTo(k) {
   const [x, y] = E.unkey(k), W = el.clientWidth, H = el.clientHeight;
   const s = Math.min(2.4, (Math.min(W, H) * 0.48) / TS);
   st.cam = { s, x: W / 2 - (x + 0.5) * TS * s, y: H / 2 - (y + 0.5) * TS * s };
-  applyCam(true);
+  applyCam(true, false, true);
 }
 async function confirmMove() {
   if (!st.draft || st.sending) return;
