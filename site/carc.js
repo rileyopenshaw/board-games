@@ -205,24 +205,31 @@ function fitView(anim) {
   st.cam = { s, x: W / 2 - ((b.x0 + b.x1) / 2) * TS * s, y: (H - 20) / 2 - ((b.y0 + b.y1) / 2) * TS * s };
   applyCam(anim);
 }
-// Keep the map on screen: if it is narrower than the view it stays centred that way; otherwise its edges may
-// come in no further than a third of the screen.
-function clampCam() {
+// Keep the map from getting lost: you can move and zoom freely as long as a good piece of it (about 140px, or
+// all of it when it is smaller) stays on screen. Past that a drag gets springy, and it glides back on release.
+function camLimits() {
   const el = document.getElementById('ccboard');
-  if (!el || !st.model) return;
-  const b = bounds(st.model.board), W = el.clientWidth, H = el.clientHeight, c = st.cam;
-  const fit = (lo, hi, view, pos) => {
-    const a = lo * TS * c.s, z = hi * TS * c.s, size = z - a;
-    if (size <= view) return (view - size) / 2 - a;
-    return Math.min(view / 3 - a, Math.max(view - view / 3 - z, pos));
-  };
-  c.x = fit(b.x0, b.x1, W, c.x);
-  c.y = fit(b.y0, b.y1, H, c.y);
+  if (!el || !st.model) return null;
+  const b = bounds(st.model.board), W = el.clientWidth, H = el.clientHeight, s = st.cam.s;
+  const lim = (lo, hi, view) => { const a = lo * TS * s, z = hi * TS * s, m = Math.min(140, (z - a) * 0.6, view * 0.4); return [m - z, view - m - a]; };
+  return { x: lim(b.x0 + 1, b.x1 - 1, W), y: lim(b.y0 + 1, b.y1 - 1, H) };
 }
-function applyCam(anim) {
+function clampCam(soft) {
+  const L = camLimits();
+  if (!L) return;
+  const f = (v, [lo, hi]) => {
+    if (v < lo) return soft ? lo - (1 - 1 / ((lo - v) / 260 + 1)) * 260 : lo;
+    if (v > hi) return soft ? hi + (1 - 1 / ((v - hi) / 260 + 1)) * 260 : hi;
+    return v;
+  };
+  st.cam.x = f(st.cam.x, L.x);
+  st.cam.y = f(st.cam.y, L.y);
+}
+// soft: while a finger is moving the map, being out of bounds only adds resistance
+function applyCam(anim, soft) {
   const w = document.getElementById('ccworld');
   if (!w) return;
-  clampCam();
+  clampCam(soft);
   w.style.transition = anim && !reduce() ? 'transform .45s cubic-bezier(.3,.8,.3,1)' : 'none';
   w.style.transform = `translate(${st.cam.x}px, ${st.cam.y}px) scale(${st.cam.s})`;
 }
@@ -257,11 +264,11 @@ function setupGestures() {
       const mx = (a[0] + b[0]) / 2 - r.left, my = (a[1] + b[1]) / 2 - r.top;
       const wx = (pinch.mx - r.left - pinch.cx) / pinch.s, wy = (pinch.my - r.top - pinch.cy) / pinch.s;
       st.cam = { s, x: mx - wx * s, y: my - wy * s };
-      applyCam(false);
+      applyCam(false, true);
     } else if (start) {
       const dx = e.clientX - start.x, dy = e.clientY - start.y;
       moved = Math.max(moved, Math.hypot(dx, dy));
-      if (moved > 6) { st.cam.x = start.cx + dx; st.cam.y = start.cy + dy; applyCam(false); }
+      if (moved > 6) { st.cam.x = start.cx + dx; st.cam.y = start.cy + dy; applyCam(false, true); }
     }
   });
   const up = (e) => {
@@ -277,18 +284,21 @@ function setupGestures() {
     if (!pts.size && start) {
       const t = start.target;
       if (moved <= 6) tapBoard(e, t);
+      else applyCam(true);
       start = null;
     }
   };
   el.addEventListener('pointerup', up);
-  el.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); start = null; pinch = null; });
+  el.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); start = null; pinch = null; applyCam(true); });
   el.addEventListener('wheel', (e) => {
     e.preventDefault();
     const r = el.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
     const s = Math.min(3, Math.max(0.2, st.cam.s * Math.exp(-e.deltaY * 0.0015)));
     const wx = (mx - st.cam.x) / st.cam.s, wy = (my - st.cam.y) / st.cam.s;
     st.cam = { s, x: mx - wx * s, y: my - wy * s };
-    applyCam(false);
+    applyCam(false, true);
+    clearTimeout(st.wheelT);
+    st.wheelT = setTimeout(() => applyCam(true), 220);
   }, { passive: false });
   window.addEventListener('resize', onResize);
 }
