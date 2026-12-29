@@ -143,6 +143,12 @@ function tileAt(seq) {
 }
 const seatName = (s) => st.pub.seats[s]?.name ?? 'Someone';
 const seatCol = (s) => COL[st.pub.seats[s]?.color] || '#888';
+// The seat shown as yours in the bottom bar (on a test table: whoever's turn it is), or null for a watcher.
+function meSeat() {
+  const mine = mySeats();
+  if (mine.length > 1) { const cur = tileAt(st.shown); return cur ? cur.seat : st.pub.turn; }
+  return mine.length ? mine[0] : null;
+}
 const mySeats = () => st.pub.seats.map((x, i) => (x.pid === C.player.id ? i : -1)).filter((i) => i >= 0);
 const idle = () => st && !st.busy && !st.sending && st.shown === st.pub.seq;
 const myTurn = () => idle() && st.pub.phase === 'place' && mySeats().includes(st.pub.turn);
@@ -184,7 +190,7 @@ function renderShell() {
       <div class="cc-cap" id="cccap" hidden></div><div class="cc-status" id="ccstatus"></div>
       <div class="cc-tools"><div class="cc-open" id="ccopen"></div><button class="cc-fit" id="ccfit" aria-label="Show the whole map"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
     </div>
-    <div class="cc-foot"><div class="cc-left"><div class="cc-mine" id="ccmine"></div><div class="cc-acts" id="ccacts"></div></div>
+    <div class="cc-foot"><div class="cc-left"><div class="cc-myrow"><div class="cc-me" id="ccme"></div><div class="cc-mine" id="ccmine"></div></div><div class="cc-acts" id="ccacts"></div></div>
       <div class="cc-dock" id="ccdock"></div></div>
   </div>`;
   document.getElementById('ccmenu').onclick = openMenu;
@@ -482,10 +488,12 @@ function fitFigs(box) {
 function renderSeats() {
   const box = document.getElementById('ccseats');
   if (!box) return;
-  const n = st.pub.seats.length;
+  const n = st.pub.seats.length - (meSeat() != null ? 1 : 0);
   box.classList.toggle('many', n > 3);
   const cur = tileAt(st.shown);
+  const me = meSeat();
   box.innerHTML = st.pub.seats.map((s, i) => {
+    if (i === me) return '';
     const pv = preview();
     const back = pv.reduce((a, x) => a + x.reg.meeples.filter((m) => m.seat === i).length, 0);
     const left = E.supply(st.model, i) + back;
@@ -561,12 +569,24 @@ function renderFoot() {
     }
   } else text = cur ? `Waiting on ${esc(seatName(cur.seat))}` : '';
   // your meeples, standing in front of you (on a test table: the seat whose turn it is)
-  const me = mySeats().length > 1 ? (cur ? cur.seat : st.pub.turn) : mySeats()[0];
-  const row = document.getElementById('ccmine');
+  const me = meSeat();
+  const row = document.getElementById('ccmine'), mb = document.getElementById('ccme');
+  if (mb) {
+    mb.hidden = me == null;
+    if (me != null) {
+      const turn = cur && cur.seat === me && st.pub.phase === 'place', won = st.pub.result?.winners?.includes(me) && st.shown === st.pub.seq;
+      mb.className = 'cc-me' + (turn ? ' turn' : '') + (won ? ' won' : '');
+      mb.style.setProperty('--c', COL[st.pub.seats[me].color]);
+      mb.innerHTML = `<div class="nm">${mySeats().length > 1 ? esc(seatName(me)) : 'You'}</div><div class="sc" data-score="${me}">${st.model.scores[me]}</div>`;
+    }
+  }
   if (row && me != null) {
     const choosing = st.draft && st.draft.stage === 'meeple' && me === st.pub.turn;
     const n = (choosing ? claimOpts().left : E.supply(st.model, me)) - (choosing && st.draft.f != null ? 1 : 0);
-    row.innerHTML = [...Array(Math.max(0, n))].map(() => meepleImg(st.pub.seats[me].color, 'front', 30)).join('') || '<span class="none">No meeples left</span>';
+    const draw = (size) => (row.innerHTML = [...Array(Math.max(0, n))].map(() => meepleImg(st.pub.seats[me].color, 'front', size)).join('') || '<span class="none">No meeples left</span>');
+    draw(30);
+    // shrink (never stack) so the whole row fits beside your score
+    if (row.scrollWidth > row.clientWidth && row.clientWidth > 0) draw(Math.floor(30 * row.clientWidth / row.scrollWidth));
   }
   s.innerHTML = text;
   s.hidden = !text;
