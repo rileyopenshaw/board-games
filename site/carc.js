@@ -330,7 +330,7 @@ function meepleEl(m, i, extra = '') {
   const t = st.model.board[m.k];
   const lying = E.featsAt(t.t, t.r)[m.f].type === 'field';
   const [x, y] = anchorOf(m.k, m.f);
-  return `<div class="cc-m${lying ? ' lie' : ' up'}${extra}" data-mi="${i}" style="left:${x}px;top:${y}px">${meepleSVG(st.pub.seats[m.seat].color, { size: lying ? 22 : 24, lying, top: true })}</div>`;
+  return `<div class="cc-m${lying ? ' lie' : ' up'}${extra}" data-mi="${i}" style="left:${x}px;top:${y}px">${meepleSVG(st.pub.seats[m.seat].color, { size: lying ? 26 : 30, lying, top: true })}</div>`;
 }
 function renderMeeples() {
   const box = document.getElementById('ccmeeps');
@@ -357,7 +357,7 @@ function draftMeeps() {
   let h = '';
   for (const f of claimSpots()) {
     const a = info.feats[f].anchor, lying = info.feats[f].type === 'field', px = x * TS + a[0], py = y * TS + a[1];
-    if (d.f === f) h += `<button class="cc-m mine${lying ? ' lie' : ' up'}" data-f="${f}" style="left:${px}px;top:${py}px" aria-label="Take the meeple back">${meepleSVG(col, { size: lying ? 22 : 24, lying, top: true })}</button>`;
+    if (d.f === f) h += `<button class="cc-m mine${lying ? ' lie' : ' up'}" data-f="${f}" style="left:${px}px;top:${py}px" aria-label="Take the meeple back">${meepleSVG(col, { size: lying ? 26 : 30, lying, top: true })}</button>`;
     else h += `<button class="cc-spotm" data-f="${f}" style="left:${px}px;top:${py}px;--c:${COL[col]}" aria-label="Put a meeple on the ${KIND_NAME[info.feats[f].type]}"></button>`;
   }
   return h;

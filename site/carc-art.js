@@ -769,6 +769,7 @@ export function meepleSVG(color, { lying = false, size = 40, glow = false, top =
   const c = COLORS[color] || COLORS.red;
   const id = 'm' + uidN++;
   if (top && !lying) return meepleTop(c, id, size);
+  if (top && lying) return meepleLie(c, id, size);
   const depth = 5;
   // lying: the outline turned on its side, head to the left; the wood still shows below and right.
   const tf = lying ? ' transform="translate(0 40) rotate(-90)"' : '';
@@ -796,16 +797,45 @@ export function meepleSVG(color, { lying = false, size = 40, glow = false, top =
 // A follower standing on the board, seen from above the table: its front is foreshortened, the tops of its
 // head, arms and shoulders catch the light above it, and its shadow falls on the tile.
 function meepleTop(c, id, size) {
-  const sy = 0.6, depth = 6;
-  const face = (fill, dy, extra = '') => `<path d="${MEEPLE}" transform="translate(0 ${f1(40 * (1 - sy) + dy)}) scale(1 ${sy})" fill="${fill}"${extra}/>`;
-  let o = `<defs><linearGradient id="${id}g" x1="0" y1="0" x2=".5" y2="1"><stop offset="0" stop-color="${c.face}"/><stop offset="1" stop-color="${c.side}"/></linearGradient>
-    <linearGradient id="${id}t" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="${c.light}"/><stop offset="1" stop-color="${c.face}"/></linearGradient></defs>`;
-  o += `<ellipse cx="25" cy="39.5" rx="18" ry="5" fill="#000" opacity=".35"/>`;
-  // the thickness of the wood, seen from above: the outline stepped back (up the page), lit on top
-  for (let i = depth; i > 0; i -= 0.5) o += face(i > depth - 0.6 ? c.dark : `url(#${id}t)`, -i);
-  o += face(`url(#${id}g)`, 0, ` stroke="${c.dark}" stroke-width=".7" stroke-linejoin="round"`);
-  o += `<path d="M13.5,${f1(16 * sy + 40 * (1 - sy) - depth + 1)} C15,${f1(10 * sy + 16 - depth)} 25,${f1(10 * sy + 16 - depth)} 26.5,${f1(16 * sy + 40 * (1 - sy) - depth + 1)}" stroke="#fff" stroke-opacity=".55" stroke-width="1.3" fill="none" stroke-linecap="round"/>`;
-  return `<svg class="meeple mtop" viewBox="-2 4 48 40" width="${f1(size * 1.1)}" height="${f1(size * 0.92)}" aria-hidden="true">${o}</svg>`;
+  // Looking down at about 50 degrees: the front is foreshortened, and the thick wooden body runs back and up
+  // the page, so you see its lit top surfaces (head, shoulders, arms) and its shaded right side.
+  const sy = 0.7, depth = 9, base = 40 * (1 - sy) + depth;
+  const shape = (dx, dy, fill, extra = '') => `<path d="${MEEPLE}" transform="translate(${f1(dx)} ${f1(base + dy)}) scale(1 ${sy})" fill="${fill}"${extra}/>`;
+  let o = `<defs>
+    <linearGradient id="${id}f" x1="0" y1="0" x2=".35" y2="1"><stop offset="0" stop-color="${shade(c.face, 0.12)}"/><stop offset=".55" stop-color="${c.face}"/><stop offset="1" stop-color="${shade(c.side, -0.12)}"/></linearGradient>
+    <linearGradient id="${id}b" x1="0" y1="0" x2="1" y2=".6"><stop offset="0" stop-color="${shade(c.light, 0.15)}"/><stop offset=".5" stop-color="${c.light}"/><stop offset=".78" stop-color="${c.side}"/><stop offset="1" stop-color="${c.dark}"/></linearGradient>
+    <radialGradient id="${id}h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".85"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${id}s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".55"/><stop offset=".7" stop-color="#000" stop-opacity=".25"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>`;
+  // shadow on the tile, cast down and to the right, darkest right under the feet
+  o += `<ellipse cx="25" cy="${f1(base + 40 * sy - 1)}" rx="22" ry="7" fill="url(#${id}s)"/>`;
+  o += `<ellipse cx="21" cy="${f1(base + 40 * sy - 0.5)}" rx="14" ry="2.6" fill="#000" opacity=".35"/>`;
+  // the body of wood, stepped back up the page: the top surfaces, lit, a touch darker toward the back edge
+  const topC = mix(c.light, c.face, 0.3);
+  for (let i = depth; i > 0; i -= 0.4) o += shape(i * 0.1, -i, i > depth - 0.45 ? shade(c.side, -0.15) : topC);
+  // the top rim: a bright edge where the top surfaces meet the back
+  o += shape(depth * 0.1, -depth, 'none', ` stroke="${c.dark}" stroke-width=".6" stroke-opacity=".7"`);
+  // the front face, with a darker outline and a soft lit rim along its upper edges
+  o += shape(0, 0, `url(#${id}f)`, ` stroke="${c.dark}" stroke-width=".8" stroke-linejoin="round"`);
+  o += `<path d="M5,21.6 L13.5,18.6 M26.5,18.6 L35,21.6" transform="translate(0 ${f1(base)}) scale(1 ${sy})" stroke="${shade(c.light, 0.2)}" stroke-width="1.2" stroke-linecap="round" opacity=".7" fill="none"/>`;
+  // a gloss on the top of the head
+  o += `<ellipse cx="18.5" cy="${f1(base - depth + 5 * sy + 1.5)}" rx="5" ry="2.6" fill="url(#${id}h)"/>`;
+  const top = base - depth - 2, h = base + 40 * sy + 7 - top;
+  return `<svg class="meeple mtop" viewBox="-3 ${f1(top)} 52 ${f1(h)}" width="${f1(size * 1.15)}" height="${f1((size * 1.15 * h) / 52)}" aria-hidden="true">${o}</svg>`;
+}
+
+// A farmer lying on its back in the field, seen from above: the whole figure faces up, with the edge of the
+// wood showing below it and a shadow on the grass.
+function meepleLie(c, id, size) {
+  const depth = 4.5;
+  const shape = (dx, dy, fill, extra = '') => `<path d="${MEEPLE}" transform="translate(${f1(dx)} ${f1(40 + dy)}) rotate(-90) scale(1 .82)" fill="${fill}"${extra}/>`;
+  let o = `<defs><linearGradient id="${id}f" x1="0" y1="0" x2=".8" y2="1"><stop offset="0" stop-color="${shade(c.light, 0.1)}"/><stop offset=".5" stop-color="${c.face}"/><stop offset="1" stop-color="${c.side}"/></linearGradient>
+    <radialGradient id="${id}h" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#fff" stop-opacity=".8"/><stop offset="1" stop-color="#fff" stop-opacity="0"/></radialGradient>
+    <radialGradient id="${id}s" cx=".5" cy=".5" r=".5"><stop offset="0" stop-color="#000" stop-opacity=".5"/><stop offset=".7" stop-color="#000" stop-opacity=".2"/><stop offset="1" stop-color="#000" stop-opacity="0"/></radialGradient></defs>`;
+  o += `<ellipse cx="24" cy="${f1(40 * 0.82 / 2 + 6)}" rx="25" ry="15" fill="url(#${id}s)" transform="translate(2 3)"/>`;
+  for (let i = depth; i > 0; i -= 0.4) o += shape(i * 0.15, i, i > depth - 0.45 ? shade(c.dark, -0.1) : c.side);
+  o += shape(0, 0, `url(#${id}f)`, ` stroke="${c.dark}" stroke-width=".8" stroke-linejoin="round"`);
+  o += `<ellipse cx="7.5" cy="${f1(40 - 20 * 0.82 - 1.5)}" rx="3.6" ry="2.4" fill="url(#${id}h)"/>`;
+  return `<svg class="meeple mlie" viewBox="-3 -4 52 ${f1(40 * 0.82 + 16)}" width="${f1(size * 1.25)}" height="${f1((size * 1.25 * (40 * 0.82 + 16)) / 52)}" aria-hidden="true">${o}</svg>`;
 }
 
 // For tests: the wall lines and road lines of a tile as drawn.
