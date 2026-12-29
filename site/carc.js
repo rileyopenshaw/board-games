@@ -449,11 +449,12 @@ function renderSpots() {
   const sv = document.getElementById('ccover');
   if (!sv) return;
   st.spots = myTurn() ? E.legalSpots(st.pub, st.pub.current.split('#')[0]) : null;
-  let s = '';
+  let s = '', cells = '';
   const seen = new Set();
   if (st.spots && !(st.draft && st.draft.stage === 'meeple')) for (const k of Object.keys(st.spots)) {
     if (st.draft && st.draft.k === k) continue;
     const [x, y] = E.unkey(k);
+    cells += `<rect x="${x * TS + 3}" y="${y * TS + 3}" width="${TS - 6}" height="${TS - 6}" rx="6"/>`;
     [[0, -1, [0, 0], [1, 0]], [1, 0, [1, 0], [1, 1]], [0, 1, [0, 1], [1, 1]], [-1, 0, [0, 0], [0, 1]]].forEach(([dx, dy, a, b]) => {
       if (!st.pub.board[E.key(x + dx, y + dy)]) return;
       const id = [x + a[0], y + a[1], x + b[0], y + b[1]].join(',');
@@ -463,7 +464,7 @@ function renderSpots() {
     });
   }
   sv.querySelector('.spots')?.remove();
-  sv.insertAdjacentHTML('afterbegin', `<g class="spots">${s ? `<path class="cc-edge glow" d="${s}"/><path class="cc-edge" d="${s}"/>` : ''}</g>`);
+  sv.insertAdjacentHTML('afterbegin', `<g class="spots">${s ? `<g class="cc-cell">${cells}</g><path class="cc-edge glow" d="${s}"/><path class="cc-edge mid" d="${s}"/><path class="cc-edge" d="${s}"/>` : ''}</g>`);
 }
 function renderSeats() {
   const box = document.getElementById('ccseats');
