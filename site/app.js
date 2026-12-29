@@ -296,7 +296,7 @@ function bookcaseSVG(games) {
   // Items stand on shelves: games from the left of the second shelf, the bonsai in the open space.
   const items = { 2: [], 3: [], 4: [] };
   games.forEach((g, i) => items[g.shelf || (i < 5 ? 2 : 4)].push(g));
-  const bonsaiShelf = 4; // the bonsai stands on the bottom shelf
+  const bonsaiShelf = 3; // the bonsai stands at the right end of The Crew's shelf
   const itemSVG = (shelf) => {
     const y = shelves[shelf] - 4;
     let x = inL(y) + 14, out = '';
@@ -337,7 +337,7 @@ function bookcaseSVG(games) {
     }
     // A baseball at the left end of the bottom shelf, just above the drawer.
     if (shelf === 4) out += baseballSVG(inR(y) - 40, y); // the baseball sits at the right end of the bottom shelf
-    if (shelf === bonsaiShelf) out += bonsaiSVG(Math.max((inL(y) + inR(y)) / 2 - 10, x + 58), y, 0.5);
+    if (shelf === bonsaiShelf) out += bonsaiSVG(Math.max(inR(y) - 54, x + 58), y, 0.58);
     return out;
   };
   // The model canoe sits on the top shelf, in the middle.

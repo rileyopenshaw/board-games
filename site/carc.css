@@ -30,16 +30,22 @@ html:has(.cc-lobby) , body.incarc:has(.cc-lobby) { background: #f3ead6; }
 .cc-tiles img { position: absolute; width: 100px; height: 100px; display: block; background: #6f9b3f; box-shadow: 0 0 0 .5px rgba(0,0,0,.35); opacity: 0; transition: opacity .25s; }
 .cc-tiles img.ok { opacity: 1; }
 .cc-tiles img.cc-draftimg { box-shadow: 0 0 0 2.5px #fff3c4, 0 0 22px 6px rgba(255,220,120,.75), 0 14px 20px rgba(0,0,0,.45); z-index: 2; }
-.cc-over { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; }
-.cc-spot { fill: rgba(255,226,140,.12); stroke: #ffe08a; stroke-width: 3; stroke-dasharray: 10 7; animation: ccspot 1.6s linear infinite, ccglow 1.6s ease-in-out infinite alternate; filter: drop-shadow(0 0 4px rgba(255,210,100,.9)); }
-@keyframes ccspot { to { stroke-dashoffset: -34; } }
-@keyframes ccglow { from { fill: rgba(255,226,140,.06); } to { fill: rgba(255,226,140,.22); } }
+.cc-over { position: absolute; left: 0; top: 0; overflow: visible; pointer-events: none; z-index: 3; }
+.cc-edge { fill: none; stroke: #ffe8a0; stroke-width: 3.5px; stroke-linecap: round; vector-effect: non-scaling-stroke; animation: ccedge 1.4s ease-in-out infinite alternate; }
+.cc-edge.glow { stroke: #ffcf4a; stroke-width: 10px; opacity: .45; filter: blur(3px); }
+@keyframes ccedge { from { opacity: .55; } to { opacity: 1; } }
+.cc-edge.glow { animation-name: ccedgeg; }
+@keyframes ccedgeg { from { opacity: .2; } to { opacity: .55; } }
 .cc-drafted { fill: none; }
-.cc-meeps { position: absolute; left: 0; top: 0; }
+.cc-meeps { position: absolute; left: 0; top: 0; z-index: 4; }
 .cc-m { position: absolute; transform: translate(-50%, -85%); line-height: 0; cursor: pointer; filter: drop-shadow(0 1px 1px rgba(0,0,0,.35)); z-index: 3; padding: 0; border: 0; background: none; }
 .cc-m.lie { transform: translate(-50%, -60%); }
 .cc-m.lit { animation: cclit .9s ease-in-out infinite alternate; z-index: 5; }
 @keyframes cclit { from { filter: drop-shadow(0 0 3px #fff) drop-shadow(0 1px 1px rgba(0,0,0,.4)); } to { filter: drop-shadow(0 0 9px #fff6c8) drop-shadow(0 1px 1px rgba(0,0,0,.4)); } }
+.cc-spotm { position: absolute; z-index: 4; width: 9px; height: 9px; padding: 0; transform: translate(-50%, -50%); border-radius: 50%; border: 1.4px solid #fff6dc; background: color-mix(in srgb, var(--c) 45%, transparent); box-shadow: 0 0 0 1px var(--c), 0 0 6px 2px color-mix(in srgb, var(--c) 70%, transparent), 0 1px 2px rgba(0,0,0,.5); animation: ccring 1.1s ease-in-out infinite alternate; cursor: pointer; }
+.cc-spotm::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; }
+@keyframes ccring { from { transform: translate(-50%, -50%) scale(.85); } to { transform: translate(-50%, -50%) scale(1.12); } }
+.cc-m.mine { z-index: 5; }
 .cc-m.ghost { opacity: .5; animation: ccghost 1.1s ease-in-out infinite alternate; }
 .cc-m.ghost::after { content: ''; position: absolute; left: 50%; bottom: -3px; width: 26px; height: 9px; transform: translateX(-50%); border-radius: 50%; border: 2px dashed #fff3c4; }
 .cc-m.ghost.on { opacity: 1; animation: none; }

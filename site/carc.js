@@ -279,28 +279,35 @@ function worldAt(e) {
 
 // ================================================================ taps
 function tapBoard(e, target) {
+  const d = st.draft;
+  // step 2: choosing where the meeple goes
+  if (d && d.stage === 'meeple') {
+    const sp = target.closest?.('.cc-spotm, .cc-m.mine');
+    if (sp) { const f = +sp.dataset.f; d.f = d.f === f ? null : f; renderDraft(); renderFoot(); }
+    return;
+  }
   const mp = target.closest?.('[data-mi]');
-  if (mp && !target.closest('.ghost')) { highlightMeeple(+mp.dataset.mi); return; }
-  const gh = target.closest?.('.ghost');
-  if (gh && st.draft) { st.draft.f = st.draft.f === +gh.dataset.f ? null : +gh.dataset.f; renderDraft(); renderFoot(); return; }
+  if (mp && !d) { highlightMeeple(+mp.dataset.mi); return; }
   if (target.closest?.('.cc-rot')) { rotateDraft(); return; }
   const [wx, wy] = worldAt(e);
   const k = E.key(Math.floor(wx / TS), Math.floor(wy / TS));
+  // step 1: putting the tile down
   if (myTurn() && st.spots && st.spots[k]) {
-    if (st.draft && st.draft.k === k) { rotateDraft(); return; }
+    if (d && d.k === k) { rotateDraft(); return; }
     const rs = st.spots[k];
-    st.draft = { k, rs, r: rs.includes(st.rot) ? st.rot : rs[0], f: null };
+    st.draft = { k, rs, r: rs.includes(st.rot) ? st.rot : rs[0], f: null, stage: 'tile' };
     clearHL();
     renderDraft(); renderFoot(); renderDock();
     return;
   }
   // a tap on a placed tile with meeples: show the first meeple's holding there
   const onTile = st.model.meeples.findIndex((m) => m.k === k);
-  if (onTile >= 0 && !st.draft) { highlightMeeple(onTile); return; }
+  if (onTile >= 0 && !d) { highlightMeeple(onTile); return; }
   clearHL();
 }
 function rotateDraft() {
   if (!st.draft) { st.rot = (st.rot + 1) % 4; renderDock(); return; }
+  if (st.draft.stage === 'meeple') return;
   const d = st.draft, i = d.rs.indexOf(d.r);
   d.r = d.rs[(i + 1) % d.rs.length];
   d.f = null;
@@ -330,21 +337,28 @@ function renderMeeples() {
   if (!box) return;
   box.innerHTML = st.model.meeples.map((m, i) => meepleEl(m, i)).join('') + draftMeeps();
 }
+// Where a meeple could go on the tile just placed (none if you have none left).
+function claimSpots() {
+  const d = st.draft;
+  if (!d || E.supply(st.model, st.pub.turn) < 1) return [];
+  const t = st.pub.current.split('#');
+  return E.meepleSpots({ ...st.pub, board: { ...st.pub.board, [d.k]: { t: t[0], c: +t[1], r: d.r } } }, d.k);
+}
 function draftMeeps() {
   const d = st.draft;
   if (!d) return '';
   const [x, y] = E.unkey(d.k);
   const t = st.pub.current.split('#');
+  if (d.stage !== 'meeple') {
+    return d.rs.length < 2 ? '' : `<button class="cc-rot" style="left:${x * TS + 100}px;top:${y * TS}px" aria-label="Turn the tile"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  }
   const info = tileInfo(t[0], d.r, +t[1]);
-  let h = `<button class="cc-rot" style="left:${x * TS + 100}px;top:${y * TS}px" aria-label="Turn the tile"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
-  if (d.rs.length < 2) h = '';
-  if (E.supply(st.model, st.pub.turn) < 1) return h;
-  const tmp = { ...st.pub, board: { ...st.pub.board, [d.k]: { t: t[0], c: +t[1], r: d.r } } };
-  const ok = E.meepleSpots(tmp, d.k);
   const col = st.pub.seats[st.pub.turn].color;
-  for (const f of ok) {
-    const a = info.feats[f].anchor, lying = info.feats[f].type === 'field';
-    h += `<button class="cc-m ghost${lying ? ' lie' : ''}${d.f === f ? ' on' : ''}" data-f="${f}" style="left:${x * TS + a[0]}px;top:${y * TS + a[1]}px" aria-label="Put a meeple on the ${KIND_NAME[info.feats[f].type]}">${meepleSVG(col, { size: lying ? 22 : 24, lying })}</button>`;
+  let h = '';
+  for (const f of claimSpots()) {
+    const a = info.feats[f].anchor, lying = info.feats[f].type === 'field', px = x * TS + a[0], py = y * TS + a[1];
+    if (d.f === f) h += `<button class="cc-m mine${lying ? ' lie' : ''}" data-f="${f}" style="left:${px}px;top:${py}px" aria-label="Take the meeple back">${meepleSVG(col, { size: lying ? 22 : 24, lying })}</button>`;
+    else h += `<button class="cc-spotm" data-f="${f}" style="left:${px}px;top:${py}px;--c:${COL[col]}" aria-label="Put a meeple on the ${KIND_NAME[info.feats[f].type]}"></button>`;
   }
   return h;
 }
@@ -357,20 +371,36 @@ function renderDraft() {
   }
   renderMeeples();
   renderSpots();
+  // light up what the chosen meeple would claim
+  const sv = document.getElementById('ccover');
+  sv?.querySelector('.claim')?.remove();
+  const d = st.draft;
+  if (sv && d && d.stage === 'meeple' && d.f != null) {
+    const t = st.pub.current.split('#');
+    const board = { ...st.pub.board, [d.k]: { t: t[0], c: +t[1], r: d.r } };
+    const reg = E.region({ ...st.pub, board }, d.k, d.f);
+    sv.insertAdjacentHTML('beforeend', `<g class="claim">${regionGlow(reg, seatCol(st.pub.turn), board, false, 'cl')}</g>`);
+  }
 }
 function renderSpots() {
   const sv = document.getElementById('ccover');
   if (!sv) return;
   st.spots = myTurn() ? E.legalSpots(st.pub, st.pub.current.split('#')[0]) : null;
   let s = '';
-  if (st.spots) for (const k of Object.keys(st.spots)) {
+  const seen = new Set();
+  if (st.spots && !(st.draft && st.draft.stage === 'meeple')) for (const k of Object.keys(st.spots)) {
     if (st.draft && st.draft.k === k) continue;
     const [x, y] = E.unkey(k);
-    s += `<rect class="cc-spot" x="${x * TS + 4}" y="${y * TS + 4}" width="${TS - 8}" height="${TS - 8}" rx="6"/>`;
+    [[0, -1, [0, 0], [1, 0]], [1, 0, [1, 0], [1, 1]], [0, 1, [0, 1], [1, 1]], [-1, 0, [0, 0], [0, 1]]].forEach(([dx, dy, a, b]) => {
+      if (!st.pub.board[E.key(x + dx, y + dy)]) return;
+      const id = [x + a[0], y + a[1], x + b[0], y + b[1]].join(',');
+      if (seen.has(id)) return;
+      seen.add(id);
+      s += `M${(x + a[0]) * TS},${(y + a[1]) * TS}L${(x + b[0]) * TS},${(y + b[1]) * TS}`;
+    });
   }
   sv.querySelector('.spots')?.remove();
-  sv.insertAdjacentHTML('afterbegin', `<g class="spots">${s}</g>`);
-  if (st.draft) { const [x, y] = E.unkey(st.draft.k); sv.querySelector('.spots').insertAdjacentHTML('beforeend', `<rect class="cc-drafted" x="${x * TS}" y="${y * TS}" width="${TS}" height="${TS}"/>`); }
+  sv.insertAdjacentHTML('afterbegin', `<g class="spots">${s ? `<path class="cc-edge glow" d="${s}"/><path class="cc-edge" d="${s}"/>` : ''}</g>`);
 }
 function renderSeats() {
   const box = document.getElementById('ccseats');
@@ -414,18 +444,24 @@ function renderFoot() {
   } else if (st.sending) text = 'Placing…';
   else if (!idle()) text = cur ? `${esc(seatName(cur.seat))} is playing` : '';
   else if (myTurn()) {
-    if (!st.draft) text = 'Tap a glowing spot to place your tile.';
-    else {
-      const info = tileInfo(st.pub.current.split('#')[0], st.draft.r, 0);
-      text = st.draft.f == null ? (E.supply(st.model, st.pub.turn) ? 'Turn it, or tap a meeple spot to claim something.' : 'No meeples left. Turn it or confirm.') : `Meeple on the ${KIND_NAME[info.feats[st.draft.f].type]}.`;
-      acts = `<button class="cc-btn ghost" id="ccpick">Pick up</button><button class="cc-btn" id="ccgo">Confirm</button>`;
+    const d = st.draft;
+    if (!d) text = 'Tap next to a glowing edge to place your tile.';
+    else if (d.stage !== 'meeple') {
+      text = d.rs.length > 1 ? 'Turn it until it sits how you want, then place it.' : 'It only fits this way. Place it?';
+      acts = `<button class="cc-btn ghost" id="ccpick">Pick up</button><button class="cc-btn" id="ccplace">Place tile</button>`;
+    } else {
+      const t = st.pub.current.split('#'), info = tileInfo(t[0], d.r, +t[1]);
+      text = d.f == null ? 'Tap a glowing ring to place a meeple, or confirm without one.' : `Meeple on the ${KIND_NAME[info.feats[d.f].type]}.`;
+      acts = `<button class="cc-btn ghost" id="ccback">Back</button><button class="cc-btn" id="ccgo">Confirm</button>`;
     }
   } else text = cur ? `Waiting on ${esc(seatName(cur.seat))}` : '';
   s.innerHTML = text;
   a.innerHTML = acts;
-  const go = document.getElementById('ccgo'), pk = document.getElementById('ccpick');
+  const go = document.getElementById('ccgo'), pk = document.getElementById('ccpick'), pl = document.getElementById('ccplace'), bk = document.getElementById('ccback');
   if (go) go.onclick = confirmMove;
   if (pk) pk.onclick = () => { st.draft = null; renderDraft(); renderFoot(); renderDock(); };
+  if (pl) pl.onclick = placeTile;
+  if (bk) bk.onclick = () => { st.draft.stage = 'tile'; st.draft.f = null; if (st.camBack) { st.cam = st.camBack; st.camBack = null; applyCam(true); } renderDraft(); renderFoot(); renderDock(); };
 }
 
 // ================================================================ highlight what a meeple holds
@@ -441,15 +477,31 @@ function shapesFor(reg, board) {
   if (reg.type === 'cloister') return reg.tiles.map((k) => { const [x, y] = E.unkey(k); return `<rect x="${x * TS}" y="${y * TS}" width="${TS}" height="${TS}"/>`; }).join('');
   return reg.parts.map(([k, f]) => { const t = board[k], [x, y] = E.unkey(k); return `<path transform="translate(${x * TS} ${y * TS})" d="${tileInfo(t.t, t.r, t.c).feats[f].shape}"/>`; }).join('');
 }
-function regionGlow(reg, color, board, dim = true) {
+// A soft light over a feature, with the rest of the map dimmed. Farms are drawn from a fine grid, so they are
+// smoothed into one rounded shape with a bright rim; cities and roads use their exact outlines.
+function regionGlow(reg, color, board, dim = true, id = 'hl') {
   const shapes = shapesFor(reg, board);
-  const soft = reg.type === 'field';
-  return `<defs><filter id="hlb" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${soft ? 3.5 : 1.2}"/></filter>
-    <filter id="hlg" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
-    <mask id="hlm" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><g fill="#000" filter="url(#hlb)">${shapes}</g></mask></defs>
-    ${dim ? `<rect x="-100000" y="-100000" width="200000" height="200000" fill="#120c04" opacity=".55" mask="url(#hlm)"/>` : ''}
-    <g fill="${color}" opacity=".26" filter="url(#hlb)">${shapes}</g>
-    ${soft ? '' : `<g fill="none" stroke="${color}" stroke-width="7" opacity=".55" filter="url(#hlg)">${shapes}</g><g fill="none" stroke="#fff6dc" stroke-width="1.6" opacity=".9">${shapes}</g>`}`;
+  if (reg.type === 'field') {
+    const smooth = `<feGaussianBlur in="SourceAlpha" stdDeviation="2.4" result="b"/><feComponentTransfer in="b" result="s"><feFuncA type="discrete" tableValues="0 1"/></feComponentTransfer>`;
+    return `<defs>
+      <filter id="${id}f" x="-5%" y="-5%" width="110%" height="110%">${smooth}
+        <feFlood flood-color="${color}" flood-opacity=".34"/><feComposite in2="s" operator="in" result="fill"/>
+        <feMorphology in="s" operator="dilate" radius="1.4" result="d"/><feComposite in="d" in2="s" operator="out" result="ring"/>
+        <feFlood flood-color="#fff6dc"/><feComposite in2="ring" operator="in" result="ringc"/>
+        <feMorphology in="s" operator="dilate" radius="3.5" result="d2"/><feGaussianBlur in="d2" stdDeviation="3.5" result="g"/><feComposite in="g" in2="s" operator="out" result="g2"/>
+        <feFlood flood-color="${color}" flood-opacity=".9"/><feComposite in2="g2" operator="in" result="glow"/>
+        <feMerge><feMergeNode in="glow"/><feMergeNode in="fill"/><feMergeNode in="ringc"/></feMerge></filter>
+      <filter id="${id}k" x="-5%" y="-5%" width="110%" height="110%">${smooth}<feFlood flood-color="#000"/><feComposite in2="s" operator="in"/></filter>
+      <mask id="${id}m" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><g filter="url(#${id}k)">${shapes}</g></mask></defs>
+      ${dim ? `<rect x="-100000" y="-100000" width="200000" height="200000" fill="#120c04" opacity=".55" mask="url(#${id}m)"/>` : ''}
+      <g filter="url(#${id}f)">${shapes}</g>`;
+  }
+  return `<defs><filter id="${id}b" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="1.2"/></filter>
+    <filter id="${id}g" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+    <mask id="${id}m" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><g fill="#000" filter="url(#${id}b)">${shapes}</g></mask></defs>
+    ${dim ? `<rect x="-100000" y="-100000" width="200000" height="200000" fill="#120c04" opacity=".55" mask="url(#${id}m)"/>` : ''}
+    <g fill="${color}" opacity=".26" filter="url(#${id}b)">${shapes}</g>
+    <g fill="none" stroke="${color}" stroke-width="7" opacity=".55" filter="url(#${id}g)">${shapes}</g><g fill="none" stroke="#fff6dc" stroke-width="1.6" opacity=".9">${shapes}</g>`;
 }
 function renderHL() {
   const sv = document.getElementById('ccover'), cap = document.getElementById('cccap');
@@ -482,6 +534,24 @@ function describe(reg) {
 }
 
 // ================================================================ your move
+// Step 1 done: the tile is down. Zoom in on it to choose a meeple spot, or send it if there is none.
+function placeTile() {
+  const d = st.draft;
+  if (!d) return;
+  if (!claimSpots().length) { confirmMove(); return; }
+  d.stage = 'meeple';
+  d.f = null;
+  st.camBack = { ...st.cam };
+  zoomTo(d.k);
+  renderDraft(); renderFoot(); renderDock();
+}
+function zoomTo(k) {
+  const el = document.getElementById('ccboard');
+  const [x, y] = E.unkey(k), W = el.clientWidth, H = el.clientHeight;
+  const s = Math.min(4, (Math.min(W, H) * 0.72) / TS);
+  st.cam = { s, x: W / 2 - (x + 0.5) * TS * s, y: H / 2 - (y + 0.5) * TS * s };
+  applyCam(true);
+}
 async function confirmMove() {
   if (!st.draft || st.sending) return;
   const d = st.draft, [x, y] = E.unkey(d.k);
@@ -495,6 +565,7 @@ async function confirmMove() {
     if (data && data.version > st.row.version) { st.row = data; st.pub = data.pub; }
     st.draft = null;
     st.sending = false;
+    if (st.camBack) { st.cam = st.camBack; st.camBack = null; applyCam(true); }
     play();
   } catch (e) {
     st.sending = false;
@@ -606,7 +677,7 @@ const cloisterRing = (k) => { const [x, y] = E.unkey(k), out = []; for (let dx =
 function flashRegion(reg, col) {
   const sv = document.getElementById('ccover');
   if (!sv) return;
-  sv.insertAdjacentHTML('beforeend', `<g class="flash">${regionGlow(reg, col, st.model.board, false)}</g>`);
+  sv.insertAdjacentHTML('beforeend', `<g class="flash">${regionGlow(reg, col, st.model.board, false, 'fl' + Math.random().toString(36).slice(2, 7))}</g>`);
   const g = sv.lastElementChild;
   g.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: 1400 });
   setTimeout(() => g.remove(), 1400);
