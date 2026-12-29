@@ -178,6 +178,7 @@ function renderShell() {
     <div class="cc-top"><a class="cc-back" href="#carcassonne" aria-label="Back to the lobby"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
       <div class="cc-seats" id="ccseats"></div>
       <button class="cc-menu" id="ccmenu" aria-label="Game menu"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button></div>
+    <div class="cc-prog" id="ccprog" role="img"><div class="riv"></div><div class="fill"><i></i></div></div>
     <div class="cc-board" id="ccboard">
       <div class="cc-world" id="ccworld"><div class="cc-tiles" id="cctiles"></div><svg class="cc-over" id="ccover" width="1" height="1"></svg><div class="cc-meeps" id="ccmeeps"></div></div>
       <div class="cc-cap" id="cccap" hidden></div><div class="cc-status" id="ccstatus"></div>
@@ -472,7 +473,28 @@ function renderSeats() {
       <div class="nm">${esc(s.name)}</div><div class="sc" data-score="${i}">${st.model.scores[i]}</div><div class="figs">${figs}</div></div>`;
   }).join('');
 }
+// How far through the tiles the game is, at the moment being shown: tiles placed or set aside so far, and how
+// many are still in the bag (not counting the one in hand).
+function tileCount() {
+  const p = st.pub, cut = (e) => e.t === 'discard' && e.n <= st.shown;
+  const total = p.placed + p.left + (p.current ? 1 : 0) + p.log.filter((e) => e.t === 'discard').length;
+  const played = Object.keys(st.model.board).length + p.log.filter(cut).length;
+  const river = p.river ? E.RIVER.reduce((a, k) => a + E.TILES[k].n, 0) : 0;
+  return { total, played, left: Math.max(0, total - played - (tileAt(st.shown) ? 1 : 0)), river };
+}
+// The thin bar under the scores: gold for tiles played, blue for the river stretch, glowing near the end.
+function renderProg() {
+  const el = document.getElementById('ccprog');
+  if (!el) return;
+  const c = tileCount(), f = Math.min(1, c.played / c.total);
+  el.querySelector('.riv').style.width = (c.river / c.total) * 100 + '%';
+  el.querySelector('.fill').style.width = f * 100 + '%';
+  el.querySelector('.fill i').style.width = c.river && f ? Math.min(100, (c.river / c.total / f) * 100) + '%' : '0';
+  el.classList.toggle('end', c.left <= 10 && st.pub.phase !== 'over');
+  el.setAttribute('aria-label', `${c.played} of ${c.total} tiles played, ${c.left} left`);
+}
 function renderDock() {
+  renderProg();
   const d = document.getElementById('ccdock');
   if (!d) return;
   const cur = tileAt(st.shown);
@@ -480,11 +502,13 @@ function renderDock() {
   const [t, c] = cur.tile.split('#');
   const mine = mySeats().includes(cur.seat) && st.shown === st.pub.seq;
   const r = st.draft ? st.draft.r : mine ? st.rot : 0;
-  const left = st.shown === st.pub.seq ? st.pub.left : null;
+  const left = tileCount().left;
+  const layers = Math.min(8, Math.ceil(left / 9));
+  const stack = [...Array(layers)].map((_, i) => `<b style="--i:${layers - i}"></b>`).join('');
   d.innerHTML = `<div class="cc-dk" style="--c:${seatCol(cur.seat)}"><div class="who">${mine ? (st.pub.seats.filter((x) => x.pid === C.player.id).length > 1 ? esc(seatName(cur.seat)) + '’s tile' : 'Your tile') : esc(seatName(cur.seat)) + '’s tile'}</div>
-    <div class="pic" id="ccpic">${imgTag(t, r, +c)}</div>
+    <div class="stk">${stack}</div><div class="pic" id="ccpic">${imgTag(t, r, +c)}</div>
     ${mine ? `<button class="cc-turn" id="ccturn" aria-label="Turn the tile"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}
-    ${left != null ? `<div class="left">${left} left</div>` : ''}</div>`;
+    <div class="left" style="margin-top:${3 + layers * 2.2}px"><b>${left}</b> left</div></div>`;
   const tb = document.getElementById('ccturn');
   if (tb) tb.onclick = rotateDraft;
   document.getElementById('ccpic').onclick = () => { if (mine) rotateDraft(); };

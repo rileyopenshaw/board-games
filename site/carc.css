@@ -160,3 +160,14 @@ html:has(.cc-lobby) , body.incarc:has(.cc-lobby) { background: #f3ead6; }
 .cc-test .step { display: flex; align-items: center; gap: 8px; }
 .cc-test .step button { width: 30px; height: 30px; border-radius: 50%; border: 0; background: #fffaf0; box-shadow: inset 0 0 0 1.5px #d9c49a; font-size: 18px; }
 .cc-test .cc-btn { flex: none; width: auto; margin: 0; padding: 9px 16px; }
+/* tiles left: a thin bar under the scores and a stack of face-down tiles under yours */
+.cc-prog { position: relative; height: 5px; background: #221b13; z-index: 3; overflow: hidden; box-shadow: inset 0 1px 2px rgba(0,0,0,.6); transition: box-shadow .6s; }
+.cc-prog .riv { position: absolute; inset: 0 auto 0 0; background: rgba(106,167,214,.22); }
+.cc-prog .fill { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #e6c47e, #b48a46); transition: width .6s cubic-bezier(.3,.8,.3,1); }
+.cc-prog .fill i { position: absolute; inset: 0 auto 0 0; background: linear-gradient(180deg, #9fd0f0, #5f9fcf); }
+.cc-prog.end { box-shadow: inset 0 1px 2px rgba(0,0,0,.6), 0 0 10px 1px rgba(240,190,90,.75); }
+.cc-prog.end .fill { background: linear-gradient(180deg, #ffd98a, #d89a3c); }
+.cc-dk .stk { position: absolute; left: 50%; top: 17px; width: 74px; height: 74px; transform: translateX(-50%); }
+.cc-dk .stk b { position: absolute; inset: 0; border-radius: 4px; transform: translateY(calc(var(--i) * 2.2px)); background: linear-gradient(180deg, #a07c4b, #7a5b34); box-shadow: 0 1px 0 #4e3a21, 0 2px 4px rgba(0,0,0,.35); }
+.cc-dk .pic { position: relative; }
+.cc-dk .left b { color: #f0d7a0; font-size: 13px; }
