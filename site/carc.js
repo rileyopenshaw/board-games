@@ -601,7 +601,7 @@ function renderHL() {
   // light up every meeple on it
   st.model.meeples.forEach((m, i) => { if (reg.meeples.some((x) => x.k === m.k && x.f === m.f)) document.querySelector(`.cc-m[data-mi="${i}"]`)?.classList.add('lit'); });
   cap.hidden = false;
-  cap.innerHTML = describe(reg);
+  cap.innerHTML = st.hl.cap || describe(reg);
   cap.onclick = clearHL;
 }
 function describe(reg) {
@@ -804,22 +804,70 @@ async function intro() {
 }
 
 // ================================================================ end of the game
+const KCOL = { city: '#c0603a', road: '#a8834e', cloister: '#d9b25a', field: '#6f9a3e' };
+// Highlights pulled from the log: every scoring during play and at the end says what scored, its size,
+// its points and who got them.
+function gameStats() {
+  const ev = [];
+  for (const e of st.pub.log) {
+    if (e.t === 'place') for (const x of e.scored || []) ev.push({ ...x, n: e.n, seat: e.seat, final: false });
+    if (e.t === 'final') for (const x of e.scored || []) ev.push({ ...x, n: e.n, final: true });
+  }
+  const top = (type, key) => ev.filter((x) => x.type === type).sort((a, b) => (b[key] || 0) - (a[key] || 0) || b.pts - a.pts)[0];
+  let turn = null;
+  for (const e of st.pub.log) {
+    if (e.t !== 'place') continue;
+    const per = {};
+    for (const x of e.scored || []) for (const w of x.who) per[w] = (per[w] || 0) + x.pts;
+    for (const [w, p] of Object.entries(per)) if (!turn || p > turn.pts) turn = { seat: +w, pts: p };
+  }
+  const done = (type) => ev.filter((x) => x.type === type && !x.final).length;
+  const lost = ev.filter((x) => !x.final && !x.who.length).reduce((a, x) => a + x.pts, 0);
+  return { city: top('city', 'tiles'), road: top('road', 'tiles'), farm: top('field', 'pts'), turn, cities: done('city'), roads: done('road'), cloisters: done('cloister'), lost };
+}
+function statsHTML() {
+  const g = gameStats(), who = (x) => (x.who.length ? x.who.map((w) => `<b style="color:${seatCol(w)}">${esc(seatName(w))}</b>`).join(' and ') : 'nobody claimed it');
+  const card = (key, label, x, big, sub) => x ? `<button class="st tap" data-st="${key}"><small>${label}</small><span class="big">${big}</span><span class="sub">${sub}</span></button>` : '';
+  const plain = (label, big, sub) => `<div class="st"><small>${label}</small><span class="big">${big}</span><span class="sub">${sub}</span></div>`;
+  const tiles = (n) => `${n} tile${n === 1 ? '' : 's'}`;
+  return `<h3 class="hh">Highlights</h3><div class="stats">
+    ${card('city', 'Biggest city', g.city, g.city && tiles(g.city.tiles), g.city && `${g.city.pts} pts${g.city.final ? ', unfinished' : ''} · ${who(g.city)}`)}
+    ${card('road', 'Longest road', g.road, g.road && tiles(g.road.tiles), g.road && `${g.road.pts} pts${g.road.final ? ', unfinished' : ''} · ${who(g.road)}`)}
+    ${card('farm', 'Best farm', g.farm, g.farm && `${g.farm.pts} pts`, g.farm && `${g.farm.cities} cit${g.farm.cities === 1 ? 'y' : 'ies'} · ${who(g.farm)}`)}
+    ${g.turn ? plain('Biggest turn', `${g.turn.pts} pts`, `<b style="color:${seatCol(g.turn.seat)}">${esc(seatName(g.turn.seat))}</b> with one tile`) : ''}
+    ${plain('Finished', `${g.cities} + ${g.roads}`, `cities + roads · ${g.cloisters} cloister${g.cloisters === 1 ? '' : 's'}`)}
+    ${plain('Left on the table', `${g.lost} pts`, 'finished with no one on them')}
+  </div>`;
+}
 function showResults() {
   if (!st || st.pub.phase !== 'over') return;
   document.querySelectorAll('.cc-results').forEach((e) => e.remove());
   const r = st.pub.result, bd = st.pub.breakdown || [];
   const order = st.pub.seats.map((_, i) => i).sort((a, b) => r.scores[b] - r.scores[a]);
   const rows = order.map((i, place) => `<div class="row${r.winners.includes(i) ? ' win' : ''}" style="--c:${seatCol(i)}"><span class="pl">${place + 1}</span>${meepleImg(st.pub.seats[i].color, 'front', 26)}<b>${esc(seatName(i))}</b><span class="tot">${r.scores[i]}</span>
-    <div class="cats">${['city', 'road', 'cloister', 'field'].map((c) => `<span><small>${{ city: 'Cities', road: 'Roads', cloister: 'Cloisters', field: 'Farms' }[c]}</small>${bd[i]?.[c] ?? 0}</span>`).join('')}</div></div>`).join('');
+    <div class="split">${['city', 'road', 'cloister', 'field'].map((c) => r.scores[i] ? `<i style="flex:${bd[i]?.[c] ?? 0};background:${KCOL[c]}"></i>` : '').join('')}</div>
+    <div class="cats">${['city', 'road', 'cloister', 'field'].map((c) => `<span><small><i style="background:${KCOL[c]}"></i>${{ city: 'Cities', road: 'Roads', cloister: 'Cloisters', field: 'Farms' }[c]}</small>${bd[i]?.[c] ?? 0}</span>`).join('')}</div></div>`).join('');
   const names = r.winners.map(seatName).map(esc).join(' and ');
   document.body.insertAdjacentHTML('beforeend', `<div class="cc-results"><div class="cc-rcard"><button class="x" aria-label="Close">✕</button>
     <div class="crown">${r.winners.map((w) => meepleImg(st.pub.seats[w].color, 'front', 54)).join('')}</div>
     <h2>${names} ${r.winners.length > 1 ? 'share the win' : 'wins'}</h2>${r.withdrew != null ? `<p class="wd">${esc(seatName(r.withdrew))} withdrew.</p>` : ''}
-    <div class="tbl">${rows}</div><p class="hint">Tap any farmer or meeple on the map to see what it held.</p></div></div>`);
+    <div class="tbl">${rows}</div>${statsHTML()}<p class="hint">Tap any farmer or meeple on the map to see what it held.</p></div></div>`);
   const ov = document.querySelector('.cc-results');
   ov.querySelector('.cc-rcard').animate([{ transform: 'translateY(30px) scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 400, easing: 'ease-out' });
   ov.querySelector('.x').onclick = () => ov.remove();
   ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
+  // tap a highlight: close the card and light that structure up on the map
+  const g = gameStats();
+  ov.querySelectorAll('[data-st]').forEach((b) => b.onclick = () => {
+    const x = g[b.dataset.st];
+    const part = x?.parts?.find(([k]) => st.model.board[k]);
+    if (!part) return;
+    ov.remove();
+    const name = { city: 'Biggest city', road: 'Longest road', farm: 'Best farm' }[b.dataset.st];
+    st.hl = { k: part[0], f: part[1], seat: x.who[0] ?? -1, cap: `${name}<small>${b.querySelector('.big').textContent} · ${b.querySelector('.sub').innerHTML}</small>` };
+    renderHL();
+    fitView(true);
+  });
 }
 
 // ================================================================ menu

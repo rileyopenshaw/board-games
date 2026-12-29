@@ -171,3 +171,15 @@ html:has(.cc-lobby) , body.incarc:has(.cc-lobby) { background: #f3ead6; }
 .cc-dk .stk b { position: absolute; inset: 0; border-radius: 4px; transform: translateY(calc(var(--i) * 2.2px)); background: linear-gradient(180deg, #a07c4b, #7a5b34); box-shadow: 0 1px 0 #4e3a21, 0 2px 4px rgba(0,0,0,.35); }
 .cc-dk .pic { position: relative; }
 .cc-dk .left b { color: #f0d7a0; font-size: 13px; }
+/* end of game: where each player's points came from, and highlights */
+.cc-results .split { grid-column: 3 / 5; display: flex; height: 7px; border-radius: 4px; overflow: hidden; background: rgba(0,0,0,.08); margin-top: 4px; }
+.cc-results .split i { display: block; min-width: 0; }
+.cc-results .cats small i { display: inline-block; width: 7px; height: 7px; border-radius: 2px; margin-right: 3px; vertical-align: 1px; }
+.cc-results .hh { font-family: Cinzel, Georgia, serif; font-size: 16px; margin: 14px 0 8px; }
+.cc-results .stats { display: grid; grid-template-columns: 1fr 1fr; gap: 6px; text-align: left; }
+.cc-results .st { display: flex; flex-direction: column; gap: 1px; padding: 8px 10px; border: 0; border-radius: 10px; background: rgba(255,255,255,.55); color: inherit; font: inherit; text-align: left; }
+.cc-results .st.tap { cursor: pointer; box-shadow: inset 0 0 0 1.5px rgba(180,138,70,.55); }
+.cc-results .st.tap:active { transform: scale(.98); }
+.cc-results .st small { font-size: 11px; color: #6b5536; text-transform: uppercase; letter-spacing: .05em; }
+.cc-results .st .big { font-family: Oswald, sans-serif; font-size: 20px; font-weight: 600; line-height: 1.15; }
+.cc-results .st .sub { font-size: 12px; color: #4f3d22; line-height: 1.3; }
