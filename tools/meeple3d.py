@@ -1,0 +1,127 @@
+# Renders a wooden meeple in 3D (a rounded extrusion of the classic outline), ray-marched with soft light,
+# a gloss and a soft shadow on the table. Writes transparent PNGs for each colour and view.
+import numpy as np, sys, os
+from PIL import Image, ImageDraw
+from scipy.ndimage import distance_transform_edt, map_coordinates
+
+OUT = sys.argv[1] if len(sys.argv) > 1 else '/home/claude/carc/meeples'
+os.makedirs(OUT, exist_ok=True)
+
+# --- the outline, from the SVG path (y down in the SVG, 40 by 40), sampled to a polygon
+def cubic(p0, p1, p2, p3, n=24):
+    t = np.linspace(0, 1, n)[1:, None]
+    return (1-t)**3*p0 + 3*(1-t)**2*t*p1 + 3*(1-t)*t**2*p2 + t**3*p3
+P = np.array
+segs = [('M',(20,2)),('C',(25.2,2),(28.4,6),(28.4,10.4)),('C',(28.4,13.4),(27,15.6),(25.4,16.8)),('L',(35.6,20.2)),('C',(38.8,21.2),(40,24),(38.6,26.2)),('C',(37.6,27.8),(35.2,28),(32.2,27)),('L',(27.4,25.4)),('L',(33.2,36.8)),('C',(34.2,38.8),(33.2,40),(31.2,40)),('L',(24.4,40)),('L',(20,32)),('L',(15.6,40)),('L',(8.8,40)),('C',(6.8,40),(5.8,38.8),(6.8,36.8)),('L',(12.6,25.4)),('L',(7.8,27)),('C',(4.8,28),(2.4,27.8),(1.4,26.2)),('C',(0,24),(1.2,21.2),(4.4,20.2)),('L',(14.6,16.8)),('C',(13,15.6),(11.6,13.4),(11.6,10.4)),('C',(11.6,6),(14.8,2),(20,2))]
+pts = []; cur = None
+for s in segs:
+    if s[0] == 'M': cur = P(s[1], float); pts.append(cur)
+    elif s[0] == 'L': cur = P(s[1], float); pts.append(cur)
+    else:
+        c = cubic(cur, P(s[1], float), P(s[2], float), P(s[3], float)); pts.extend(c); cur = c[-1]
+poly = np.array(pts)
+
+# --- 2D signed distance of the outline on a fine grid (units of the 40 box), negative inside
+RES = 0.05
+gx = np.arange(-4, 44, RES)
+N = len(gx)
+img = Image.new('L', (N, N), 0)
+ImageDraw.Draw(img).polygon([((x + 4) / RES, (y + 4) / RES) for x, y in poly], fill=255)
+mask = np.array(img) > 127
+sd = (distance_transform_edt(~mask) - distance_transform_edt(mask)) * RES  # [row=y, col=x]
+from scipy.ndimage import gaussian_filter
+sd = gaussian_filter(sd, 1.5)
+def sdf2(x, y):  # x right, y down in outline space; beyond the grid, add the distance to it
+    d = map_coordinates(sd, [(y + 4) / RES, (x + 4) / RES], order=1, mode='nearest')
+    ox = np.maximum(np.maximum(-4 - x, x - 43.9), 0); oy = np.maximum(np.maximum(-4 - y, y - 43.9), 0)
+    return d + np.hypot(ox, oy)
+
+H = 6.5   # half thickness of the wood (a meeple is about a third as thick as it is wide)
+RAD = 2.6 # how rounded its edges are
+def sdf_local(q):  # q: (..., 3) in meeple space: x across, y down the outline, z through the wood
+    d2 = sdf2(q[..., 0], q[..., 1])
+    w = np.stack([d2 + RAD, np.abs(q[..., 2]) - H + RAD], -1)
+    return np.linalg.norm(np.maximum(w, 0), axis=-1) + np.minimum(np.max(w, -1), 0) - RAD
+
+def render(view, color, size=200, name=None):
+    # world: X right, Y up, Z toward the viewer. Ground is Y = 0.
+    if view == 'lie':  # lying on its back, head to the left, seen from high above
+        def to_local(p):
+            x, y, z = p[..., 0], p[..., 1], p[..., 2]
+            # outline x across -> world -Z, outline y (down from head) -> world +X, thickness -> world Y
+            return np.stack([20 - z, x + 20, y - H], -1)
+        el, center, span = np.radians(62), np.array([3, H, 0]), 62
+    else:  # standing on its feet
+        def to_local(p):
+            x, y, z = p[..., 0], p[..., 1], p[..., 2]
+            return np.stack([x + 20, 40 - y, z], -1)
+        el = np.radians(47 if view == 'up' else 14)
+        center, span = np.array([3, 17 if view == 'up' else 20, 0]), 62
+    sdf = lambda p: sdf_local(to_local(p))
+    # orthographic camera
+    fwd = np.array([0, -np.sin(el), -np.cos(el)])
+    right = np.array([1.0, 0, 0]); up = np.cross(right, fwd)
+    up = up / np.linalg.norm(up)
+    u = np.linspace(-span / 2, span / 2, size); v = np.linspace(span / 2, -span / 2, size)
+    U, V = np.meshgrid(u, v)
+    origin = center - fwd * 80 + U[..., None] * right + V[..., None] * up
+    t = np.zeros(U.shape); hit = np.zeros(U.shape, bool); alive = np.ones(U.shape, bool)
+    for _ in range(160):
+        p = origin + fwd * t[..., None]
+        d = sdf(p)
+        hit |= alive & (d < 0.01)
+        alive &= ~hit & (t < 200)
+        t = np.where(alive, t + np.maximum(d, 0.02) * 0.9, t)
+    p = origin + fwd * t[..., None]
+    e = 0.12
+    nrm = np.stack([sdf(p + [e, 0, 0]) - sdf(p - [e, 0, 0]), sdf(p + [0, e, 0]) - sdf(p - [0, e, 0]), sdf(p + [0, 0, e]) - sdf(p - [0, 0, e])], -1)
+    nrm /= np.linalg.norm(nrm, axis=-1, keepdims=True) + 1e-9
+    L = np.array([-0.42, 0.62, 0.66]); L /= np.linalg.norm(L)
+    base = np.array(color, float) / 255
+    diff = np.clip((nrm * L).sum(-1), 0, 1)
+    hal = L - fwd; hal /= np.linalg.norm(hal)
+    spec = np.clip((nrm * hal).sum(-1), 0, 1) ** 28 * 0.55
+    rim = (1 - np.clip(-(nrm * fwd).sum(-1), 0, 1)) ** 3 * 0.12
+    sky = 0.5 + 0.5 * nrm[..., 1]
+    # soft self shadow from the light
+    sh = np.ones(U.shape); ts = np.full(U.shape, 0.3)
+    for _ in range(40):
+        q = p + nrm * 0.05 + L * ts[..., None]
+        dq = sdf(q)
+        sh = np.minimum(sh, np.clip(8 * dq / ts, 0, 1))
+        ts += np.clip(dq, 0.2, 3)
+    light = 0.36 * sky + 0.72 * diff * (0.4 + 0.6 * sh) + 0.1
+    rgb = base[None, None, :] * light[..., None] + spec[..., None] + rim[..., None] * base
+    rgb = np.clip(rgb, 0, 1)
+    # shadow on the table: march from the ground toward the light
+    t_g = (center - fwd * 80 + U[..., None] * right + V[..., None] * up)
+    tg = -t_g[..., 1] / fwd[1]
+    g = t_g + fwd * tg[..., None]
+    occ = np.ones(U.shape); tt = np.full(U.shape, 0.2)
+    Lg = np.array([-0.55, 0.75, 0.38]); Lg /= np.linalg.norm(Lg)
+    Lg = np.array([-0.3, 0.9, 0.2]); Lg /= np.linalg.norm(Lg)  # the shadow falls a little right and back
+    for _ in range(60):
+        q = g + Lg * tt[..., None]
+        dq = sdf(q)
+        occ = np.minimum(occ, np.clip(3.5 * dq / tt, 0, 1))
+        tt += np.clip(dq, 0.15, 4)
+    # contact darkness right under the piece
+    dg = sdf(g + [0, 0.4, 0])
+    contact = np.clip(1 - dg / 3, 0, 1) ** 2
+    shadow_a = np.clip((1 - occ) * 0.5 + contact * 0.35, 0, 0.75)
+    a = np.where(hit, 1.0, shadow_a)
+    col = np.where(hit[..., None], rgb, 0.0)
+    # 2x supersampled input is not used; smooth the silhouette edge a little
+    out = np.dstack([col, a])
+    im = Image.fromarray((out * 255).astype(np.uint8), 'RGBA')
+    return im
+
+COLORS = {'red': (214, 50, 38), 'blue': (40, 104, 214), 'green': (54, 150, 60), 'yellow': (240, 190, 24), 'black': (58, 58, 64)}
+which = sys.argv[2].split(',') if len(sys.argv) > 2 else list(COLORS)
+views = sys.argv[3].split(',') if len(sys.argv) > 3 else ['up', 'lie', 'front']
+for c in which:
+    for v in views:
+        im = render(v, COLORS[c], size=int(sys.argv[4]) if len(sys.argv) > 4 else 320)
+        im = im.resize((im.width // 2, im.height // 2), Image.LANCZOS)
+        im.save(f'{OUT}/{c}-{v}.png', optimize=True)
+        print(c, v, os.path.getsize(f'{OUT}/{c}-{v}.png'))

@@ -838,6 +838,17 @@ function meepleLie(c, id, size) {
   return `<svg class="meeple mlie" viewBox="-3 -4 52 ${f1(40 * 0.82 + 16)}" width="${f1(size * 1.25)}" height="${f1((size * 1.25 * (40 * 0.82 + 16)) / 52)}" aria-hidden="true">${o}</svg>`;
 }
 
+// The meeples themselves are rendered in 3D (tools/meeple3d.py) as pictures in meeples/: 'up' stands on the
+// board seen from above, 'lie' is a farmer on its back, 'front' stands in front of a player. Each picture is
+// 62 units wide for a 40 unit meeple; foot is where the piece touches the table, as a share of the picture.
+const MEEPLE_VIEW = { up: { foot: [45, 68.7], scale: 62 / 40 }, lie: { foot: [45, 52], scale: 62 / 40 }, front: { foot: [45, 81], scale: 62 / 40 } };
+export function meepleImg(color, view = 'front', size = 24, cls = '') {
+  const v = MEEPLE_VIEW[view], w = +(size * v.scale).toFixed(1);
+  // standing in a row, the empty margin round the figure is trimmed so they line up shoulder to shoulder
+  const trim = view === 'front' ? `margin:${f1(-w * 0.1)}px ${f1(-w * 0.17)}px ${f1(-w * 0.16)}px;` : '';
+  return `<img class="meeple3 ${view}${cls ? ' ' + cls : ''}" src="meeples/${color}-${view}.png" width="${w}" height="${w}" alt="" draggable="false" style="${trim}">`;
+}
+
 // For tests: the wall lines and road lines of a tile as drawn.
 export function tileGeometry(id, r = 0, copy = 0) { _geo = null; tileSVG(id, r, copy); return _geo; }
 let _geo = null;

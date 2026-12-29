@@ -15,7 +15,7 @@ html:has(.cc-lobby) , body.incarc:has(.cc-lobby) { background: #f3ead6; }
 .cc-seat::before { content: ''; position: absolute; left: 6px; right: 6px; top: 0; height: 3px; border-radius: 0 0 3px 3px; background: var(--c); }
 .cc-seat .nm { min-width: 0; font-size: 12px; font-weight: 600; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; color: #f6ead0; }
 .cc-seat .sc { font-family: Oswald, sans-serif; font-size: 19px; font-weight: 600; color: #fff4d6; line-height: 1; text-shadow: 0 2px 4px rgba(0,0,0,.4); }
-.cc-seat .figs { grid-column: 1 / 3; display: flex; justify-content: space-between; margin-top: 3px; min-width: 0; }
+.cc-seat .figs { grid-column: 1 / 3; display: flex; justify-content: flex-start; gap: 1px; margin-top: 3px; min-width: 0; padding-left: 2px; }
 .cc-seats.many .nm { font-size: 11px; }
 .cc-seats.many .sc { font-size: 16px; }
 .cc-seat .figs i { display: block; line-height: 0; }
@@ -36,8 +36,10 @@ html:has(.cc-lobby) , body.incarc:has(.cc-lobby) { background: #f3ead6; }
 .cc-drafted { fill: none; }
 .cc-meeps { position: absolute; left: 0; top: 0; z-index: 4; }
 .cc-m { position: absolute; transform: translate(-50%, -85%); line-height: 0; cursor: pointer; z-index: 3; padding: 0; border: 0; background: none; }
-.cc-m.lie { transform: translate(-50%, -60%); }
-.cc-m.up { transform: translate(-50%, -78%); }
+.cc-m.lie { transform: translate(-45%, -52%); }
+.cc-m.up { transform: translate(-45%, -68.7%); }
+.meeple3 { display: block; flex: none; pointer-events: none; }
+.cc-m .meeple3 { pointer-events: auto; }
 .cc-m.lit { z-index: 5; filter: drop-shadow(0 0 4px #fff6c8) drop-shadow(0 0 2px #fff); }
 .cc-spotm { position: absolute; z-index: 4; width: 9px; height: 9px; padding: 0; transform: translate(-50%, -50%); border-radius: 50%; border: 1.4px solid #fff6dc; background: color-mix(in srgb, var(--c) 45%, transparent); box-shadow: 0 0 0 1px var(--c), 0 0 6px 2px color-mix(in srgb, var(--c) 70%, transparent), 0 1px 2px rgba(0,0,0,.5); cursor: pointer; }
 .cc-spotm::before { content: ''; position: absolute; inset: -7px; border-radius: 50%; }

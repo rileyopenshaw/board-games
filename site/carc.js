@@ -2,7 +2,7 @@
 // the shapes of every feature come from carc-art.js. Each move goes to the server once it is confirmed; the
 // table then plays the log forward, so everyone (and anyone catching up) sees each tile land and score.
 import * as E from './carc-engine.js';
-import { tileInfo, meepleSVG } from './carc-art.js';
+import { tileInfo, meepleSVG, meepleImg } from './carc-art.js';
 import { heroSVG } from './carc-hero.js';
 import { CARC_DEV_FUNCTION } from './config.js';
 
@@ -330,7 +330,7 @@ function meepleEl(m, i, extra = '') {
   const t = st.model.board[m.k];
   const lying = E.featsAt(t.t, t.r)[m.f].type === 'field';
   const [x, y] = anchorOf(m.k, m.f);
-  return `<div class="cc-m${lying ? ' lie' : ' up'}${extra}" data-mi="${i}" style="left:${x}px;top:${y}px">${meepleSVG(st.pub.seats[m.seat].color, { size: lying ? 26 : 30, lying, top: true })}</div>`;
+  return `<div class="cc-m${lying ? ' lie' : ' up'}${extra}" data-mi="${i}" style="left:${x}px;top:${y}px">${meepleImg(st.pub.seats[m.seat].color, lying ? 'lie' : 'up', lying ? 26 : 30)}</div>`;
 }
 function renderMeeples() {
   const box = document.getElementById('ccmeeps');
@@ -357,7 +357,7 @@ function draftMeeps() {
   let h = '';
   for (const f of claimSpots()) {
     const a = info.feats[f].anchor, lying = info.feats[f].type === 'field', px = x * TS + a[0], py = y * TS + a[1];
-    if (d.f === f) h += `<button class="cc-m mine${lying ? ' lie' : ' up'}" data-f="${f}" style="left:${px}px;top:${py}px" aria-label="Take the meeple back">${meepleSVG(col, { size: lying ? 26 : 30, lying, top: true })}</button>`;
+    if (d.f === f) h += `<button class="cc-m mine${lying ? ' lie' : ' up'}" data-f="${f}" style="left:${px}px;top:${py}px" aria-label="Take the meeple back">${meepleImg(col, lying ? 'lie' : 'up', lying ? 26 : 30)}</button>`;
     else h += `<button class="cc-spotm" data-f="${f}" style="left:${px}px;top:${py}px;--c:${COL[col]}" aria-label="Put a meeple on the ${KIND_NAME[info.feats[f].type]}"></button>`;
   }
   return h;
@@ -410,7 +410,7 @@ function renderSeats() {
   const cur = tileAt(st.shown);
   box.innerHTML = st.pub.seats.map((s, i) => {
     const left = E.supply(st.model, i);
-    const figs = [...Array(left)].map(() => `<i>${meepleSVG(s.color, { size: n > 4 ? 7 : n > 3 ? 8.5 : n > 2 ? 11 : 13 })}</i>`).join('');
+    const figs = [...Array(left)].map(() => `<i>${meepleImg(s.color, 'front', n > 4 ? 8 : n > 3 ? 9.5 : n > 2 ? 12 : 14)}</i>`).join('');
     const turn = cur && cur.seat === i && st.pub.phase === 'place';
     return `<div class="cc-seat${turn ? ' turn' : ''}${st.pub.result?.winners?.includes(i) && st.shown === st.pub.seq ? ' won' : ''}" style="--c:${COL[s.color]}" data-seat="${i}">
       <div class="nm">${esc(s.name)}</div><div class="sc" data-score="${i}">${st.model.scores[i]}</div><div class="figs">${figs}</div></div>`;
@@ -461,7 +461,7 @@ function renderFoot() {
   const row = document.getElementById('ccmine');
   if (row && me != null) {
     const n = E.supply(st.model, me) - (st.draft && st.draft.stage === 'meeple' && st.draft.f != null && me === st.pub.turn ? 1 : 0);
-    row.innerHTML = [...Array(Math.max(0, n))].map(() => meepleSVG(st.pub.seats[me].color, { size: 30 })).join('') || '<span class="none">No meeples left</span>';
+    row.innerHTML = [...Array(Math.max(0, n))].map(() => meepleImg(st.pub.seats[me].color, 'front', 30)).join('') || '<span class="none">No meeples left</span>';
   }
   s.innerHTML = text;
   s.hidden = !text;
@@ -717,11 +717,11 @@ function showResults() {
   document.querySelectorAll('.cc-results').forEach((e) => e.remove());
   const r = st.pub.result, bd = st.pub.breakdown || [];
   const order = st.pub.seats.map((_, i) => i).sort((a, b) => r.scores[b] - r.scores[a]);
-  const rows = order.map((i, place) => `<div class="row${r.winners.includes(i) ? ' win' : ''}" style="--c:${seatCol(i)}"><span class="pl">${place + 1}</span>${meepleSVG(st.pub.seats[i].color, { size: 26 })}<b>${esc(seatName(i))}</b><span class="tot">${r.scores[i]}</span>
+  const rows = order.map((i, place) => `<div class="row${r.winners.includes(i) ? ' win' : ''}" style="--c:${seatCol(i)}"><span class="pl">${place + 1}</span>${meepleImg(st.pub.seats[i].color, 'front', 26)}<b>${esc(seatName(i))}</b><span class="tot">${r.scores[i]}</span>
     <div class="cats">${['city', 'road', 'cloister', 'field'].map((c) => `<span><small>${{ city: 'Cities', road: 'Roads', cloister: 'Cloisters', field: 'Farms' }[c]}</small>${bd[i]?.[c] ?? 0}</span>`).join('')}</div></div>`).join('');
   const names = r.winners.map(seatName).map(esc).join(' and ');
   document.body.insertAdjacentHTML('beforeend', `<div class="cc-results"><div class="cc-rcard"><button class="x" aria-label="Close">✕</button>
-    <div class="crown">${r.winners.map((w) => meepleSVG(st.pub.seats[w].color, { size: 54 })).join('')}</div>
+    <div class="crown">${r.winners.map((w) => meepleImg(st.pub.seats[w].color, 'front', 54)).join('')}</div>
     <h2>${names} ${r.winners.length > 1 ? 'share the win' : 'wins'}</h2>${r.withdrew != null ? `<p class="wd">${esc(seatName(r.withdrew))} withdrew.</p>` : ''}
     <div class="tbl">${rows}</div><p class="hint">Tap any farmer or meeple on the map to see what it held.</p></div></div>`);
   const ov = document.querySelector('.cc-results');
