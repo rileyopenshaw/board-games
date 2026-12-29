@@ -1,16 +1,14 @@
 <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 64 64">
   <defs>
-    <linearGradient id="g" x1="0" y1="0" x2=".7" y2="1"><stop offset="0" stop-color="#ffd86a"/><stop offset=".5" stop-color="#e8b42c"/><stop offset="1" stop-color="#b4820f"/></linearGradient>
-    <linearGradient id="cone" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4a535c"/><stop offset=".4" stop-color="#8a939c"/><stop offset="1" stop-color="#30373e"/></linearGradient>
+    <linearGradient id="cone" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#4a535c"/><stop offset=".4" stop-color="#9aa3ac"/><stop offset="1" stop-color="#30373e"/></linearGradient>
+    <linearGradient id="st" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#c9a76f"/><stop offset=".4" stop-color="#f0d9aa"/><stop offset="1" stop-color="#a9875a"/></linearGradient>
   </defs>
-  <path d="M44 22h12v30H44z" fill="#d8c294" stroke="#6f604a" stroke-width="1"/>
-  <path d="M42.6 23 50 4l7.4 19z" fill="url(#cone)" stroke="#2f363d" stroke-width=".8"/>
-  <path d="M48.6 30h2.8v6h-2.8z" fill="#3b2c1f"/>
-  <path d="M8 40h44v12H8z" fill="#d8c294" stroke="#6f604a" stroke-width="1"/>
-  <path d="M8 36h5v4H8zM17 36h5v4h-5zM26 36h5v4h-5zM35 36h5v4h-5z" fill="#ece2c8" stroke="#6f604a" stroke-width=".8"/>
-  <g transform="translate(14 12) scale(.82)">
-    <path d="M20,2 C25.2,2 28.4,6 28.4,10.4 C28.4,13.4 27,15.6 25.4,16.8 L35.6,20.2 C38.8,21.2 40,24 38.6,26.2 C37.6,27.8 35.2,28 32.2,27 L27.4,25.4 L33.2,36.8 C34.2,38.8 33.2,40 31.2,40 L24.4,40 L20,32 L15.6,40 L8.8,40 C6.8,40 5.8,38.8 6.8,36.8 L12.6,25.4 L7.8,27 C4.8,28 2.4,27.8 1.4,26.2 C0,24 1.2,21.2 4.4,20.2 L14.6,16.8 C13,15.6 11.6,13.4 11.6,10.4 C11.6,6 14.8,2 20,2Z" fill="#8a5d0a" transform="translate(2 3)"/>
-    <path d="M20,2 C25.2,2 28.4,6 28.4,10.4 C28.4,13.4 27,15.6 25.4,16.8 L35.6,20.2 C38.8,21.2 40,24 38.6,26.2 C37.6,27.8 35.2,28 32.2,27 L27.4,25.4 L33.2,36.8 C34.2,38.8 33.2,40 31.2,40 L24.4,40 L20,32 L15.6,40 L8.8,40 C6.8,40 5.8,38.8 6.8,36.8 L12.6,25.4 L7.8,27 C4.8,28 2.4,27.8 1.4,26.2 C0,24 1.2,21.2 4.4,20.2 L14.6,16.8 C13,15.6 11.6,13.4 11.6,10.4 C11.6,6 14.8,2 20,2Z" fill="url(#g)" stroke="#7a5208" stroke-width="1"/>
-    <path d="M14,8 C15,4.6 18,3.4 21,3.6" stroke="#fff" stroke-opacity=".8" stroke-width="1.6" fill="none" stroke-linecap="round"/>
-  </g>
+  <path d="M6 40h52v18H6z" fill="url(#st)" stroke="#6f604a" stroke-width="1"/>
+  <path d="M6 35h6v5H6zM16 35h6v5h-6zM42 35h6v5h-6zM52 35h6v5h-6z" fill="#ece2c8" stroke="#6f604a" stroke-width=".8"/>
+  <path d="M24 22h16v36H24z" fill="url(#st)" stroke="#6f604a" stroke-width="1"/>
+  <path d="M21.5 23 32 2l10.5 21z" fill="url(#cone)" stroke="#2f363d" stroke-width=".8"/>
+  <path d="M32 2v-1" stroke="#5a4a36" stroke-width="1"/>
+  <path d="M30 29h4v7h-4z" fill="#3b2c1f"/>
+  <path d="M28 58v-8a4 4 0 0 1 8 0v8z" fill="#2b2015"/>
+  <path d="M6 46h18M40 46h18M6 52h18M40 52h18" stroke="#8a6d45" stroke-width=".7" opacity=".7"/>
 </svg>
