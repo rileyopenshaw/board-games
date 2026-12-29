@@ -1062,6 +1062,22 @@ function miniMap(pub) {
   return `<svg class="cc-mini" viewBox="0 0 ${w * s} ${h * s}" width="64" height="64">${kinds}</svg>`;
 }
 const TILES_RIVER = (t) => !!E.TILES[t]?.river;
+// Picking your meeple colour: a row of the five meeples, taken ones faded; your last pick is remembered.
+const savedColor = () => { try { return localStorage.getItem('carc-color') || ''; } catch { return ''; } };
+const saveColor = (c) => { try { localStorage.setItem('carc-color', c); } catch {} };
+function colorRow(name, taken = [], sel = '') {
+  if (!sel || taken.includes(sel)) sel = (E.COLORS.includes(savedColor()) && !taken.includes(savedColor()) ? savedColor() : E.COLORS.find((c) => !taken.includes(c))) || '';
+  return `<div class="cc-colors" data-cgroup="${name}" role="radiogroup" aria-label="Your color">${E.COLORS.map((c) => `<button type="button" role="radio" class="cc-col${c === sel ? ' on' : ''}" data-col="${c}" aria-checked="${c === sel}" aria-label="${c}"${taken.includes(c) ? ' disabled' : ''} style="--c:${COL[c]}">${meepleImg(c, 'front', 26)}</button>`).join('')}</div>`;
+}
+const pickedColor = (name) => document.querySelector(`[data-cgroup="${name}"] .cc-col.on`)?.dataset.col;
+function wireColors() {
+  document.querySelectorAll('.cc-col').forEach((b) => (b.onclick = () => {
+    if (b.disabled) return;
+    b.parentElement.querySelectorAll('.cc-col').forEach((x) => { x.classList.toggle('on', x === b); x.setAttribute('aria-checked', x === b); });
+    saveColor(b.dataset.col);
+  }));
+}
+const seatDot = (i) => (i.color ? meepleImg(i.color, 'front', 15) : '');
 
 export async function carcLobby(ctx) {
   C = ctx;
@@ -1089,13 +1105,14 @@ export async function carcLobby(ctx) {
   C.$app.innerHTML = `<div class="cc-lobby">
     <div class="cc-hero"><a class="back" href="#" aria-label="Back to the shelf"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>${heroSVG()}</div>
     <div class="cc-body">
-    ${invites.map((g) => `<div class="cc-inv"><div><b>${esc(g.invites.find((i) => i.status === 'host')?.name || 'Someone')}</b> invited you to Carcassonne${g.invites.length > 2 ? ` with ${esc(g.invites.filter((i) => i.pid !== me && i.status !== 'host').map((i) => i.name).join(', '))}` : ''}${g.river ? ', with the river' : ''}.</div><div class="row"><button class="cc-btn" data-yes="${g.id}">Accept</button><button class="cc-btn ghost" data-no="${g.id}">Not now</button></div></div>`).join('')}
+    ${invites.map((g) => `<div class="cc-inv"><div><b>${esc(g.invites.find((i) => i.status === 'host')?.name || 'Someone')}</b> invited you to Carcassonne${g.invites.length > 2 ? ` with ${esc(g.invites.filter((i) => i.pid !== me && i.status !== 'host').map((i) => i.name).join(', '))}` : ''}${g.river ? ', with the river' : ''}.</div><div class="sub">Your color</div>${colorRow('inv' + g.id, g.invites.filter((i) => i.pid !== me && (i.status === 'host' || i.status === 'accepted') && i.color).map((i) => i.color))}<div class="row"><button class="cc-btn" data-yes="${g.id}">Accept</button><button class="cc-btn ghost" data-no="${g.id}">Not now</button></div></div>`).join('')}
     ${yourMove.length ? `<h2>Your turn</h2>${yourMove.map((g) => card(g, g.test ? waitWho(g) : `Your turn · ${g.pub.left + 1} tiles left`)).join('')}` : ''}
     ${others.length ? `<h2>In play</h2>${others.map((g) => card(g, waitWho(g))).join('')}` : ''}
-    ${pending.map((g) => { const yes = g.invites.filter((i) => i.status === 'accepted'); const wait = g.invites.filter((i) => i.status === 'invited'); return `<div class="cc-pend"><b>Your table${g.river ? ' · with the river' : ''}</b><small>${yes.length ? `In: ${esc(yes.map((i) => i.name).join(', '))}. ` : ''}${wait.length ? `Waiting on ${esc(wait.map((i) => i.name).join(', '))}.` : ''}</small><div class="row">${yes.length ? `<button class="cc-btn" data-start="${g.id}">Start with ${yes.length + 1} players</button>` : ''}<button class="cc-btn ghost" data-cancel="${g.id}">Call it off</button></div></div>`; }).join('')}
+    ${pending.map((g) => { const yes = g.invites.filter((i) => i.status === 'accepted'); const wait = g.invites.filter((i) => i.status === 'invited'); return `<div class="cc-pend"><b>Your table${g.river ? ' · with the river' : ''}</b><small>${yes.length ? `In: ${yes.map((i) => `${seatDot(i)}${esc(i.name)}`).join(', ')}. ` : ''}${wait.length ? `Waiting on ${esc(wait.map((i) => i.name).join(', '))}.` : ''}</small><div class="row">${yes.length ? `<button class="cc-btn" data-start="${g.id}">Start with ${yes.length + 1} players</button>` : ''}<button class="cc-btn ghost" data-cancel="${g.id}">Call it off</button></div></div>`; }).join('')}
     <button class="foldhead cc-fold" id="ccnew" aria-expanded="${openNew}"><span>New game</span><span class="fold-ic" aria-hidden="true"></span></button>
     <div class="foldbody${openNew ? ' open' : ''}" id="ccnewbody"><div class="foldin"><div class="cc-new">
       <div class="sub">Invite up to four friends</div><div class="fchips">${friends.map((p) => `<button class="fchip" data-f="${p.id}">${esc(p.name)}</button>`).join('')}</div>
+      <div class="sub">Your color</div>${colorRow('new')}
       <label class="cc-river"><input type="checkbox" id="ccriver"><span class="sw"></span><span><b>Start with the river</b><small>12 river tiles are laid first, then the land</small></span></label>
       <button class="cc-btn" id="ccinvite" disabled>Send invites</button>
       <div class="cc-test"><div><b>Test table</b><small>Play every seat yourself</small></div><div class="step"><button id="tminus">-</button><span id="tn">2</span><button id="tplus">+</button></div><button class="cc-btn ghost" id="cctest">Start</button></div>
@@ -1103,6 +1120,7 @@ export async function carcLobby(ctx) {
     ${over.length ? `<h2>Finished</h2>${over.map((g) => card(g, `${g.pub.result.winners.map((s) => g.pub.seats[s].name).join(' and ')} won with ${Math.max(...g.pub.result.scores)}`)).join('')}` : ''}
     </div></div>`;
   window.scrollTo(0, 0);
+  wireColors();
   const ng = document.getElementById('ccnew'), nbody = document.getElementById('ccnewbody');
   ng.onclick = () => { const open = !nbody.classList.contains('open'); nbody.classList.toggle('open', open); ng.setAttribute('aria-expanded', open); };
   const inv = document.getElementById('ccinvite');
@@ -1115,14 +1133,14 @@ export async function carcLobby(ctx) {
   }));
   const river = () => document.getElementById('ccriver').checked;
   const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { C.toast(e.message); btn.disabled = false; } };
-  inv.onclick = () => busy(inv, async () => { await call('create', { invite: [...pick], river: river() }); C.toast('Invites sent.'); carcLobby(C); });
+  inv.onclick = () => busy(inv, async () => { await call('create', { invite: [...pick], river: river(), color: pickedColor('new') }); C.toast('Invites sent.'); carcLobby(C); });
   let tn = 2;
   const tl = document.getElementById('tn');
   document.getElementById('tminus').onclick = () => { tn = Math.max(2, tn - 1); tl.textContent = tn; };
   document.getElementById('tplus').onclick = () => { tn = Math.min(5, tn + 1); tl.textContent = tn; };
   const tb = document.getElementById('cctest');
-  tb.onclick = () => busy(tb, async () => { const r = await call('create', { test: tn, river: river() }); location.hash = '#carc/' + r.game.id; });
-  document.querySelectorAll('[data-yes]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('answer', { gameId: b.dataset.yes, accept: true }); if (r.game.status === 'active') location.hash = '#carc/' + r.game.id; else { C.toast('You are in. The game starts when everyone has answered.'); carcLobby(C); } })));
+  tb.onclick = () => busy(tb, async () => { const r = await call('create', { test: tn, river: river(), color: pickedColor('new') }); location.hash = '#carc/' + r.game.id; });
+  document.querySelectorAll('[data-yes]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('answer', { gameId: b.dataset.yes, accept: true, color: pickedColor('inv' + b.dataset.yes) }); if (r.game.status === 'active') location.hash = '#carc/' + r.game.id; else { C.toast('You are in. The game starts when everyone has answered.'); carcLobby(C); } })));
   document.querySelectorAll('[data-no]').forEach((b) => (b.onclick = () => busy(b, async () => { await call('answer', { gameId: b.dataset.no, accept: false }); carcLobby(C); })));
   document.querySelectorAll('[data-start]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('start', { gameId: b.dataset.start }); location.hash = '#carc/' + r.game.id; })));
   document.querySelectorAll('[data-delg]').forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); C.confirmSheet('Delete this test table for good?', 'Delete', async () => { try { await call('delete', { gameId: b.dataset.delg }); carcLobby(C); } catch (e) { C.toast(e.message); } }); }));

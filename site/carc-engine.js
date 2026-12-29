@@ -8,6 +8,13 @@
 
 export class RuleError extends Error {}
 export const COLORS = ['red', 'blue', 'green', 'yellow', 'black'];
+// Each seat keeps the colour its player picked if it is free; anyone without one gets the first colour left.
+function pickColors(seats) {
+  const used = new Set(), out = seats.map((s) => ({ ...s }));
+  for (const s of out) if (COLORS.includes(s.color) && !used.has(s.color)) used.add(s.color); else delete s.color;
+  for (const s of out) if (!s.color) { s.color = COLORS.find((c) => !used.has(c)); used.add(s.color); }
+  return out;
+}
 export const COLOR_NAME = { red: 'Red', blue: 'Blue', green: 'Green', yellow: 'Yellow', black: 'Black' };
 export const MEEPLES = 7;
 const EI = { N: 0, E: 1, S: 2, W: 3 };
@@ -245,7 +252,7 @@ export function newGame(seats, rng, opts = {}) {
     start = 'D#0';
   }
   const pub = {
-    seats: seats.map((s, i) => ({ ...s, color: COLORS[i] })),
+    seats: pickColors(seats),
     board: { [key(0, 0)]: { t: start.split('#')[0], c: +start.split('#')[1], r: 0, n: 0 } },
     meeples: [], scores: seats.map(() => 0), turn: 0, phase: 'place', river, riverTurn: 0,
     riverEnd: river ? [0, 0, 2] : null, current: null, left: 0, placed: 1, log: [], seq: 0, result: null,

@@ -2,7 +2,7 @@
 // engine.js here must be an exact copy of site/carc-engine.js.
 import { createClient } from 'npm:@supabase/supabase-js@2';
 import webpush from 'npm:web-push@3.6.7';
-import { newGame, act, waitingOn, RuleError } from './engine.js';
+import { COLORS, newGame, act, waitingOn, RuleError } from './engine.js';
 
 const cors = {
   'Access-Control-Allow-Origin': '*',
@@ -64,7 +64,7 @@ function alerts(g: any, before: any, pub: any, actor: string) {
   if (jobs.length) later(Promise.all(jobs));
 }
 
-async function begin(g: any, seats: { pid: string; name: string }[]) {
+async function begin(g: any, seats: { pid: string; name: string; color?: string }[]) {
   const game = newGame(seats, rng, { river: g.river });
   await admin.from('carc_secret').upsert({ game_id: g.id, bag: game.bag });
   const { data, error } = await admin.from('carc_games').update({
@@ -83,11 +83,12 @@ Deno.serve(async (req) => {
     const { data: me } = /^[0-9a-f-]{36}$/i.test(pid) ? await admin.from('players').select('id, name').eq('id', pid).maybeSingle() : { data: null };
     if (!me) return json({ error: 'Pick your name on the home page first.' }, 401);
 
+    const pickC = COLORS.includes(body.color) ? body.color : undefined;
     if (op === 'create') {
       const river = !!body.river;
       if (body.test) {
         const n = Math.max(2, Math.min(5, Number(body.test) || 2));
-        const seats = [...Array(n)].map((_, i) => ({ pid: me.id, name: i ? `${me.name} ${i + 1}` : me.name }));
+        const seats = [...Array(n)].map((_, i) => ({ pid: me.id, name: i ? `${me.name} ${i + 1}` : me.name, ...(i === 0 && pickC ? { color: pickC } : {}) }));
         const { data: g, error } = await admin.from('carc_games').insert({ host: me.id, test: true, river, invites: [{ pid: me.id, name: me.name, status: 'host' }], pids: [me.id] }).select().single();
         if (error) throw error;
         return json({ game: await begin(g, seats) });
@@ -96,7 +97,7 @@ Deno.serve(async (req) => {
       if (ids.length < 1 || ids.length > 4) return json({ error: 'Invite 1 to 4 friends.' }, 400);
       const { data: friends } = await admin.from('players').select('id, name').in('id', ids);
       if (!friends || friends.length !== ids.length) return json({ error: 'A player you picked was not found.' }, 400);
-      const invites = [{ pid: me.id, name: me.name, status: 'host' }, ...friends.map((f: any) => ({ pid: f.id, name: f.name, status: 'invited' }))];
+      const invites = [{ pid: me.id, name: me.name, status: 'host', ...(pickC ? { color: pickC } : {}) }, ...friends.map((f: any) => ({ pid: f.id, name: f.name, status: 'invited' }))];
       const { data: g, error } = await admin.from('carc_games').insert({ host: me.id, river, invites, pids: invites.map((i) => i.pid) }).select().single();
       if (error) throw error;
       const others = friends.length > 1 ? ` with ${friends.length - 1} other${friends.length > 2 ? 's' : ''}` : '';
@@ -111,6 +112,11 @@ Deno.serve(async (req) => {
       if (g.status !== 'waiting') return json({ error: 'That invite is no longer open.' }, 400);
       const inv = g.invites.find((i: any) => i.pid === me.id && i.status === 'invited');
       if (!inv) return json({ error: 'That invite is no longer open.' }, 400);
+      if (body.accept && pickC) {
+        // colours go first come, first served
+        if (g.invites.some((i: any) => i.pid !== me.id && (i.status === 'host' || i.status === 'accepted') && i.color === pickC)) return json({ error: 'Someone just took that color. Pick another.' }, 409);
+        inv.color = pickC;
+      }
       inv.status = body.accept ? 'accepted' : 'declined';
       const { data: upd, error } = await admin.from('carc_games').update({ invites: g.invites, version: g.version + 1, updated_at: new Date().toISOString() }).eq('id', g.id).eq('version', g.version).select().single();
       if (error || !upd) return json({ error: 'Something changed. Try again.' }, 409);
@@ -118,7 +124,7 @@ Deno.serve(async (req) => {
       if (!upd.invites.some((i: any) => i.status === 'invited')) {
         const yes = upd.invites.filter((i: any) => i.status === 'host' || i.status === 'accepted');
         if (yes.length >= 2) {
-          const started = await begin(upd, yes.map((i: any) => ({ pid: i.pid, name: i.name })));
+          const started = await begin(upd, yes.map((i: any) => ({ pid: i.pid, name: i.name, color: i.color })));
           alerts(started, { phase: 'none' }, started.pub, me.id);
           return json({ game: started });
         }
@@ -131,7 +137,7 @@ Deno.serve(async (req) => {
       if (g.host !== me.id || g.status !== 'waiting') return json({ error: 'Only the host can start this game.' }, 403);
       const yes = g.invites.filter((i: any) => i.status === 'host' || i.status === 'accepted');
       if (yes.length < 2) return json({ error: 'Wait for at least one friend to accept.' }, 400);
-      const started = await begin(g, yes.map((i: any) => ({ pid: i.pid, name: i.name })));
+      const started = await begin(g, yes.map((i: any) => ({ pid: i.pid, name: i.name, color: i.color })));
       alerts(started, { phase: 'none' }, started.pub, me.id);
       return json({ game: started });
     }
