@@ -205,9 +205,24 @@ function fitView(anim) {
   st.cam = { s, x: W / 2 - ((b.x0 + b.x1) / 2) * TS * s, y: (H - 20) / 2 - ((b.y0 + b.y1) / 2) * TS * s };
   applyCam(anim);
 }
+// Keep the map on screen: if it is narrower than the view it stays centred that way; otherwise its edges may
+// come in no further than a third of the screen.
+function clampCam() {
+  const el = document.getElementById('ccboard');
+  if (!el || !st.model) return;
+  const b = bounds(st.model.board), W = el.clientWidth, H = el.clientHeight, c = st.cam;
+  const fit = (lo, hi, view, pos) => {
+    const a = lo * TS * c.s, z = hi * TS * c.s, size = z - a;
+    if (size <= view) return (view - size) / 2 - a;
+    return Math.min(view / 3 - a, Math.max(view - view / 3 - z, pos));
+  };
+  c.x = fit(b.x0, b.x1, W, c.x);
+  c.y = fit(b.y0, b.y1, H, c.y);
+}
 function applyCam(anim) {
   const w = document.getElementById('ccworld');
   if (!w) return;
+  clampCam();
   w.style.transition = anim && !reduce() ? 'transform .45s cubic-bezier(.3,.8,.3,1)' : 'none';
   w.style.transform = `translate(${st.cam.x}px, ${st.cam.y}px) scale(${st.cam.s})`;
 }
@@ -253,6 +268,12 @@ function setupGestures() {
     if (!pts.has(e.pointerId)) return;
     pts.delete(e.pointerId);
     if (pts.size < 2) pinch = null;
+    if (pts.size === 1 && start) {
+      // one finger still down after a pinch: keep dragging from here, not from where the pinch began
+      const [x, y] = [...pts.values()][0];
+      start = { ...start, x, y, cx: st.cam.x, cy: st.cam.y };
+      return;
+    }
     if (!pts.size && start) {
       const t = start.target;
       if (moved <= 6) tapBoard(e, t);
@@ -335,7 +356,17 @@ function meepleEl(m, i, extra = '') {
 function renderMeeples() {
   const box = document.getElementById('ccmeeps');
   if (!box) return;
-  box.innerHTML = st.model.meeples.map((m, i) => meepleEl(m, i)).join('') + draftMeeps();
+  const pv = preview();
+  const gone = new Set(pv.flatMap((x) => x.reg.meeples.map((m) => m.k + '|' + m.f)));
+  let h = st.model.meeples.map((m, i) => (gone.has(m.k + '|' + m.f) ? '' : meepleEl(m, i))).join('');
+  // the points, shown where the meeples stood
+  for (const x of pv) {
+    // on the new tile's part of it when there is one (that is where the view is), else where the meeple stood
+    const own = x.reg.parts.find((q) => q[0] === st.draft.k), m = x.reg.meeples[0];
+    const [ax, ay] = own && x.reg.type !== 'cloister' ? anchorOf(own[0], own[1], x.board) : anchorOf(m.k, m.f, x.board);
+    h += `<div class="cc-pts still" style="left:${ax}px;top:${ay}px;--c:${x.who.length ? seatCol(x.who[0]) : '#fff'}">+${x.pts}</div>`;
+  }
+  box.innerHTML = h + draftMeeps();
 }
 // Where a meeple could go on the tile just placed (none if you have none left).
 // What the tile finishes scores first and its meeples come home, so those count too (house rule).
@@ -346,6 +377,14 @@ function claimOpts() {
   return E.placeOptions(st.pub, st.pub.current, x, y, d.r, st.pub.turn);
 }
 const claimSpots = () => claimOpts().spots;
+// What the tile just placed finishes, with its meeples: scored on the spot, undone if the tile is picked up.
+function preview() {
+  const d = st.draft;
+  if (!d || d.stage !== 'meeple') return [];
+  const t = st.pub.current.split('#');
+  const p2 = { ...st.pub, board: { ...st.pub.board, [d.k]: { t: t[0], c: +t[1], r: d.r } } };
+  return E.finished(p2, d.k).filter((reg) => reg.meeples.length).map((reg) => ({ reg, who: E.owners(reg.meeples), pts: E.value(reg), board: p2.board }));
+}
 function draftMeeps() {
   const d = st.draft;
   if (!d) return '';
@@ -377,6 +416,9 @@ function renderDraft() {
   const sv = document.getElementById('ccover');
   sv?.querySelector('.claim')?.remove();
   const d = st.draft;
+  sv?.querySelector('.pv')?.remove();
+  const pv = preview();
+  if (sv && pv.length) sv.insertAdjacentHTML('beforeend', `<g class="pv">${pv.map((x, i) => regionGlow(x.reg, seatCol(x.who[0]), x.board, false, 'pv' + i)).join('')}</g>`);
   if (sv && d && d.stage === 'meeple' && d.f != null) {
     const t = st.pub.current.split('#');
     const board = { ...st.pub.board, [d.k]: { t: t[0], c: +t[1], r: d.r } };
@@ -411,11 +453,14 @@ function renderSeats() {
   box.classList.toggle('many', n > 3);
   const cur = tileAt(st.shown);
   box.innerHTML = st.pub.seats.map((s, i) => {
-    const left = E.supply(st.model, i);
+    const pv = preview();
+    const gain = pv.filter((x) => x.who.includes(i)).reduce((a, x) => a + x.pts, 0);
+    const back = pv.reduce((a, x) => a + x.reg.meeples.filter((m) => m.seat === i).length, 0);
+    const left = E.supply(st.model, i) + back;
     const figs = [...Array(left)].map(() => `<i>${meepleImg(s.color, 'front', n > 4 ? 8 : n > 3 ? 9.5 : n > 2 ? 12 : 14)}</i>`).join('');
     const turn = cur && cur.seat === i && st.pub.phase === 'place';
     return `<div class="cc-seat${turn ? ' turn' : ''}${st.pub.result?.winners?.includes(i) && st.shown === st.pub.seq ? ' won' : ''}" style="--c:${COL[s.color]}" data-seat="${i}">
-      <div class="nm">${esc(s.name)}</div><div class="sc" data-score="${i}">${st.model.scores[i]}</div><div class="figs">${figs}</div></div>`;
+      <div class="nm">${esc(s.name)}</div><div class="sc${gain ? ' up' : ''}" data-score="${i}">${st.model.scores[i] + gain}</div><div class="figs">${figs}</div></div>`;
   }).join('');
 }
 function renderDock() {
@@ -472,9 +517,9 @@ function renderFoot() {
   a.innerHTML = acts;
   const go = document.getElementById('ccgo'), pk = document.getElementById('ccpick'), pl = document.getElementById('ccplace'), bk = document.getElementById('ccback');
   if (go) go.onclick = confirmMove;
-  if (pk) pk.onclick = () => { st.draft = null; renderDraft(); renderFoot(); renderDock(); };
+  if (pk) pk.onclick = () => { st.draft = null; renderDraft(); renderFoot(); renderDock(); renderSeats(); };
   if (pl) pl.onclick = placeTile;
-  if (bk) bk.onclick = () => { st.draft.stage = 'tile'; st.draft.f = null; if (st.camBack) { st.cam = st.camBack; st.camBack = null; applyCam(true); } renderDraft(); renderFoot(); renderDock(); };
+  if (bk) bk.onclick = () => { st.draft.stage = 'tile'; st.draft.f = null; if (st.camBack) { st.cam = st.camBack; st.camBack = null; applyCam(true); } renderDraft(); renderFoot(); renderDock(); renderSeats(); };
 }
 
 // ================================================================ highlight what a meeple holds
@@ -552,7 +597,7 @@ function placeTile() {
   d.f = null;
   st.camBack = { ...st.cam };
   zoomTo(d.k);
-  renderDraft(); renderFoot(); renderDock();
+  renderDraft(); renderFoot(); renderDock(); renderSeats();
 }
 function zoomTo(k) {
   const el = document.getElementById('ccboard');
@@ -565,10 +610,12 @@ async function confirmMove() {
   if (!st.draft || st.sending) return;
   const d = st.draft, [x, y] = E.unkey(d.k);
   st.sending = true;
+  // set before sending: the table's update can arrive before the reply does
+  st.mineSent = { k: d.k };
+  st.ownShown = preview().length ? d.k : null;
   renderFoot();
   try {
     await call('act', { gameId: st.id, seq: st.pub.seq, cmd: { x, y, r: d.r, f: d.f } });
-    st.mineSent = { k: d.k };
     // the update arrives through the subscription; fetch it too in case it is slow
     const { data } = await C.sb.from('carc_games').select('*').eq('id', st.id).single();
     if (data && data.version > st.row.version) { st.row = data; st.pub = data.pub; }
@@ -578,6 +625,8 @@ async function confirmMove() {
     play();
   } catch (e) {
     st.sending = false;
+    st.mineSent = null;
+    st.ownShown = null;
     C.toast(e.message);
     renderFoot();
   }
@@ -625,7 +674,8 @@ async function showEvent(e) {
     renderMeeples();
     if (e.meeple && !fast()) { const el = document.querySelector(`.cc-m[data-mi="${st.model.meeples.length - 1}"]`); el?.animate([{ transform: 'translate(-50%,-140%) scale(1.3)', opacity: 0 }, { transform: 'translate(-50%,-85%) scale(1)', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.3,1.5,.5,1)' }); await sleep(380); }
   }
-  for (const s of e.scored || []) await scoreFx(s, e.t === 'final');
+  if (!(e.t === 'place' && st.ownShown === e.k)) for (const s of e.scored || []) await scoreFx(s, e.t === 'final');
+  st.ownShown = null;
   st.model = next;
   renderAll();
   if (e.t === 'place' && !fast()) await sleep(mySeats().includes(e.seat) ? 150 : 350);

@@ -53,6 +53,8 @@ html:has(.cc-lobby) , body.incarc:has(.cc-lobby) { background: #f3ead6; }
 .cc-rot { position: absolute; transform: translate(-50%, -50%); width: 30px; height: 30px; border-radius: 50%; border: 0; display: grid; place-items: center; color: #3a2a12; background: radial-gradient(circle at 35% 30%, #fff3c4, #e8b84a); box-shadow: 0 3px 8px rgba(0,0,0,.5), 0 0 0 2px #fff6dc; z-index: 6; padding: 0; }
 .cc-rot svg { width: 18px; height: 18px; }
 .cc-pts { position: absolute; z-index: 8; font-family: Oswald, sans-serif; font-weight: 700; font-size: 30px; color: #fff; -webkit-text-stroke: 1.5px var(--c); paint-order: stroke; text-shadow: 0 3px 8px rgba(0,0,0,.6), 0 0 12px var(--c); pointer-events: none; white-space: nowrap; }
+.cc-pts.still { transform: translate(-50%, -120%); font-size: 26px; }
+.cc-seat .sc.up { color: #fff; text-shadow: 0 0 8px var(--c), 0 2px 4px rgba(0,0,0,.5); }
 .cc-fly { position: fixed; z-index: 60; pointer-events: none; line-height: 0; }
 .cc-cap { position: absolute; left: 10px; right: 10px; top: 10px; z-index: 6; padding: 9px 12px; border-radius: 12px; background: rgba(32,24,14,.94); box-shadow: 0 6px 18px rgba(0,0,0,.45), inset 0 0 0 1px rgba(255,236,190,.18); font-size: 15px; color: #f6ead0; }
 .cc-cap small { display: block; margin-top: 2px; font-size: 13px; color: #d6c4a0; }
