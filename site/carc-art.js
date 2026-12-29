@@ -571,6 +571,7 @@ function river(line, R, u, out, end) {
     else bk += tuft(x, y + 0.6, R, 1 + R() * 0.5, R() < 0.5 ? '#3f6a2a' : '#5b8a36');
   }
   out.push(bk);
+  river.poly = poly;
   if (end === 'spring') {
     const [x, y] = line[line.length - 1];
     out.push(`<circle cx="${x + 1}" cy="${y + 1.5}" r="10" fill="#1a1208" opacity=".3" filter="url(#${u}soft)"/><circle cx="${x}" cy="${y}" r="9.4" fill="#8a7a52"/><circle cx="${x}" cy="${y}" r="7.6" fill="#9cc9e6"/><circle cx="${x}" cy="${y + 0.5}" r="5.2" fill="#5f9fcf"/><circle cx="${x + 0.3}" cy="${y + 0.8}" r="3" fill="#3f78b0"/><circle cx="${x - 1.4}" cy="${y - 1.6}" r="2.2" fill="#a8d6ec" opacity=".8"/>`);
@@ -592,17 +593,35 @@ function river(line, R, u, out, end) {
     out.push(`<g transform="translate(${x + 4} ${y - 3}) rotate(-18)"><ellipse cx=".6" cy="1" rx="4.4" ry="1.5" fill="#1a1208" opacity=".3"/><path d="M-4,0 Q0,2.4 4,0 L3.2,-1.2 H-3.2Z" fill="#8a5a32" stroke="#4a2e16" stroke-width=".3"/><path d="M-2,-.8 l-3,-1.4 M2,-.8 l3,-1.4" stroke="#6b4226" stroke-width=".35"/></g>`);
   }
 }
-// A small stone bridge carrying a road over the river at k (a point on the road with its direction).
-function bridge(k, u) {
-  const { p, t, n } = k;
-  const at = (a, b) => [p[0] + t[0] * a + n[0] * b, p[1] + t[1] * a + n[1] * b];
-  const deck = [at(-11, -4.6), at(11, -4.6), at(11, 4.6), at(-11, 4.6)];
-  let o = `<path d="${PZ(deck)}" fill="#1a1208" opacity=".35" filter="url(#${u}soft)" transform="translate(.8 1.4)"/>`;
-  o += `<path d="${PZ(deck)}" fill="#c9b891" stroke="#6f604a" stroke-width=".4"/>`;
-  for (let a = -10; a < 11; a += 1.6) o += `<path d="${P([at(a, -3.6), at(a, 3.6)])}" stroke="#a8977a" stroke-width=".25"/>`;
-  for (const sg of [-1, 1]) {
-    const wall = [at(-11.4, sg * 4.6), at(11.4, sg * 4.6), at(11.4, sg * 3.4), at(-11.4, sg * 3.4)];
-    o += `<path d="${PZ(wall.map(([x, y]) => [x, y + 1]))}" fill="#a8977a"/><path d="${PZ(wall)}" fill="#ece2c8" stroke="#6f604a" stroke-width=".3"/>`;
+// A stone bridge fitted to where a road crosses the river: it starts on one bank and ends on the other, runs
+// straight between them at the road's own angle and width, humps a little in the middle, has stone ends on
+// both banks and throws a shadow on the water.
+function bridge(line, water, u) {
+  const inside = line.map((p) => inPoly(p, water));
+  const first = inside.indexOf(true), last = inside.lastIndexOf(true);
+  if (first < 0) return '';
+  const a0 = line[Math.max(0, first - 1)], b0 = line[Math.min(line.length - 1, last + 1)];
+  const len = Math.hypot(b0[0] - a0[0], b0[1] - a0[1]) || 1, t = [(b0[0] - a0[0]) / len, (b0[1] - a0[1]) / len], n = [-t[1], t[0]];
+  const ext = 2.4, A = [a0[0] - t[0] * ext, a0[1] - t[1] * ext], B = [b0[0] + t[0] * ext, b0[1] + t[1] * ext];
+  const L2 = len + 2 * ext, W = 4.7;
+  const at = (s, w) => [A[0] + t[0] * s + n[0] * w, A[1] + t[1] * s + n[1] * w];
+  // the hump: sides bow out a touch in the middle, so the deck reads as an arch seen from above
+  const side = (w, k) => [...Array(13)].map((_, i) => { const s2 = (i / 12) * L2; return at(s2, w + k * Math.sin((i / 12) * Math.PI)); });
+  const left = side(W, 0.7), right = side(-W, -0.7);
+  const deck = [...left, ...[...right].reverse()];
+  let o = `<path d="${PZ(deck.map(([x, y]) => [x + 1.4, y + 2.2]))}" fill="#1c3a52" opacity=".4" filter="url(#${u}soft)"/>`;
+  // stone ends on the banks
+  // wing walls that flare out onto each bank
+  for (const [s0, d] of [[0, -1], [L2, 1]]) { const q = [at(s0 - d * 0.6, W + 0.4), at(s0 + d * 2.2, W + 2.2), at(s0 + d * 2.2, -W - 2.2), at(s0 - d * 0.6, -W - 0.4)]; o += `<path d="${PZ(q)}" fill="#9a8a6d" stroke="#6f604a" stroke-width=".3"/>`; }
+  o += `<path d="${PZ(deck)}" fill="#cdbd98" stroke="#6f604a" stroke-width=".4"/>`;
+  // the crown of the arch catches the light
+  o += `<path d="${PZ([...side(W * 0.55, 0.3).slice(3, 10), ...side(-W * 0.55, -0.3).slice(3, 10).reverse()])}" fill="#e3d5b2" opacity=".7"/>`;
+  for (let s2 = 1.2; s2 < L2 - 0.6; s2 += 1.5) o += `<path d="${P([at(s2, -W + 1.1), at(s2, W - 1.1)])}" stroke="#a8977a" stroke-width=".22"/>`;
+  // parapet walls along both sides, standing up off the deck
+  for (const [pts, sg] of [[left, 1], [right, -1]]) {
+    const inner = pts.map((p) => [p[0] - n[0] * sg * 1.1, p[1] - n[1] * sg * 1.1]);
+    const wall = [...pts, ...[...inner].reverse()];
+    o += `<path d="${PZ(wall.map(([x, y]) => [x, y + 1.1]))}" fill="#8f7f63"/><path d="${PZ(wall)}" fill="#efe5cc" stroke="#6f604a" stroke-width=".3"/>`;
   }
   return o;
 }
@@ -637,7 +656,7 @@ export function tileSVG(id, r = 0, copy = 0) {
   const gates = [];
   const lines = roads.map(([a, b]) => {
     if (b !== 'c') return roadLine(a, b, R, undefined, cities.length > 0);
-    if (T.cloister) return roadLine(a, b, R, [[abbeyX, abbeyY - 14], [abbeyX + 27, abbeyY - 1], [abbeyX, abbeyY + 1], [abbeyX - 27, abbeyY - 1]][a]);
+    if (T.cloister) return roadLine(a, b, R, [[abbeyX, abbeyY - 14], [abbeyX + 27, abbeyY - 1], [abbeyX, abbeyY + 1], [Math.max(abbeyX - 27, 19), abbeyY + 1]][a]);
     if (gateRoad) {
       const A = MID[a];
       let g = [50, 50];
@@ -696,14 +715,11 @@ export function tileSVG(id, r = 0, copy = 0) {
   if (open && R() < 0.55) { const p = placeThing(5, 1); if (p) { const n = 2 + Math.floor(R() * 3); for (let i = 0; i < n; i++) { const q = [p[0] + (R() - 0.5) * 9, p[1] + (R() - 0.5) * 7]; if (!nearRoad(q, 8)) greens.push([q[1], sheep(q[0], q[1], R, u)]); } } }
 
   _geo = { walls: cities.map((c) => c.walls), roads: lines, cities, rivers: rlines };
-  rlines.forEach((l, i) => river(l, R, u, out, rivers[i][1] === 'c' ? (T.lake ? 'lake' : 'spring') : null));
+  const waters = rlines.map((l, i) => { river(l, R, u, out, rivers[i][1] === 'c' ? (T.lake ? 'lake' : 'spring') : null); return river.poly; });
   lines.forEach((l, i) => road(l, R, u, out, roads[i][1] !== 'c'));
-  // a stone bridge wherever a road crosses the river
-  for (const l of lines) for (const rl of rlines) {
-    let best = null, bd = 1e9;
-    for (const k of walk(l, 0.8)) { const d = lineDist(k.p, rl); if (d < bd) { bd = d; best = k; } }
-    if (best && bd < 3) out.push(bridge(best, u));
-  }
+  // a stone bridge wherever a road crosses the river, fitted to that crossing
+  for (const l of lines) for (const w of waters) out.push(bridge(l, w, u));
+
   greens.sort((a, b) => a[0] - b[0]);
   out.push(...greens.map((g) => g[1]));
   if (hub) hamlet(R, u, out, hubAt[0], hubAt[1]);
