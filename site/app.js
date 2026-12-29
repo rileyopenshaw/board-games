@@ -1888,7 +1888,7 @@ function maybeDoom(v) {
     ov.innerHTML = `<div class="doomsmoke"></div><div class="doombox">
       <div class="doomkick">${you ? 'Your platoon' : esc(SIDE_LABEL[side])}</div>
       <div class="doomtitle">Beyond all hope</div>
-      <p>${you ? 'You can never play a Rifleman card again, so you can take no more ground.' : `${esc(SIDE_LABEL[side])} can never play a Rifleman card again and can take no more ground.`} ${you ? 'You now count' : 'They now count'} as pinned. If both sides end up pinned, objective points decide it.</p>
+      <p>${you ? 'You can never reach your objective points: your Riflemen can no longer take or reach enough ground.' : `${esc(SIDE_LABEL[side])} can never reach its objective points: its Riflemen can no longer take or reach enough ground.`} ${you ? 'You now count' : 'They now count'} as pinned. Fall behind on points and the battle is lost. If both sides end up pinned, objective points decide it.</p>
       <span class="doomhint">Tap to continue</span></div>`;
     document.body.appendChild(ov);
     const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 400); };

@@ -278,14 +278,10 @@ export function isPinned(state, side) {
   return !Object.values(state.units).some((u) => u.side === side && u.type === 'Rifleman' && u.tile);
 }
 
-// Beyond All Hope: a side whose objective is to control points counts as pinned once it can never
-// take another tile, which is when no Rifleman card can ever be played again. A card can be played
-// again if it is in hand, deck, discard pile or play area, or if it sits in supply and a leader that
-// can itself still be played could bolster it back (Platoon Sergeant and Platoon Guide bolster any
-// card, a Squad Leader only its own squad). Removed cards never come back.
-export function beyondHope(state, side) {
-  const o = state.objectives[side];
-  if (!o || o.type !== 'control') return false;
+// Cards a side could still play some day: those in hand, deck, discard pile or play area, plus
+// those in supply that a leader who can itself still be played could bolster back (Platoon Sergeant
+// and Platoon Guide bolster any card, a Squad Leader only its own squad). Removed cards never return.
+function playableCards(state, side) {
   const P = state.players[side], C = state.cards;
   const live = new Set([...P.hand, ...P.deck, ...P.discard, ...P.play]);
   let grew = true;
@@ -300,10 +296,50 @@ export function beyondHope(state, side) {
       }
     }
   }
-  return ![...live].some((id) => C[id].type === 'Rifleman');
+  return live;
 }
+
+// Beyond All Hope: a side whose objective is to control points can never reach its target. That is
+// certain in two cases:
+// 1. No Rifleman card can ever be played again, so it can never take another tile.
+// 2. No Scout card can ever be played again, so the tiles it has scouted are all it will ever have
+//    (Riflemen, guided or not, only move onto scouted tiles, and scouted tiles never lose the mark).
+//    If the objectives its playable Riflemen could ever walk to add up to less than its target, it
+//    can never get there. (On the radio scenario the US can keep raising a radio tile it can reach,
+//    so then there is no ceiling.)
+export function beyondHope(state, side) {
+  const o = state.objectives[side];
+  if (!o || o.type !== 'control') return false;
+  const C = state.cards, live = playableCards(state, side);
+  const has = (pred) => [...live].some((id) => pred(C[id]));
+  if (!has((c) => c.type === 'Rifleman')) return true;
+  if (has((c) => c.type === 'Scout')) return false;
+  const m = tileMap(state);
+  const mine = (t) => state.control[t] && state.control[t][side];
+  const seen = new Set();
+  const queue = [];
+  for (const u of Object.values(state.units)) {
+    if (u.side !== side || u.type !== 'Rifleman') continue;
+    if (!has((c) => c.type === 'Rifleman' && c.squad === u.squad)) continue;
+    const t = effectiveTile(state, u);
+    if (t && !seen.has(t)) { seen.add(t); queue.push(t); }
+  }
+  while (queue.length) {
+    const t = queue.shift();
+    for (const n of Object.keys(m)) {
+      if (seen.has(n) || !mine(n) || distance(m[t], m[n]) !== 1) continue;
+      seen.add(n); queue.push(n);
+    }
+  }
+  if (side === 'US' && state.radio && seen.has(state.radio)) return false;
+  const most = [...seen].reduce((a, t) => a + (m[t].obj || 0), 0);
+  return most < o.points;
+}
+// Nobody is beyond all hope in the middle of their own turn: until they end it, they can still take
+// back what they just did.
+const hopeless = (state, side) => !(state.phase === 'turn' && state.active === side) && beyondHope(state, side);
 // Pinned for the purpose of winning: no Riflemen on the board, or beyond all hope.
-const outOfIt = (state, side) => isPinned(state, side) || beyondHope(state, side);
+const outOfIt = (state, side) => isPinned(state, side) || hopeless(state, side);
 
 export function spawnTile(state, unit) {
   for (const s of state.spawns) {
@@ -512,6 +548,7 @@ function endTurn(state, side, rng) {
   state.turnsTaken += 1;
   if (state.turnsTaken >= 2) startRound(state, rng);
   else state.active = other(side);
+  checkVictory(state); // a side can go beyond all hope only once its turn is over
 }
 
 function checkVictory(state) {
@@ -525,9 +562,9 @@ function checkVictory(state) {
   // Say so once when a side goes beyond all hope, even if the battle carries on.
   state.hopeless = state.hopeless || {};
   for (const side of SIDES) {
-    if (!state.hopeless[side] && !isPinned(state, side) && beyondHope(state, side)) {
+    if (!state.hopeless[side] && !isPinned(state, side) && hopeless(state, side)) {
       state.hopeless[side] = true;
-      log(state, side, `${SIDE_NAME[side]} is beyond all hope: no Rifleman card can ever be played again, so ${SIDE_NAME[side]} can take no more objectives and counts as pinned.`);
+      log(state, side, `${SIDE_NAME[side]} is beyond all hope: ${SIDE_NAME[side]} can never reach its objective points and counts as pinned.`);
     }
   }
   const winners = SIDES.filter((s) => results[s]);
@@ -535,7 +572,7 @@ function checkVictory(state) {
     const s = winners[0];
     const o = state.objectives[s];
     return finish(state, s, o.type === 'control' ? `${SIDE_NAME[s]} controls ${objectivePoints(state, s)} objective points.`
-      : isPinned(state, other(s)) ? `${SIDE_NAME[other(s)]} has no Riflemen on the board.` : `${SIDE_NAME[other(s)]} is beyond all hope: no Rifleman card can ever be played again.`);
+      : isPinned(state, other(s)) ? `${SIDE_NAME[other(s)]} has no Riflemen on the board.` : `${SIDE_NAME[other(s)]} is beyond all hope: it can never reach its objective points.`);
   }
   if (winners.length === 2) {
     return bothPinnedWinner(state, 'Both sides met their objective at once.');
@@ -545,7 +582,7 @@ function checkVictory(state) {
   // points, the only way it could win (both sides pinned, more points) is gone: the battle is over.
   for (const s of SIDES) {
     const o = other(s);
-    if (beyondHope(state, s) && !outOfIt(state, o) && objectivePoints(state, s) < objectivePoints(state, o)) {
+    if (hopeless(state, s) && !outOfIt(state, o) && objectivePoints(state, s) < objectivePoints(state, o)) {
       return finish(state, o, `${SIDE_NAME[s]} is beyond all hope and behind on points (${SIDE_NAME[o]} ${objectivePoints(state, o)}, ${SIDE_NAME[s]} ${objectivePoints(state, s)}), so it can no longer win.`);
     }
   }
