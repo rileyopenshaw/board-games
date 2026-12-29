@@ -1,0 +1,755 @@
+// Carcassonne: lobby and table. Rules live in carc-engine.js; the server is the carc function; tile art and
+// the shapes of every feature come from carc-art.js. Each move goes to the server once it is confirmed; the
+// table then plays the log forward, so everyone (and anyone catching up) sees each tile land and score.
+import * as E from './carc-engine.js';
+import { tileInfo, meepleSVG } from './carc-art.js';
+import { heroSVG } from './carc-hero.js';
+import { CARC_DEV_FUNCTION } from './config.js';
+
+let C = null; // { sb, player, $app, esc, toast, openSheet, closeSheet, confirmSheet, IS_DEV }
+let st = null; // the open game
+let lobbyCh = null;
+const esc = (s) => C.esc(s);
+const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
+const reduce = () => window.matchMedia('(prefers-reduced-motion: reduce)').matches;
+const TS = 100; // a tile is 100 world units, the same units its art is drawn in
+const COL = { red: '#d8392b', blue: '#2c6fd6', green: '#3a9b3e', yellow: '#f1c21b', black: '#3a3a3e' };
+const KIND_NAME = { city: 'city', road: 'road', field: 'farm', cloister: 'cloister' };
+
+async function call(op, body = {}) {
+  const fn = C.IS_DEV ? CARC_DEV_FUNCTION || 'carc-dev' : 'carc';
+  const { data, error } = await C.sb.functions.invoke(fn, { body: { op, ...body, player: C.player.id } });
+  if (error) {
+    let msg = error.message;
+    try { const j = await error.context.json(); msg = j.error || msg; } catch {}
+    throw new Error(msg);
+  }
+  if (data?.error) throw new Error(data.error);
+  return data;
+}
+
+export function carcCleanup() {
+  if (lobbyCh) { C.sb.removeChannel(lobbyCh); lobbyCh = null; }
+  if (st) { st.dead = true; if (st.ch) C.sb.removeChannel(st.ch); st = null; }
+  document.body.classList.remove('incarc');
+  document.querySelectorAll('.cc-intro, .cc-results').forEach((e) => e.remove());
+}
+window.carcBusy = () => !!(st && (st.busy || st.draft || st.sending));
+
+// ================================================================ tile pictures
+// Each tile (kind, turn, copy) is painted once to a bitmap, so a full board pans smoothly on a phone.
+const imgs = new Map();
+const queue = [];
+let painting = 0;
+const ART_V = 'v1'; // bump when the tile art changes, so saved pictures are redrawn
+const store = (() => { try { return 'caches' in window ? caches.open('carc-tiles-' + ART_V) : null; } catch { return null; } })();
+function tileImg(t, r, c) {
+  const k = `${t}:${r}:${c}`;
+  const v = imgs.get(k);
+  if (typeof v === 'string' && v !== 'pending') return v;
+  if (!v) { imgs.set(k, 'pending'); queue.unshift([k, t, r, c]); setTimeout(paintNext, 0); }
+  return null;
+}
+function paintNext() {
+  while (painting < 4 && queue.length) paintOne(queue.shift());
+}
+async function paintOne([k, t, r, c]) {
+  painting++;
+  const done = (src) => {
+    imgs.set(k, src);
+    painting--;
+    document.querySelectorAll(`img[data-tk="${k}"]`).forEach((e) => { e.src = src; e.classList.add('ok', 'art'); });
+    paintNext();
+  };
+  const req = `/carc-tile/${ART_V}/${k}.png`;
+  try {
+    const cache = store && (await store);
+    const hit = cache && (await cache.match(req));
+    if (hit) { done(URL.createObjectURL(await hit.blob())); return; }
+  } catch {}
+  const info = tileInfo(t, r, c);
+  const svg = `<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="256" height="256">${info.svg}</svg>`;
+  const url = URL.createObjectURL(new Blob([svg], { type: 'image/svg+xml' }));
+  const im = new Image();
+  im.onload = () => {
+    try {
+      const cv = document.createElement('canvas');
+      cv.width = cv.height = 256;
+      cv.getContext('2d').drawImage(im, 0, 0, 256, 256);
+      cv.toBlob(async (b) => {
+        URL.revokeObjectURL(url);
+        if (!b) { done(url); return; }
+        done(URL.createObjectURL(b));
+        try { const cache = store && (await store); if (cache) await cache.put(req, new Response(b, { headers: { 'Content-Type': 'image/png' } })); } catch {}
+      }, 'image/png');
+    } catch { done(url); }
+  };
+  im.onerror = () => done(url);
+  im.src = url;
+}
+// A quick sketch of a tile (field, city, road, river) shown until its painting is ready.
+const sketches = new Map();
+function sketch(t, r) {
+  const k = t + ':' + r;
+  if (sketches.has(k)) return sketches.get(k);
+  const ek = [0, 1, 2, 3].map((e) => E.edgeKindAt(t, r, e));
+  const mid = [[50, 0], [100, 50], [50, 100], [0, 50]], cor = [[[0, 0], [100, 0]], [[100, 0], [100, 100]], [[100, 100], [0, 100]], [[0, 100], [0, 0]]];
+  let g = '<rect width="100" height="100" fill="#7aa548"/>';
+  ek.forEach((k2, e) => {
+    if (k2 === 'C') g += `<path d="M${cor[e][0]}L${cor[e][1]}L50,50Z" fill="#cdb488"/>`;
+    if (k2 === 'R') g += `<path d="M${mid[e]}L50,50" stroke="#a07a4a" stroke-width="9"/>`;
+    if (k2 === 'V') g += `<path d="M${mid[e]}L50,50" stroke="#4f91bc" stroke-width="10"/>`;
+  });
+  if (E.TILES[t].cloister) g += '<rect x="38" y="36" width="24" height="22" fill="#e9d6ae"/><path d="M36,36h28l-4,-8h-20z" fill="#b8532f"/>';
+  const url = 'data:image/svg+xml,' + encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100" width="64" height="64">${g}</svg>`);
+  sketches.set(k, url);
+  return url;
+}
+const imgTag = (t, r, c, cls = '', style = '') => {
+  const k = `${t}:${r}:${c}`, src = tileImg(t, r, c);
+  return `<img class="ctile ${cls} ok${src ? ' art' : ''}" data-tk="${k}" src="${src || sketch(t, r)}" style="${style}" alt="" draggable="false">`;
+};
+
+// ================================================================ the table as it stood at a point in the log
+function modelAt(pub, seq) {
+  const startK = Object.keys(pub.board).find((k) => pub.board[k].n === 0);
+  const full = pub.log.length && pub.log[0].n === 1;
+  if (!full) return { board: pub.board, meeples: pub.meeples, scores: [...pub.scores], seq: pub.seq };
+  const m = { board: { [startK]: pub.board[startK] }, meeples: [], scores: pub.seats.map(() => 0), seq: 0 };
+  for (const e of pub.log) { if (e.n > seq) break; applyEv(m, e); }
+  return m;
+}
+function applyEv(m, e) {
+  m.seq = e.n;
+  if (e.t === 'place') {
+    const [t, c] = e.tile.split('#');
+    m.board = { ...m.board, [e.k]: { t, c: +c, r: e.r } };
+    if (e.meeple) m.meeples = [...m.meeples, e.meeple];
+  }
+  if (e.t === 'place' || e.t === 'final') {
+    for (const s of e.scored || []) {
+      for (const w of s.who) m.scores[w] += s.pts;
+      if (e.t === 'place') m.meeples = m.meeples.filter((x) => !s.back.some((b) => b.k === x.k && b.f === x.f));
+    }
+    if (e.t === 'final') m.meeples = m.meeples.filter((x) => { const t = m.board[x.k]; return E.featsAt(t.t, t.r)[x.f].type === 'field'; });
+  }
+}
+// The next tile to be placed at the shown moment.
+function tileAt(seq) {
+  const nx = st.pub.log.find((e) => e.n > seq && e.t === 'place');
+  if (nx) return { tile: nx.tile, seat: nx.seat };
+  if (st.pub.phase === 'place' && seq >= st.pub.seq) return { tile: st.pub.current, seat: st.pub.turn };
+  return null;
+}
+const seatName = (s) => st.pub.seats[s]?.name ?? 'Someone';
+const seatCol = (s) => COL[st.pub.seats[s]?.color] || '#888';
+const mySeats = () => st.pub.seats.map((x, i) => (x.pid === C.player.id ? i : -1)).filter((i) => i >= 0);
+const idle = () => st && !st.busy && !st.sending && st.shown === st.pub.seq;
+const myTurn = () => idle() && st.pub.phase === 'place' && mySeats().includes(st.pub.turn);
+
+// ================================================================ open a game
+export async function carcGame(ctx, id) {
+  C = ctx;
+  document.body.classList.add('incarc');
+  C.$app.innerHTML = `<div class="carc"><div class="cc-load">Laying out the land…</div></div>`;
+  const { data: row } = await C.sb.from('carc_games').select('*').eq('id', id).maybeSingle();
+  if (!row) { C.$app.innerHTML = `<div class="carc"><div class="cc-load">That game was not found. <a href="#carcassonne">Back to the lobby</a></div></div>`; return; }
+  if (row.status === 'waiting' || row.status === 'cancelled') { location.hash = '#carcassonne'; return; }
+  st = { id, row, pub: row.pub, shown: 0, model: null, busy: false, draft: null, rot: 0, hl: null, cam: null };
+  const seen = Number(localStorage.getItem('carc-seen-' + id) || 0);
+  st.shown = row.test ? st.pub.seq : Math.min(Math.max(seen, 0), st.pub.seq);
+  if (!st.pub.log.length || st.pub.log[0].n !== 1) st.shown = st.pub.seq;
+  st.model = modelAt(st.pub, st.shown);
+  renderShell();
+  fitView(false);
+  renderAll();
+  st.ch = C.sb.channel('carc-' + id)
+    .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'carc_games', filter: `id=eq.${id}` }, (p) => {
+      if (!st || st.id !== id || !p.new.pub || p.new.version <= st.row.version) return;
+      st.row = p.new; st.pub = p.new.pub;
+      play();
+    })
+    .subscribe();
+  play();
+}
+
+function renderShell() {
+  C.$app.innerHTML = `<div class="carc">
+    <div class="cc-top"><a class="cc-back" href="#carcassonne" aria-label="Back to the lobby"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
+      <div class="cc-seats" id="ccseats"></div>
+      <button class="cc-menu" id="ccmenu" aria-label="Game menu"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button></div>
+    <div class="cc-board" id="ccboard">
+      <div class="cc-world" id="ccworld"><div class="cc-tiles" id="cctiles"></div><svg class="cc-over" id="ccover" width="1" height="1"></svg><div class="cc-meeps" id="ccmeeps"></div></div>
+      <div class="cc-cap" id="cccap" hidden></div>
+      <button class="cc-fit" id="ccfit" aria-label="Show the whole map"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+    </div>
+    <div class="cc-foot"><div class="cc-status" id="ccstatus"></div><div class="cc-acts" id="ccacts"></div>
+      <div class="cc-dock" id="ccdock"></div></div>
+  </div>`;
+  document.getElementById('ccmenu').onclick = openMenu;
+  document.getElementById('ccfit').onclick = () => fitView(true);
+  setupGestures();
+}
+
+// ================================================================ camera: pan and zoom
+function bounds(board) {
+  const ks = Object.keys(board).map(E.unkey);
+  const xs = ks.map((p) => p[0]), ys = ks.map((p) => p[1]);
+  return { x0: Math.min(...xs) - 1, x1: Math.max(...xs) + 2, y0: Math.min(...ys) - 1, y1: Math.max(...ys) + 2 };
+}
+function fitView(anim) {
+  const el = document.getElementById('ccboard');
+  if (!el) return;
+  const b = bounds(st.model.board), W = el.clientWidth, H = el.clientHeight;
+  const s = Math.min(1.6, Math.max(0.25, Math.min(W / ((b.x1 - b.x0) * TS), (H - 40) / ((b.y1 - b.y0) * TS))));
+  st.cam = { s, x: W / 2 - ((b.x0 + b.x1) / 2) * TS * s, y: (H - 20) / 2 - ((b.y0 + b.y1) / 2) * TS * s };
+  applyCam(anim);
+}
+function applyCam(anim) {
+  const w = document.getElementById('ccworld');
+  if (!w) return;
+  w.style.transition = anim && !reduce() ? 'transform .45s cubic-bezier(.3,.8,.3,1)' : 'none';
+  w.style.transform = `translate(${st.cam.x}px, ${st.cam.y}px) scale(${st.cam.s})`;
+}
+// Keep a cell in view (for a tile landing off screen).
+function showCell(k) {
+  const el = document.getElementById('ccboard');
+  const [x, y] = E.unkey(k), c = st.cam;
+  const px = c.x + (x + 0.5) * TS * c.s, py = c.y + (y + 0.5) * TS * c.s;
+  const m = 60;
+  if (px > m && px < el.clientWidth - m && py > m && py < el.clientHeight - m) return;
+  fitView(true);
+}
+function setupGestures() {
+  const el = document.getElementById('ccboard');
+  const pts = new Map();
+  let start = null, moved = 0, pinch = null;
+  el.addEventListener('pointerdown', (e) => {
+    if (e.target.closest('.cc-fit, .cc-cap')) return;
+    el.setPointerCapture(e.pointerId);
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    if (pts.size === 1) { start = { x: e.clientX, y: e.clientY, cx: st.cam.x, cy: st.cam.y, target: e.target }; moved = 0; }
+    if (pts.size === 2) { const [a, b] = [...pts.values()]; pinch = { d: Math.hypot(a[0] - b[0], a[1] - b[1]), s: st.cam.s, cx: st.cam.x, cy: st.cam.y, mx: (a[0] + b[0]) / 2, my: (a[1] + b[1]) / 2 }; moved = 99; }
+  });
+  el.addEventListener('pointermove', (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.set(e.pointerId, [e.clientX, e.clientY]);
+    const r = el.getBoundingClientRect();
+    if (pts.size >= 2 && pinch) {
+      const [a, b] = [...pts.values()];
+      const d = Math.hypot(a[0] - b[0], a[1] - b[1]);
+      const s = Math.min(3, Math.max(0.2, (pinch.s * d) / pinch.d));
+      const mx = (a[0] + b[0]) / 2 - r.left, my = (a[1] + b[1]) / 2 - r.top;
+      const wx = (pinch.mx - r.left - pinch.cx) / pinch.s, wy = (pinch.my - r.top - pinch.cy) / pinch.s;
+      st.cam = { s, x: mx - wx * s, y: my - wy * s };
+      applyCam(false);
+    } else if (start) {
+      const dx = e.clientX - start.x, dy = e.clientY - start.y;
+      moved = Math.max(moved, Math.hypot(dx, dy));
+      if (moved > 6) { st.cam.x = start.cx + dx; st.cam.y = start.cy + dy; applyCam(false); }
+    }
+  });
+  const up = (e) => {
+    if (!pts.has(e.pointerId)) return;
+    pts.delete(e.pointerId);
+    if (pts.size < 2) pinch = null;
+    if (!pts.size && start) {
+      const t = start.target;
+      if (moved <= 6) tapBoard(e, t);
+      start = null;
+    }
+  };
+  el.addEventListener('pointerup', up);
+  el.addEventListener('pointercancel', (e) => { pts.delete(e.pointerId); start = null; pinch = null; });
+  el.addEventListener('wheel', (e) => {
+    e.preventDefault();
+    const r = el.getBoundingClientRect(), mx = e.clientX - r.left, my = e.clientY - r.top;
+    const s = Math.min(3, Math.max(0.2, st.cam.s * Math.exp(-e.deltaY * 0.0015)));
+    const wx = (mx - st.cam.x) / st.cam.s, wy = (my - st.cam.y) / st.cam.s;
+    st.cam = { s, x: mx - wx * s, y: my - wy * s };
+    applyCam(false);
+  }, { passive: false });
+  window.addEventListener('resize', onResize);
+}
+function onResize() { if (st && document.getElementById('ccboard')) fitView(false); }
+function worldAt(e) {
+  const r = document.getElementById('ccboard').getBoundingClientRect();
+  return [(e.clientX - r.left - st.cam.x) / st.cam.s, (e.clientY - r.top - st.cam.y) / st.cam.s];
+}
+
+// ================================================================ taps
+function tapBoard(e, target) {
+  const mp = target.closest?.('[data-mi]');
+  if (mp && !target.closest('.ghost')) { highlightMeeple(+mp.dataset.mi); return; }
+  const gh = target.closest?.('.ghost');
+  if (gh && st.draft) { st.draft.f = st.draft.f === +gh.dataset.f ? null : +gh.dataset.f; renderDraft(); renderFoot(); return; }
+  if (target.closest?.('.cc-rot')) { rotateDraft(); return; }
+  const [wx, wy] = worldAt(e);
+  const k = E.key(Math.floor(wx / TS), Math.floor(wy / TS));
+  if (myTurn() && st.spots && st.spots[k]) {
+    if (st.draft && st.draft.k === k) { rotateDraft(); return; }
+    const rs = st.spots[k];
+    st.draft = { k, rs, r: rs.includes(st.rot) ? st.rot : rs[0], f: null };
+    clearHL();
+    renderDraft(); renderFoot(); renderDock();
+    return;
+  }
+  // a tap on a placed tile with meeples: show the first meeple's holding there
+  const onTile = st.model.meeples.findIndex((m) => m.k === k);
+  if (onTile >= 0 && !st.draft) { highlightMeeple(onTile); return; }
+  clearHL();
+}
+function rotateDraft() {
+  if (!st.draft) { st.rot = (st.rot + 1) % 4; renderDock(); return; }
+  const d = st.draft, i = d.rs.indexOf(d.r);
+  d.r = d.rs[(i + 1) % d.rs.length];
+  d.f = null;
+  st.rot = d.r;
+  renderDraft(); renderFoot(); renderDock();
+}
+
+// ================================================================ drawing
+function renderAll() {
+  renderTiles(); renderMeeples(); renderSeats(); renderDock(); renderSpots(); renderDraft(); renderFoot(); renderHL();
+}
+function renderTiles() {
+  const box = document.getElementById('cctiles');
+  if (!box) return;
+  const b = st.model.board;
+  box.innerHTML = Object.entries(b).map(([k, t]) => { const [x, y] = E.unkey(k); return imgTag(t.t, t.r, t.c, '', `left:${x * TS}px;top:${y * TS}px`); }).join('');
+}
+const anchorOf = (k, f, board = st.model.board) => { const t = board[k], [x, y] = E.unkey(k); const a = tileInfo(t.t, t.r, t.c).feats[f].anchor; return [x * TS + a[0], y * TS + a[1]]; };
+function meepleEl(m, i, extra = '') {
+  const t = st.model.board[m.k];
+  const lying = E.featsAt(t.t, t.r)[m.f].type === 'field';
+  const [x, y] = anchorOf(m.k, m.f);
+  return `<div class="cc-m${lying ? ' lie' : ''}${extra}" data-mi="${i}" style="left:${x}px;top:${y}px">${meepleSVG(st.pub.seats[m.seat].color, { size: lying ? 22 : 24, lying })}</div>`;
+}
+function renderMeeples() {
+  const box = document.getElementById('ccmeeps');
+  if (!box) return;
+  box.innerHTML = st.model.meeples.map((m, i) => meepleEl(m, i)).join('') + draftMeeps();
+}
+function draftMeeps() {
+  const d = st.draft;
+  if (!d) return '';
+  const [x, y] = E.unkey(d.k);
+  const t = st.pub.current.split('#');
+  const info = tileInfo(t[0], d.r, +t[1]);
+  let h = `<button class="cc-rot" style="left:${x * TS + 100}px;top:${y * TS}px" aria-label="Turn the tile"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>`;
+  if (d.rs.length < 2) h = '';
+  if (E.supply(st.model, st.pub.turn) < 1) return h;
+  const tmp = { ...st.pub, board: { ...st.pub.board, [d.k]: { t: t[0], c: +t[1], r: d.r } } };
+  const ok = E.meepleSpots(tmp, d.k);
+  const col = st.pub.seats[st.pub.turn].color;
+  for (const f of ok) {
+    const a = info.feats[f].anchor, lying = info.feats[f].type === 'field';
+    h += `<button class="cc-m ghost${lying ? ' lie' : ''}${d.f === f ? ' on' : ''}" data-f="${f}" style="left:${x * TS + a[0]}px;top:${y * TS + a[1]}px" aria-label="Put a meeple on the ${KIND_NAME[info.feats[f].type]}">${meepleSVG(col, { size: lying ? 22 : 24, lying })}</button>`;
+  }
+  return h;
+}
+function renderDraft() {
+  document.querySelectorAll('.cc-draftimg').forEach((e) => e.remove());
+  const box = document.getElementById('cctiles');
+  if (st.draft && box) {
+    const [x, y] = E.unkey(st.draft.k), t = st.pub.current.split('#');
+    box.insertAdjacentHTML('beforeend', imgTag(t[0], st.draft.r, +t[1], 'cc-draftimg', `left:${x * TS}px;top:${y * TS}px`));
+  }
+  renderMeeples();
+  renderSpots();
+}
+function renderSpots() {
+  const sv = document.getElementById('ccover');
+  if (!sv) return;
+  st.spots = myTurn() ? E.legalSpots(st.pub, st.pub.current.split('#')[0]) : null;
+  let s = '';
+  if (st.spots) for (const k of Object.keys(st.spots)) {
+    if (st.draft && st.draft.k === k) continue;
+    const [x, y] = E.unkey(k);
+    s += `<rect class="cc-spot" x="${x * TS + 4}" y="${y * TS + 4}" width="${TS - 8}" height="${TS - 8}" rx="6"/>`;
+  }
+  sv.querySelector('.spots')?.remove();
+  sv.insertAdjacentHTML('afterbegin', `<g class="spots">${s}</g>`);
+  if (st.draft) { const [x, y] = E.unkey(st.draft.k); sv.querySelector('.spots').insertAdjacentHTML('beforeend', `<rect class="cc-drafted" x="${x * TS}" y="${y * TS}" width="${TS}" height="${TS}"/>`); }
+}
+function renderSeats() {
+  const box = document.getElementById('ccseats');
+  if (!box) return;
+  const n = st.pub.seats.length;
+  box.classList.toggle('many', n > 3);
+  const cur = tileAt(st.shown);
+  box.innerHTML = st.pub.seats.map((s, i) => {
+    const left = E.supply(st.model, i);
+    const figs = [...Array(E.MEEPLES)].map((_, j) => `<i class="${j < left ? '' : 'gone'}">${meepleSVG(s.color, { size: n > 4 ? 7 : n > 3 ? 8.5 : n > 2 ? 11 : 13 })}</i>`).join('');
+    const turn = cur && cur.seat === i && st.pub.phase === 'place';
+    return `<div class="cc-seat${turn ? ' turn' : ''}${st.pub.result?.winners?.includes(i) && st.shown === st.pub.seq ? ' won' : ''}" style="--c:${COL[s.color]}" data-seat="${i}">
+      <div class="nm">${esc(s.name)}</div><div class="sc" data-score="${i}">${st.model.scores[i]}</div><div class="figs">${figs}</div></div>`;
+  }).join('');
+}
+function renderDock() {
+  const d = document.getElementById('ccdock');
+  if (!d) return;
+  const cur = tileAt(st.shown);
+  if (!cur || st.pub.phase === 'over' && st.shown >= st.pub.seq) { d.innerHTML = st.pub.phase === 'over' ? `<button class="cc-resbtn" id="ccres">Final scores</button>` : ''; const rb = document.getElementById('ccres'); if (rb) rb.onclick = showResults; return; }
+  const [t, c] = cur.tile.split('#');
+  const mine = mySeats().includes(cur.seat) && st.shown === st.pub.seq;
+  const r = st.draft ? st.draft.r : mine ? st.rot : 0;
+  const left = st.shown === st.pub.seq ? st.pub.left : null;
+  d.innerHTML = `<div class="cc-dk" style="--c:${seatCol(cur.seat)}"><div class="who">${mine ? (st.pub.seats.filter((x) => x.pid === C.player.id).length > 1 ? esc(seatName(cur.seat)) + '’s tile' : 'Your tile') : esc(seatName(cur.seat)) + '’s tile'}</div>
+    <div class="pic" id="ccpic">${imgTag(t, r, +c)}</div>
+    ${mine ? `<button class="cc-turn" id="ccturn" aria-label="Turn the tile"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round"/><path d="M19 4v4h-4" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` : ''}
+    ${left != null ? `<div class="left">${left} left</div>` : ''}</div>`;
+  const tb = document.getElementById('ccturn');
+  if (tb) tb.onclick = rotateDraft;
+  document.getElementById('ccpic').onclick = () => { if (mine) rotateDraft(); };
+}
+function renderFoot() {
+  const s = document.getElementById('ccstatus'), a = document.getElementById('ccacts');
+  if (!s) return;
+  let text = '', acts = '';
+  const cur = tileAt(st.shown);
+  if (st.pub.phase === 'over' && st.shown >= st.pub.seq) {
+    const r = st.pub.result;
+    text = r.withdrew != null ? `${esc(seatName(r.withdrew))} withdrew. ${r.winners.map(seatName).map(esc).join(' and ')} won.` : `Game over. ${r.winners.map(seatName).map(esc).join(' and ')} won with ${Math.max(...r.scores)}.`;
+  } else if (st.sending) text = 'Placing…';
+  else if (!idle()) text = cur ? `${esc(seatName(cur.seat))} is playing` : '';
+  else if (myTurn()) {
+    if (!st.draft) text = 'Tap a glowing spot to place your tile.';
+    else {
+      const info = tileInfo(st.pub.current.split('#')[0], st.draft.r, 0);
+      text = st.draft.f == null ? (E.supply(st.model, st.pub.turn) ? 'Turn it, or tap a meeple spot to claim something.' : 'No meeples left. Turn it or confirm.') : `Meeple on the ${KIND_NAME[info.feats[st.draft.f].type]}.`;
+      acts = `<button class="cc-btn ghost" id="ccpick">Pick up</button><button class="cc-btn" id="ccgo">Confirm</button>`;
+    }
+  } else text = cur ? `Waiting on ${esc(seatName(cur.seat))}` : '';
+  s.innerHTML = text;
+  a.innerHTML = acts;
+  const go = document.getElementById('ccgo'), pk = document.getElementById('ccpick');
+  if (go) go.onclick = confirmMove;
+  if (pk) pk.onclick = () => { st.draft = null; renderDraft(); renderFoot(); renderDock(); };
+}
+
+// ================================================================ highlight what a meeple holds
+function highlightMeeple(i) {
+  const m = st.model.meeples[i];
+  if (!m) return;
+  if (st.hl && st.hl.k === m.k && st.hl.f === m.f) { clearHL(); return; }
+  st.hl = { k: m.k, f: m.f, seat: m.seat };
+  renderHL();
+}
+function clearHL() { st.hl = null; renderHL(); }
+function shapesFor(reg, board) {
+  if (reg.type === 'cloister') return reg.tiles.map((k) => { const [x, y] = E.unkey(k); return `<rect x="${x * TS}" y="${y * TS}" width="${TS}" height="${TS}"/>`; }).join('');
+  return reg.parts.map(([k, f]) => { const t = board[k], [x, y] = E.unkey(k); return `<path transform="translate(${x * TS} ${y * TS})" d="${tileInfo(t.t, t.r, t.c).feats[f].shape}"/>`; }).join('');
+}
+function regionGlow(reg, color, board, dim = true) {
+  const shapes = shapesFor(reg, board);
+  const soft = reg.type === 'field';
+  return `<defs><filter id="hlb" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="${soft ? 3.5 : 1.2}"/></filter>
+    <filter id="hlg" x="-20%" y="-20%" width="140%" height="140%"><feGaussianBlur stdDeviation="5"/></filter>
+    <mask id="hlm" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><g fill="#000" filter="url(#hlb)">${shapes}</g></mask></defs>
+    ${dim ? `<rect x="-100000" y="-100000" width="200000" height="200000" fill="#120c04" opacity=".55" mask="url(#hlm)"/>` : ''}
+    <g fill="${color}" opacity=".26" filter="url(#hlb)">${shapes}</g>
+    ${soft ? '' : `<g fill="none" stroke="${color}" stroke-width="7" opacity=".55" filter="url(#hlg)">${shapes}</g><g fill="none" stroke="#fff6dc" stroke-width="1.6" opacity=".9">${shapes}</g>`}`;
+}
+function renderHL() {
+  const sv = document.getElementById('ccover'), cap = document.getElementById('cccap');
+  if (!sv) return;
+  sv.querySelector('.hl')?.remove();
+  document.querySelectorAll('.cc-m.lit').forEach((e) => e.classList.remove('lit'));
+  if (!st.hl || !st.model.board[st.hl.k]) { cap.hidden = true; return; }
+  const reg = E.region(st.model, st.hl.k, st.hl.f);
+  sv.insertAdjacentHTML('beforeend', `<g class="hl">${regionGlow(reg, seatCol(st.hl.seat), st.model.board)}</g>`);
+  // light up every meeple on it
+  st.model.meeples.forEach((m, i) => { if (reg.meeples.some((x) => x.k === m.k && x.f === m.f)) document.querySelector(`.cc-m[data-mi="${i}"]`)?.classList.add('lit'); });
+  cap.hidden = false;
+  cap.innerHTML = describe(reg);
+  cap.onclick = clearHL;
+}
+function describe(reg) {
+  const who = E.owners(reg.meeples);
+  const names = who.map((s) => `<b style="color:${seatCol(s)}">${esc(seatName(s))}</b>`).join(' and ');
+  const held = who.length > 1 ? `${names} share this` : `${names}’s`;
+  const over = st.pub.phase === 'over' && st.shown >= st.pub.seq;
+  if (reg.type === 'field') {
+    const cities = E.finishedCitiesBy(st.model, reg).length;
+    return `${held} farm<small>${reg.tiles.length} tile${reg.tiles.length > 1 ? 's' : ''} · touches ${cities} finished cit${cities === 1 ? 'y' : 'ies'} · ${over ? 'scored' : 'worth'} ${3 * cities} at the end</small>`;
+  }
+  const n = reg.tiles.length;
+  if (reg.type === 'cloister') return `${held} cloister<small>${n} of 9 tiles · ${reg.done ? 'complete, 9 points' : `${n} if the game ended now`}</small>`;
+  const pens = reg.type === 'city' && reg.pens ? ` · ${reg.pens} shield${reg.pens > 1 ? 's' : ''}` : '';
+  const done = E.value(reg, false), end = E.value(reg, true);
+  return `${held} ${reg.type}<small>${n} tile${n > 1 ? 's' : ''}${pens} · ${reg.done ? `complete, ${done} points` : reg.type === 'city' ? `${2 * n + 2 * reg.pens} if finished, ${end} if not` : `${n} so far`}</small>`;
+}
+
+// ================================================================ your move
+async function confirmMove() {
+  if (!st.draft || st.sending) return;
+  const d = st.draft, [x, y] = E.unkey(d.k);
+  st.sending = true;
+  renderFoot();
+  try {
+    await call('act', { gameId: st.id, seq: st.pub.seq, cmd: { x, y, r: d.r, f: d.f } });
+    st.mineSent = { k: d.k };
+    // the update arrives through the subscription; fetch it too in case it is slow
+    const { data } = await C.sb.from('carc_games').select('*').eq('id', st.id).single();
+    if (data && data.version > st.row.version) { st.row = data; st.pub = data.pub; }
+    st.draft = null;
+    st.sending = false;
+    play();
+  } catch (e) {
+    st.sending = false;
+    C.toast(e.message);
+    renderFoot();
+  }
+}
+
+// ================================================================ playing the log forward
+async function play() {
+  if (!st || st.busy) return;
+  st.busy = true;
+  try {
+    while (st && !st.dead && st.shown < st.pub.seq) {
+      const e = st.pub.log.find((x) => x.n === st.shown + 1);
+      if (!e) { st.shown = st.pub.seq; st.model = modelAt(st.pub, st.shown); renderAll(); break; }
+      await showEvent(e);
+      st.shown = e.n;
+      try { localStorage.setItem('carc-seen-' + st.id, String(st.shown)); } catch {}
+    }
+  } finally {
+    if (st) st.busy = false;
+  }
+  if (!st || st.dead) return;
+  renderAll();
+  if (myTurn() && st.introFor !== st.pub.seq) { st.introFor = st.pub.seq; intro(); }
+  if (st.pub.phase === 'over' && !st.resultsShown) { st.resultsShown = true; setTimeout(showResults, 500); }
+}
+const fast = () => reduce() || document.hidden;
+
+async function showEvent(e) {
+  const prev = st.model;
+  const next = { ...prev, board: { ...prev.board }, meeples: [...prev.meeples], scores: [...prev.scores] };
+  applyEv(next, e);
+  if (e.t === 'discard') { C.toast('A tile that fit nowhere was set aside.'); return; }
+  if (e.t === 'withdraw') { st.model = next; return; }
+  if (e.t === 'place') {
+    const mine = st.mineSent && st.mineSent.k === e.k;
+    st.mineSent = null;
+    clearHL();
+    st.draft = null;
+    // the tile lands: from the dock for others, straight into place for your own
+    st.model = { ...prev, board: next.board };
+    showCell(e.k);
+    renderTiles(); renderSpots();
+    if (!mine && !fast()) await landTile(e.k);
+    st.model = { ...st.model, meeples: [...prev.meeples, ...(e.meeple ? [e.meeple] : [])] };
+    renderMeeples();
+    if (e.meeple && !fast()) { const el = document.querySelector(`.cc-m[data-mi="${st.model.meeples.length - 1}"]`); el?.animate([{ transform: 'translate(-50%,-140%) scale(1.3)', opacity: 0 }, { transform: 'translate(-50%,-85%) scale(1)', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.3,1.5,.5,1)' }); await sleep(380); }
+  }
+  for (const s of e.scored || []) await scoreFx(s, e.t === 'final');
+  st.model = next;
+  renderAll();
+  if (e.t === 'place' && !fast()) await sleep(mySeats().includes(e.seat) ? 150 : 350);
+}
+// A tile flies from the dock to its place on the map.
+async function landTile(k) {
+  const img = [...document.querySelectorAll('#cctiles img')].pop();
+  const pic = document.querySelector('#ccpic img');
+  if (!img || !pic) return;
+  const a = pic.getBoundingClientRect(), b = img.getBoundingClientRect();
+  const dx = a.left + a.width / 2 - (b.left + b.width / 2), dy = a.top + a.height / 2 - (b.top + b.height / 2), sc = a.width / b.width;
+  await img.animate([{ transform: `translate(${dx / st.cam.s}px, ${dy / st.cam.s}px) scale(${sc})`, boxShadow: '0 30px 40px rgba(0,0,0,.5)' }, { transform: 'none', boxShadow: '0 0 0 rgba(0,0,0,0)' }], { duration: 650, easing: 'cubic-bezier(.4,.1,.25,1)' }).finished.catch(() => {});
+}
+// Show a scoring: light up what scored, float the points, and send meeples home.
+async function scoreFx(s, final) {
+  if (!s.who.length && !final) {
+    if (fast()) return;
+    const reg = { type: s.type, parts: s.parts, tiles: [...new Set(s.parts.map((p) => p[0]))] };
+    flashRegion(reg, '#fff2c4');
+    await sleep(600);
+    return;
+  }
+  const col = s.who.length ? seatCol(s.who[0]) : '#fff';
+  const reg = { type: s.type, parts: s.parts, tiles: s.type === 'cloister' ? cloisterRing(s.parts[0][0]) : [...new Set(s.parts.map((p) => p[0]))] };
+  if (!fast()) flashRegion(reg, col);
+  // points float up from the feature
+  const anc = s.back[0] ? anchorOf(s.back[0].k, s.back[0].f) : null;
+  if (anc && !fast()) {
+    const box = document.getElementById('ccmeeps');
+    box.insertAdjacentHTML('beforeend', `<div class="cc-pts" style="left:${anc[0]}px;top:${anc[1]}px;--c:${col}">+${s.pts}</div>`);
+    const el = box.lastElementChild;
+    el.animate([{ transform: 'translate(-50%,-50%) scale(.6)', opacity: 0 }, { transform: 'translate(-50%,-120%) scale(1.15)', opacity: 1, offset: 0.3 }, { transform: 'translate(-50%,-190%) scale(1)', opacity: 0 }], { duration: 1500, easing: 'ease-out' });
+    setTimeout(() => el.remove(), 1500);
+  }
+  for (const w of s.who) {
+    const sc = document.querySelector(`[data-score="${w}"]`);
+    if (sc) { sc.textContent = +sc.textContent + s.pts; sc.animate([{ transform: 'scale(1.5)', color: '#fff' }, { transform: 'scale(1)' }], { duration: 600 }); }
+  }
+  if (!final && !fast()) {
+    // meeples go back to their owner's spot at the top
+    for (const b of s.back) {
+      const i = st.model.meeples.findIndex((m) => m.k === b.k && m.f === b.f);
+      const el = document.querySelector(`.cc-m[data-mi="${i}"]`), to = document.querySelector(`.cc-seat[data-seat="${b.seat}"] .figs`);
+      if (!el || !to) continue;
+      const a = el.getBoundingClientRect(), t = to.getBoundingClientRect();
+      const ghost = el.cloneNode(true);
+      ghost.classList.add('cc-fly');
+      ghost.style.cssText = `left:${a.left}px;top:${a.top}px;width:${a.width}px;height:${a.height}px`;
+      document.body.appendChild(ghost);
+      el.style.visibility = 'hidden';
+      ghost.animate([{ transform: 'none' }, { transform: `translate(${t.left + t.width / 2 - a.left - a.width / 2}px, ${t.top - a.top}px) scale(.4)`, opacity: 0.2 }], { duration: 800, delay: 500, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' });
+      setTimeout(() => ghost.remove(), 1350);
+    }
+  }
+  await sleep(fast() ? 0 : final ? 1100 : 1400);
+}
+const cloisterRing = (k) => { const [x, y] = E.unkey(k), out = []; for (let dx = -1; dx <= 1; dx++) for (let dy = -1; dy <= 1; dy++) if (st.model.board[E.key(x + dx, y + dy)]) out.push(E.key(x + dx, y + dy)); return out; };
+function flashRegion(reg, col) {
+  const sv = document.getElementById('ccover');
+  if (!sv) return;
+  sv.insertAdjacentHTML('beforeend', `<g class="flash">${regionGlow(reg, col, st.model.board, false)}</g>`);
+  const g = sv.lastElementChild;
+  g.animate([{ opacity: 0 }, { opacity: 1, offset: 0.25 }, { opacity: 1, offset: 0.7 }, { opacity: 0 }], { duration: 1400 });
+  setTimeout(() => g.remove(), 1400);
+}
+
+// Your turn starts: your tile shows up big, then settles into its spot below the map.
+async function intro() {
+  if (reduce()) return;
+  const [t, c] = st.pub.current.split('#');
+  document.querySelectorAll('.cc-intro').forEach((e) => e.remove());
+  document.body.insertAdjacentHTML('beforeend', `<div class="cc-intro"><div class="lbl">${mySeats().length > 1 ? esc(seatName(st.pub.turn)) + ', your tile' : 'Your tile'}</div><div class="big">${imgTag(t, st.rot, +c)}</div></div>`);
+  const ov = document.querySelector('.cc-intro'), big = ov.querySelector('.big');
+  big.animate([{ transform: 'scale(.4) rotate(-12deg)', opacity: 0 }, { transform: 'scale(1.05) rotate(2deg)', opacity: 1, offset: 0.7 }, { transform: 'none', opacity: 1 }], { duration: 520, easing: 'ease-out' });
+  const close = async () => {
+    if (!ov.isConnected) return;
+    const pic = document.getElementById('ccpic');
+    if (pic) {
+      const a = big.getBoundingClientRect(), b = pic.getBoundingClientRect();
+      ov.querySelector('.lbl').animate([{ opacity: 1 }, { opacity: 0 }], { duration: 250, fill: 'forwards' });
+      ov.animate([{ background: 'rgba(10,8,4,.55)' }, { background: 'rgba(10,8,4,0)' }], { duration: 520, fill: 'forwards' });
+      await big.animate([{ transform: 'none' }, { transform: `translate(${b.left + b.width / 2 - a.left - a.width / 2}px, ${b.top + b.height / 2 - a.top - a.height / 2}px) scale(${b.width / a.width})` }], { duration: 520, easing: 'cubic-bezier(.5,0,.3,1)', fill: 'forwards' }).finished.catch(() => {});
+    }
+    ov.remove();
+  };
+  ov.onclick = close;
+  setTimeout(close, 1400);
+}
+
+// ================================================================ end of the game
+function showResults() {
+  if (!st || st.pub.phase !== 'over') return;
+  document.querySelectorAll('.cc-results').forEach((e) => e.remove());
+  const r = st.pub.result, bd = st.pub.breakdown || [];
+  const order = st.pub.seats.map((_, i) => i).sort((a, b) => r.scores[b] - r.scores[a]);
+  const rows = order.map((i, place) => `<div class="row${r.winners.includes(i) ? ' win' : ''}" style="--c:${seatCol(i)}"><span class="pl">${place + 1}</span>${meepleSVG(st.pub.seats[i].color, { size: 26 })}<b>${esc(seatName(i))}</b><span class="tot">${r.scores[i]}</span>
+    <div class="cats">${['city', 'road', 'cloister', 'field'].map((c) => `<span><small>${{ city: 'Cities', road: 'Roads', cloister: 'Cloisters', field: 'Farms' }[c]}</small>${bd[i]?.[c] ?? 0}</span>`).join('')}</div></div>`).join('');
+  const names = r.winners.map(seatName).map(esc).join(' and ');
+  document.body.insertAdjacentHTML('beforeend', `<div class="cc-results"><div class="cc-rcard"><button class="x" aria-label="Close">✕</button>
+    <div class="crown">${r.winners.map((w) => meepleSVG(st.pub.seats[w].color, { size: 54 })).join('')}</div>
+    <h2>${names} ${r.winners.length > 1 ? 'share the win' : 'wins'}</h2>${r.withdrew != null ? `<p class="wd">${esc(seatName(r.withdrew))} withdrew.</p>` : ''}
+    <div class="tbl">${rows}</div><p class="hint">Tap any farmer or meeple on the map to see what it held.</p></div></div>`);
+  const ov = document.querySelector('.cc-results');
+  ov.querySelector('.cc-rcard').animate([{ transform: 'translateY(30px) scale(.96)', opacity: 0 }, { transform: 'none', opacity: 1 }], { duration: 400, easing: 'ease-out' });
+  ov.querySelector('.x').onclick = () => ov.remove();
+  ov.onclick = (e) => { if (e.target === ov) ov.remove(); };
+}
+
+// ================================================================ menu
+function openMenu() {
+  const over = st.pub.phase === 'over';
+  const canDelete = st.row.test || over;
+  C.openSheet(`<div class="cc-sheet"><h3>Carcassonne</h3>
+    <p>${st.pub.river ? 'With the river. ' : ''}${st.pub.left} tiles left in the stacks.</p>
+    <div class="how"><b>Scoring</b><ul><li>Road: 1 a tile.</li><li>City: 2 a tile and 2 a shield when finished; 1 and 1 at the end if not.</li><li>Cloister: 9 when surrounded; 1 a tile at the end.</li><li>Farm: 3 for each finished city it touches, at the end, to whoever has the most farmers there.</li></ul></div>
+    ${over ? '<button class="cc-btn" id="ccmres">Final scores</button>' : ''}
+    ${!over && !st.row.test ? '<button class="cc-btn ghost" id="ccwd">Withdraw</button>' : ''}
+    ${canDelete ? '<button class="cc-btn ghost" id="ccdel">Delete game</button>' : ''}</div>`);
+  const b1 = document.getElementById('ccmres'), b2 = document.getElementById('ccwd'), b3 = document.getElementById('ccdel');
+  if (b1) b1.onclick = () => { C.closeSheet(); showResults(); };
+  if (b2) b2.onclick = () => { C.closeSheet(); C.confirmSheet('Withdraw from this game? The others win.', 'Withdraw', async () => { try { await call('resign', { gameId: st.id }); } catch (e) { C.toast(e.message); } }); };
+  if (b3) b3.onclick = () => { C.closeSheet(); C.confirmSheet('Delete this game for good?', 'Delete', async () => { try { await call('delete', { gameId: st.id }); location.hash = '#carcassonne'; } catch (e) { C.toast(e.message); } }); };
+}
+
+// ================================================================ lobby
+function miniMap(pub) {
+  const b = bounds(pub.board), w = b.x1 - b.x0 - 2, h = b.y1 - b.y0 - 2;
+  const s = 64 / Math.max(w, h, 1);
+  const kinds = Object.entries(pub.board).map(([k, t]) => { const [x, y] = E.unkey(k); const ek = [0, 1, 2, 3].map((e) => E.edgeKindAt(t.t, t.r, e)); const city = ek.filter((e) => e === 'C').length; const fill = city >= 3 ? '#cdb488' : city ? '#a9b46a' : TILES_RIVER(t.t) ? '#6aa0b8' : '#7fae47'; return `<rect x="${(x - b.x0 - 1) * s}" y="${(y - b.y0 - 1) * s}" width="${s}" height="${s}" fill="${fill}" stroke="#2f4419" stroke-width=".4"/>`; }).join('');
+  return `<svg class="cc-mini" viewBox="0 0 ${w * s} ${h * s}" width="64" height="64">${kinds}</svg>`;
+}
+const TILES_RIVER = (t) => !!E.TILES[t]?.river;
+
+export async function carcLobby(ctx) {
+  C = ctx;
+  document.body.classList.add('incarc');
+  const me = C.player.id;
+  const [{ data: games }, { data: players }] = await Promise.all([
+    C.sb.from('carc_games').select('id, host, status, test, river, invites, seats, pub, waiting_pid, updated_at').contains('pids', [me]).neq('status', 'cancelled').order('updated_at', { ascending: false }).limit(40),
+    C.sb.from('players').select('id, name').order('name'),
+  ]);
+  if (!document.body.classList.contains('incarc') || location.hash !== '#carcassonne') return;
+  const all = games || [];
+  const invites = all.filter((g) => g.status === 'waiting' && g.invites.some((i) => i.pid === me && i.status === 'invited'));
+  const pending = all.filter((g) => g.status === 'waiting' && g.host === me);
+  const active = all.filter((g) => g.status === 'active');
+  const yourMove = active.filter((g) => g.waiting_pid === me);
+  const others = active.filter((g) => g.waiting_pid !== me);
+  const over = all.filter((g) => g.status === 'over').slice(0, 8);
+  const friends = (players || []).filter((p) => p.id !== me);
+  const openNew = !invites.length && !active.length && !pending.length;
+  const pick = new Set();
+  const names = (g) => (g.seats || g.invites).map((s) => (s.pid === me && !g.test ? 'You' : s.name));
+  const dots = (g) => (g.seats || []).map((s) => `<i style="background:${COL[s.color]}"></i>`).join('');
+  const card = (g, label) => `<a class="cc-gcard" href="#carc/${g.id}">${g.pub ? miniMap(g.pub) : ''}<div class="gi"><b>${esc(names(g).join(', '))}</b><small><span class="dots">${dots(g)}</span>${label}</small></div>${g.waiting_pid === me && g.status === 'active' ? '<span class="go">Go</span>' : ''}${g.test ? `<button class="gdel" data-delg="${g.id}" aria-label="Delete this test table">Delete</button>` : ''}</a>`;
+  const waitWho = (g) => { const w = E.waitingOn(g.pub); return w == null ? '' : `${g.test ? g.pub.seats[w].name + ' to play' : 'Waiting on ' + g.pub.seats[w].name} · ${g.pub.left + 1} tiles left`; };
+  C.$app.innerHTML = `<div class="cc-lobby">
+    <div class="cc-hero"><a class="back" href="#" aria-label="Back to the shelf"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>${heroSVG()}</div>
+    <div class="cc-body">
+    ${invites.map((g) => `<div class="cc-inv"><div><b>${esc(g.invites.find((i) => i.status === 'host')?.name || 'Someone')}</b> invited you to Carcassonne${g.invites.length > 2 ? ` with ${esc(g.invites.filter((i) => i.pid !== me && i.status !== 'host').map((i) => i.name).join(', '))}` : ''}${g.river ? ', with the river' : ''}.</div><div class="row"><button class="cc-btn" data-yes="${g.id}">Accept</button><button class="cc-btn ghost" data-no="${g.id}">Not now</button></div></div>`).join('')}
+    ${yourMove.length ? `<h2>Your turn</h2>${yourMove.map((g) => card(g, g.test ? waitWho(g) : `Your turn · ${g.pub.left + 1} tiles left`)).join('')}` : ''}
+    ${others.length ? `<h2>In play</h2>${others.map((g) => card(g, waitWho(g))).join('')}` : ''}
+    ${pending.map((g) => { const yes = g.invites.filter((i) => i.status === 'accepted'); const wait = g.invites.filter((i) => i.status === 'invited'); return `<div class="cc-pend"><b>Your table${g.river ? ' · with the river' : ''}</b><small>${yes.length ? `In: ${esc(yes.map((i) => i.name).join(', '))}. ` : ''}${wait.length ? `Waiting on ${esc(wait.map((i) => i.name).join(', '))}.` : ''}</small><div class="row">${yes.length ? `<button class="cc-btn" data-start="${g.id}">Start with ${yes.length + 1} players</button>` : ''}<button class="cc-btn ghost" data-cancel="${g.id}">Call it off</button></div></div>`; }).join('')}
+    <button class="foldhead cc-fold" id="ccnew" aria-expanded="${openNew}"><span>New game</span><span class="fold-ic" aria-hidden="true"></span></button>
+    <div class="foldbody${openNew ? ' open' : ''}" id="ccnewbody"><div class="foldin"><div class="cc-new">
+      <div class="sub">Invite up to four friends</div><div class="fchips">${friends.map((p) => `<button class="fchip" data-f="${p.id}">${esc(p.name)}</button>`).join('')}</div>
+      <label class="cc-river"><input type="checkbox" id="ccriver"><span class="sw"></span><span><b>Start with the river</b><small>12 river tiles are laid first, then the land</small></span></label>
+      <button class="cc-btn" id="ccinvite" disabled>Send invites</button>
+      <div class="cc-test"><div><b>Test table</b><small>Play every seat yourself</small></div><div class="step"><button id="tminus">-</button><span id="tn">2</span><button id="tplus">+</button></div><button class="cc-btn ghost" id="cctest">Start</button></div>
+    </div></div></div>
+    ${over.length ? `<h2>Finished</h2>${over.map((g) => card(g, `${g.pub.result.winners.map((s) => g.pub.seats[s].name).join(' and ')} won with ${Math.max(...g.pub.result.scores)}`)).join('')}` : ''}
+    </div></div>`;
+  window.scrollTo(0, 0);
+  const ng = document.getElementById('ccnew'), nbody = document.getElementById('ccnewbody');
+  ng.onclick = () => { const open = !nbody.classList.contains('open'); nbody.classList.toggle('open', open); ng.setAttribute('aria-expanded', open); };
+  const inv = document.getElementById('ccinvite');
+  document.querySelectorAll('[data-f]').forEach((b) => (b.onclick = () => {
+    const id = b.dataset.f;
+    if (pick.has(id)) pick.delete(id); else if (pick.size < 4) pick.add(id);
+    b.classList.toggle('on', pick.has(id));
+    inv.disabled = !pick.size;
+    inv.textContent = pick.size ? `Send ${pick.size} invite${pick.size > 1 ? 's' : ''}` : 'Send invites';
+  }));
+  const river = () => document.getElementById('ccriver').checked;
+  const busy = async (btn, fn) => { btn.disabled = true; try { await fn(); } catch (e) { C.toast(e.message); btn.disabled = false; } };
+  inv.onclick = () => busy(inv, async () => { await call('create', { invite: [...pick], river: river() }); C.toast('Invites sent.'); carcLobby(C); });
+  let tn = 2;
+  const tl = document.getElementById('tn');
+  document.getElementById('tminus').onclick = () => { tn = Math.max(2, tn - 1); tl.textContent = tn; };
+  document.getElementById('tplus').onclick = () => { tn = Math.min(5, tn + 1); tl.textContent = tn; };
+  const tb = document.getElementById('cctest');
+  tb.onclick = () => busy(tb, async () => { const r = await call('create', { test: tn, river: river() }); location.hash = '#carc/' + r.game.id; });
+  document.querySelectorAll('[data-yes]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('answer', { gameId: b.dataset.yes, accept: true }); if (r.game.status === 'active') location.hash = '#carc/' + r.game.id; else { C.toast('You are in. The game starts when everyone has answered.'); carcLobby(C); } })));
+  document.querySelectorAll('[data-no]').forEach((b) => (b.onclick = () => busy(b, async () => { await call('answer', { gameId: b.dataset.no, accept: false }); carcLobby(C); })));
+  document.querySelectorAll('[data-start]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('start', { gameId: b.dataset.start }); location.hash = '#carc/' + r.game.id; })));
+  document.querySelectorAll('[data-delg]').forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); C.confirmSheet('Delete this test table for good?', 'Delete', async () => { try { await call('delete', { gameId: b.dataset.delg }); carcLobby(C); } catch (e) { C.toast(e.message); } }); }));
+  document.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => C.confirmSheet('Call off this table? The invites are withdrawn.', 'Call it off', async () => { try { await call('delete', { gameId: b.dataset.cancel }); carcLobby(C); } catch (e) { C.toast(e.message); } })));
+  if (!lobbyCh) lobbyCh = C.sb.channel('carc-lobby').on('postgres_changes', { event: '*', schema: 'public', table: 'carc_games' }, (p) => {
+    const g = p.new || {};
+    if (location.hash === '#carcassonne' && (g.pids || []).includes(me)) { clearTimeout(carcLobby._t); carcLobby._t = setTimeout(() => carcLobby(C), 400); }
+  }).subscribe();
+}
+
+export async function carcBadge(sb, me) {
+  const { data } = await sb.from('carc_games').select('status, invites, waiting_pid').contains('pids', [me]).in('status', ['waiting', 'active']);
+  return (data || []).filter((g) => (g.status === 'active' && g.waiting_pid === me) || (g.status === 'waiting' && g.invites.some((i) => i.pid === me && i.status === 'invited'))).length;
+}

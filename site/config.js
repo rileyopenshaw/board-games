@@ -8,3 +8,5 @@ export const VAPID_PUBLIC = 'BPjuQQkkfy0C7ut372ANmdFsijrGjG-_cDArnfhyjvD2enVeBNw
 export const ACQ_DEV_FUNCTION = 'acquire-dev';
 // The Crew server function the dev preview calls. The live site uses 'crew'.
 export const CREW_DEV_FUNCTION = 'crew-dev';
+// Carcassonne server function the dev preview calls. The live site uses 'carc'.
+export const CARC_DEV_FUNCTION = 'carc-dev';
