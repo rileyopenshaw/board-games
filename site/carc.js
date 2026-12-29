@@ -454,13 +454,12 @@ function renderSeats() {
   const cur = tileAt(st.shown);
   box.innerHTML = st.pub.seats.map((s, i) => {
     const pv = preview();
-    const gain = pv.filter((x) => x.who.includes(i)).reduce((a, x) => a + x.pts, 0);
     const back = pv.reduce((a, x) => a + x.reg.meeples.filter((m) => m.seat === i).length, 0);
     const left = E.supply(st.model, i) + back;
     const figs = [...Array(left)].map(() => `<i>${meepleImg(s.color, 'front', n > 4 ? 8 : n > 3 ? 9.5 : n > 2 ? 12 : 14)}</i>`).join('');
     const turn = cur && cur.seat === i && st.pub.phase === 'place';
     return `<div class="cc-seat${turn ? ' turn' : ''}${st.pub.result?.winners?.includes(i) && st.shown === st.pub.seq ? ' won' : ''}" style="--c:${COL[s.color]}" data-seat="${i}">
-      <div class="nm">${esc(s.name)}</div><div class="sc${gain ? ' up' : ''}" data-score="${i}">${st.model.scores[i] + gain}</div><div class="figs">${figs}</div></div>`;
+      <div class="nm">${esc(s.name)}</div><div class="sc" data-score="${i}">${st.model.scores[i]}</div><div class="figs">${figs}</div></div>`;
   }).join('');
 }
 function renderDock() {
@@ -675,6 +674,7 @@ async function showEvent(e) {
     if (e.meeple && !fast()) { const el = document.querySelector(`.cc-m[data-mi="${st.model.meeples.length - 1}"]`); el?.animate([{ transform: 'translate(-50%,-140%) scale(1.3)', opacity: 0 }, { transform: 'translate(-50%,-85%) scale(1)', opacity: 1 }], { duration: 380, easing: 'cubic-bezier(.3,1.5,.5,1)' }); await sleep(380); }
   }
   if (!(e.t === 'place' && st.ownShown === e.k)) for (const s of e.scored || []) await scoreFx(s, e.t === 'final');
+  else for (const s of e.scored || []) for (const w of s.who) { const sc = document.querySelector(`[data-score="${w}"]`); if (sc) { sc.textContent = +sc.textContent + s.pts; sc.animate([{ transform: 'scale(1.5)', color: '#fff' }, { transform: 'scale(1)' }], { duration: 600 }); } }
   st.ownShown = null;
   st.model = next;
   renderAll();
