@@ -48,7 +48,7 @@ def sdf_local(q):  # q: (..., 3) in meeple space: x across, y down the outline, 
     w = np.stack([d2 + RAD, np.abs(q[..., 2]) - H + RAD], -1)
     return np.linalg.norm(np.maximum(w, 0), axis=-1) + np.minimum(np.max(w, -1), 0) - RAD
 
-def render(view, color, size=200, name=None):
+def render(view, color, size=200, name=None, rim_warm=0.0):
     # world: X right, Y up, Z toward the viewer. Ground is Y = 0.
     if view == 'lie':  # lying on its back, head to the left, seen from high above
         def to_local(p):
@@ -99,6 +99,16 @@ def render(view, color, size=200, name=None):
     lp = to_local(p)
     grain = 1 + 0.014 * np.sin(lp[..., 1] * 1.3 + np.sin(lp[..., 0] * 0.25) * 2) + 0.008 * np.sin(lp[..., 1] * 6.1 + lp[..., 0] * 0.5)
     rgb = base[None, None, :] * light[..., None] * grain[..., None] + spec[..., None] + rim[..., None] * base * 0.5
+    # Warm rim light for dark pieces: a thin line of lamp glow traced just inside the outline, strongest along the
+    # top and upper left, so a black meeple's silhouette still reads against the brown table.
+    if rim_warm:
+        px = size / 160
+        din = distance_transform_edt(hit)
+        band = np.clip(1 - din / (5 * px), 0, 1) ** 1.2 * hit
+        gy, gx = np.gradient(distance_transform_edt(~hit) - din)
+        gl = np.hypot(gx, gy) + 1e-9
+        facing = np.clip(0.3 + 0.7 * ((-gy / gl) * 0.85 + (-gx / gl) * 0.35), 0, 1)
+        rgb = rgb + (band * facing * rim_warm)[..., None] * np.array([1.0, 0.84, 0.58])
     rgb = np.clip(rgb, 0, 1)
     # shadow on the table: march from the ground toward the light
     t_g = (center - fwd * 80 + U[..., None] * right + V[..., None] * up)
@@ -123,12 +133,13 @@ def render(view, color, size=200, name=None):
     im = Image.fromarray((out * 255).astype(np.uint8), 'RGBA')
     return im
 
-COLORS = {'red': (214, 50, 38), 'blue': (40, 104, 214), 'green': (54, 150, 60), 'yellow': (240, 190, 24), 'black': (58, 58, 64)}
+COLORS = {'red': (214, 50, 38), 'blue': (40, 104, 214), 'green': (54, 150, 60), 'yellow': (240, 190, 24), 'black': (64, 64, 72)}
+RIM = {'black': 1.0}
 which = sys.argv[2].split(',') if len(sys.argv) > 2 else list(COLORS)
 views = sys.argv[3].split(',') if len(sys.argv) > 3 else ['up', 'lie', 'front']
 for c in which:
     for v in views:
-        im = render(v, COLORS[c], size=int(sys.argv[4]) if len(sys.argv) > 4 else 320)
+        im = render(v, COLORS[c], size=int(sys.argv[4]) if len(sys.argv) > 4 else 320, rim_warm=RIM.get(c, 0.0))
         im = im.resize((im.width // 2, im.height // 2), Image.LANCZOS)
         im.save(f'{OUT}/{c}-{v}.png', optimize=True)
         print(c, v, os.path.getsize(f'{OUT}/{c}-{v}.png'))
