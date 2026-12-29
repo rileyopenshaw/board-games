@@ -444,8 +444,7 @@ function cypress(x, y, h, R, u) {
 
 // The abbey, like the printed tiles: a stone church with a red roof and a bell tower, seen from the
 // front, standing in a small garden. Its door faces south, where a road can arrive.
-function cloister(R, u, out, roadIn, y = 60) {
-  const x = 50;
+function cloister(R, u, out, roadIn, y = 60, x = 50) {
   // garden plot
   out.push(`<ellipse cx="${x + 2}" cy="${y + 1}" rx="27" ry="10" fill="#1a1208" opacity=".2" filter="url(#${u}soft2)"/>`);
   out.push(`<ellipse cx="${x}" cy="${y - 1}" rx="26" ry="9.5" fill="#94bd5e"/><ellipse cx="${x}" cy="${y - 1}" rx="26" ry="9.5" filter="url(#${u}grain)" opacity=".5"/>`);
@@ -598,7 +597,11 @@ export function tileSVG(id, r = 0, copy = 0) {
   for (const c of cities) { c.walls = c.walls.map((w) => wobble(w, R, 1)); c.area = [...c.pre, ...c.walls.flat()]; }
   const roads = (T.road || []).map(([a, b]) => [(EI[a] + r) % 4, b === 'c' ? 'c' : (EI[b] + r) % 4]);
   const rivers = (T.river || []).map(([a, b]) => [(EI[a] + r) % 4, b === 'c' ? 'c' : (EI[b] + r) % 4]);
-  const abbeyY = T.river && T.cloister ? 44 : 60;
+  // The church stands upright in the middle; on the river tile the river bends away from it: below it when
+  // the river runs across, to the right (with the church moved left) when it runs up and down.
+  const riverUpDown = T.river && T.cloister && rivers.some(([a]) => a % 2 === 0);
+  const abbeyY = T.river && T.cloister && !riverUpDown ? 44 : 60;
+  const abbeyX = riverUpDown ? 36 : 50;
   const toMid = roads.filter((x) => x[1] === 'c').length;
   const hub = toMid >= 3;
   const gateRoad = cities.length && toMid === 1 && !T.cloister;
@@ -609,7 +612,7 @@ export function tileSVG(id, r = 0, copy = 0) {
   const gates = [];
   const lines = roads.map(([a, b]) => {
     if (b !== 'c') return roadLine(a, b, R, undefined, cities.length > 0);
-    if (T.cloister) return roadLine(a, b, R, [[50, abbeyY - 14], [77, abbeyY - 1], [50, abbeyY + 1], [23, abbeyY - 1]][a]);
+    if (T.cloister) return roadLine(a, b, R, [[abbeyX, abbeyY - 14], [abbeyX + 27, abbeyY - 1], [abbeyX, abbeyY + 1], [abbeyX - 27, abbeyY - 1]][a]);
     if (gateRoad) {
       const A = MID[a];
       let g = [50, 50];
@@ -622,7 +625,7 @@ export function tileSVG(id, r = 0, copy = 0) {
   // Rivers: like roads but calmer; a river crossing a cloister tile bows away to the south.
   const rlines = rivers.map(([a, b]) => {
     if (b === 'c') return roadLine(a, b, R, [50, 50]);
-    if (T.cloister) { const A = MID[a], B = MID[b]; const base = [A, ...cubic(A, [A[0] + (B[0] - A[0]) * 0.3, 88], [A[0] + (B[0] - A[0]) * 0.7, 88], B, 26)]; return base; }
+    if (T.cloister) { const A = MID[a], B = MID[b]; return riverUpDown ? [A, ...cubic(A, [90, A[1] + (B[1] - A[1]) * 0.3], [90, A[1] + (B[1] - A[1]) * 0.7], B, 26)] : [A, ...cubic(A, [A[0] + (B[0] - A[0]) * 0.3, 88], [A[0] + (B[0] - A[0]) * 0.7, 88], B, 26)]; }
     return roadLine(a, b, R, undefined, true);
   });
   // Roads (and rivers) bend away from city walls so a clear strip of field always runs between them.
@@ -643,7 +646,7 @@ export function tileSVG(id, r = 0, copy = 0) {
   });
   const inCity = (p, m = 0) => cities.some((c) => inPoly(p, c.area) || (m && c.walls.some((w) => lineDist(p, w) < m)));
   const nearRoad = (p, m = 8) => lines.some((l) => lineDist(p, l) < m) || rlines.some((l) => lineDist(p, l) < m + 2) || rivers.some(([a, b]) => b === 'c' && Math.hypot(p[0] - 50, p[1] - 50) < (T.lake ? 26 : 13));
-  const nearAbbey = (p) => T.cloister && Math.abs(p[0] - 50) < 30 && p[1] > abbeyY - 40 && p[1] < abbeyY + 12;
+  const nearAbbey = (p) => T.cloister && Math.abs(p[0] - abbeyX) < 30 && p[1] > abbeyY - 40 && p[1] < abbeyY + 12;
   const free = (p, m = 8) => !inCity(p, 9) && !nearRoad(p, m) && !nearAbbey(p) && !(hub && Math.abs(p[0] - hubAt[0]) < 12 && Math.abs(p[1] - hubAt[1]) < 12);
 
   let tufts = '';
@@ -671,7 +674,7 @@ export function tileSVG(id, r = 0, copy = 0) {
   greens.sort((a, b) => a[0] - b[0]);
   out.push(...greens.map((g) => g[1]));
   if (hub) hamlet(R, u, out, hubAt[0], hubAt[1]);
-  if (T.cloister) cloister(R, u, out, roads.length > 0, abbeyY);
+  if (T.cloister) cloister(R, u, out, roads.length > 0, abbeyY, abbeyX);
 
   // Cities: warm stone ground, a few houses, the shield in a corner, then the walls.
   let pen = null;
@@ -746,7 +749,7 @@ export function tileSVG(id, r = 0, copy = 0) {
     for (let k = 0; k < 4; k++) out.push(`<rect x="${f1(gx - 5.5 + k * 3)}" y="${f1(gy - 9.6)}" width="2" height="1.6" fill="#e9d3a4" stroke="#86683f" stroke-width=".15"/>`);
     out.push(`<path d="M${f1(gx - 2.6)},${f1(gy)}v-3.6a2.6,2.6 0 0 1 5.2,0v3.6z" fill="#2b2015"/><path d="M${f1(gx - 2.6)},${f1(gy - 3.6)}a2.6,2.6 0 0 1 5.2,0" fill="none" stroke="#f1dfb6" stroke-width=".5"/>`);
   }
-  Object.assign(_geo, { pen, builds, hub: hub ? hubAt : null, abbeyY: T.cloister ? abbeyY : null, gates });
+  Object.assign(_geo, { pen, builds, hub: hub ? hubAt : null, abbeyY: T.cloister ? abbeyY : null, abbeyX, gates });
   if (pen) out.push(shield(pen[0], pen[1], u));
   out.push('</g>');
   out.push(`<rect x=".5" y=".5" width="99" height="99" fill="none" stroke="#fff6dc" stroke-opacity=".28" stroke-width="1"/><rect width="100" height="100" fill="none" stroke="#1a1208" stroke-opacity=".45" stroke-width=".7"/>`);
@@ -921,7 +924,7 @@ function featureShapes(id, r, geo) {
     let pen = 0;
     if (geo.pen && Math.hypot(p[0] - geo.pen[0], p[1] - geo.pen[1]) < 11) pen += 6;
     // keep off the church and its garden (tower, roof and plot), so a farmer never sits on the monk's building
-    if (geo.abbeyY != null && Math.abs(p[0] - 50) < 32 && p[1] < geo.abbeyY + 14) pen += 12;
+    if (geo.abbeyY != null && Math.abs(p[0] - (geo.abbeyX || 50)) < 32 && p[1] < geo.abbeyY + 14) pen += 12;
     for (const b of geo.builds || []) if (Math.abs(p[0] - b.p[0]) < b.w / 2 + 2 && p[1] > b.p[1] - b.h - 7 && p[1] < b.p[1] + 3) pen += 2;
     return pen;
   };
@@ -955,7 +958,7 @@ function featureShapes(id, r, geo) {
   const out = [];
   for (const fi of order) {
     const f = feats[fi];
-    if (f.type === 'cloister') { const p = [50, (geo.abbeyY || 60) - 4]; taken.push(p); out[fi] = { type: 'cloister', anchor: p, shape: 'M0,0h100v100h-100z' }; continue; }
+    if (f.type === 'cloister') { const p = [geo.abbeyX || 50, (geo.abbeyY || 60) - 4]; taken.push(p); out[fi] = { type: 'cloister', anchor: p, shape: 'M0,0h100v100h-100z' }; continue; }
     if (f.type === 'road') {
       const l = geo.roads[roadIdx[fi]];
       let bp = null, bv = -1e9;
@@ -967,7 +970,9 @@ function featureShapes(id, r, geo) {
     if (f.type === 'city') { const idx = cityIdx[fi], c = geo.cities[idx]; out[fi] = { type: 'city', anchor: best((s) => lab[s] === idx), shape: PZ(c.area) }; continue; }
     const set = new Set(fieldComps[fi]);
     const inside = (s) => set.has(comp[s]);
-    out[fi] = { type: 'field', anchor: best(inside), shape: runs(inside) };
+    // a farmer never stands on the church or its garden: leave that out when looking for the middle
+    const abbey = (s) => { if (geo.abbeyY == null) return false; const [px, py] = at(s % G, (s / G) | 0); return Math.abs(px - (geo.abbeyX || 50)) < 30 && py > geo.abbeyY - 38 && py < geo.abbeyY + 13; };
+    out[fi] = { type: 'field', anchor: best((s) => inside(s) && !abbey(s)), shape: runs(inside) };
   }
   return out;
 }
