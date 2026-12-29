@@ -540,6 +540,15 @@ function checkVictory(state) {
   if (winners.length === 2) {
     return bothPinnedWinner(state, 'Both sides met their objective at once.');
   }
+  // A side beyond all hope can never gain points, and with no Rifleman to play it can never take a
+  // tile back either, so the other side's points can only grow. Once the hopeless side is behind on
+  // points, the only way it could win (both sides pinned, more points) is gone: the battle is over.
+  for (const s of SIDES) {
+    const o = other(s);
+    if (beyondHope(state, s) && !outOfIt(state, o) && objectivePoints(state, s) < objectivePoints(state, o)) {
+      return finish(state, o, `${SIDE_NAME[s]} is beyond all hope and behind on points (${SIDE_NAME[o]} ${objectivePoints(state, o)}, ${SIDE_NAME[s]} ${objectivePoints(state, s)}), so it can no longer win.`);
+    }
+  }
   if (outOfIt(state, 'US') && outOfIt(state, 'DE')) {
     return bothPinnedWinner(state, isPinned(state, 'US') && isPinned(state, 'DE') ? 'Both sides are pinned.' : 'Both sides are pinned or beyond all hope.');
   }
