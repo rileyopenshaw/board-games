@@ -182,7 +182,7 @@ function renderShell() {
     <div class="cc-board" id="ccboard">
       <div class="cc-world" id="ccworld"><div class="cc-tiles" id="cctiles"></div><svg class="cc-over" width="1" height="1"><g id="ccover" transform="scale(3)"></g></svg><div class="cc-meeps" id="ccmeeps"></div></div>
       <div class="cc-cap" id="cccap" hidden></div><div class="cc-status" id="ccstatus"></div>
-      <button class="cc-fit" id="ccfit" aria-label="Show the whole map"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button>
+      <div class="cc-tools"><div class="cc-open" id="ccopen"></div><button class="cc-fit" id="ccfit" aria-label="Show the whole map"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
     </div>
     <div class="cc-foot"><div class="cc-left"><div class="cc-mine" id="ccmine"></div><div class="cc-acts" id="ccacts"></div></div>
       <div class="cc-dock" id="ccdock"></div></div>
@@ -256,7 +256,7 @@ function setupGestures() {
   const pts = new Map();
   let start = null, moved = 0, pinch = null;
   el.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.cc-fit, .cc-cap')) return;
+    if (e.target.closest('.cc-fit, .cc-cap, .cc-open')) return;
     el.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 1) { start = { x: e.clientX, y: e.clientY, cx: st.cam.x, cy: st.cam.y, target: e.target }; moved = 0; }
@@ -569,9 +569,49 @@ function highlightMeeple(i) {
   if (!m) return;
   if (st.hl && st.hl.k === m.k && st.hl.f === m.f) { clearHL(); return; }
   st.hl = { k: m.k, f: m.f, seat: m.seat };
+  if (st.open) st.open.clear();
   renderHL();
 }
 function clearHL() { st.hl = null; renderHL(); }
+// ---------------------------------------------------------------- show what is still open to claim
+// Buttons on the map light up every road, city or farm that nobody holds yet (and, for roads and cities, that
+// is not finished), so you can see at a glance where a meeple could still go.
+const OPEN_KINDS = [['road', 'Roads'], ['city', 'Cities'], ['field', 'Farms']];
+function openRegions() {
+  const by = { road: [], city: [], field: [] }, seen = new Set();
+  for (const k of Object.keys(st.model.board)) {
+    const t = st.model.board[k];
+    E.featsAt(t.t, t.r).forEach((f, fi) => {
+      if (!by[f.type] || seen.has(k + '|' + fi)) return;
+      const reg = E.region(st.model, k, fi);
+      for (const [pk, pf] of reg.parts) seen.add(pk + '|' + pf);
+      if (reg.meeples.length || (f.type !== 'field' && reg.done)) return;
+      by[f.type].push(reg);
+    });
+  }
+  return by;
+}
+function renderOpen() {
+  const box = document.getElementById('ccopen'), sv = document.getElementById('ccover');
+  if (!box || !sv || !st.model) return;
+  st.open = st.open || new Set();
+  const by = openRegions();
+  box.innerHTML = OPEN_KINDS.map(([k, name]) => `<button class="${st.open.has(k) ? 'on' : ''}" data-open="${k}" aria-pressed="${st.open.has(k)}">${name}<b>${by[k].length}</b></button>`).join('');
+  box.querySelectorAll('[data-open]').forEach((b) => b.onclick = () => {
+    const k = b.dataset.open;
+    if (st.open.has(k)) st.open.delete(k); else st.open.add(k);
+    if (st.open.size && st.hl) st.hl = null;
+    renderHL();
+  });
+  sv.querySelector('.open')?.remove();
+  const on = OPEN_KINDS.map(([k]) => k).filter((k) => st.open.has(k) && by[k].length);
+  if (!on.length) return;
+  // one dimming layer with holes for everything shown, then a glow per kind (each kind drawn as one shape)
+  const holes = on.map((k) => by[k].map((r) => shapesFor(r, st.model.board)).join('')).join('');
+  const glows = on.map((k) => regionGlow({ type: k, parts: by[k].flatMap((r) => r.parts), tiles: by[k].flatMap((r) => r.tiles) }, '#f6d77e', st.model.board, false, 'op' + k)).join('');
+  sv.insertAdjacentHTML('afterbegin', `<g class="open"><defs><mask id="opm" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><g fill="#000">${holes}</g></mask></defs>
+    <rect x="-100000" y="-100000" width="200000" height="200000" fill="#120c04" opacity=".5" mask="url(#opm)"/>${glows}</g>`);
+}
 function shapesFor(reg, board) {
   if (reg.type === 'cloister') return reg.tiles.map((k) => { const [x, y] = E.unkey(k); return `<rect x="${x * TS}" y="${y * TS}" width="${TS}" height="${TS}"/>`; }).join('');
   return reg.parts.map(([k, f]) => { const t = board[k], [x, y] = E.unkey(k); return `<path transform="translate(${x * TS} ${y * TS})" d="${tileInfo(t.t, t.r, t.c).feats[f].shape}"/>`; }).join('');
@@ -601,6 +641,7 @@ function regionGlow(reg, color, board, dim = true, id = 'hl') {
 function renderHL() {
   const sv = document.getElementById('ccover'), cap = document.getElementById('cccap');
   if (!sv) return;
+  renderOpen();
   sv.querySelector('.hl')?.remove();
   document.querySelectorAll('.cc-m.lit').forEach((e) => e.classList.remove('lit'));
   if (!st.hl || !st.model.board[st.hl.k]) { cap.hidden = true; return; }
