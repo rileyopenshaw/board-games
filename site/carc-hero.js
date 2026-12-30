@@ -175,7 +175,12 @@ function roundTower(R, tx, tw, top, base, h, small) {
   // the cone's roundness over the slates
   o += `<path d="M${tx - ex},${eaveY} Q${f(tx - ex * 0.42)},${f(top - h * 0.38)} ${tx},${apex} Q${f(tx + ex * 0.42)},${f(top - h * 0.38)} ${tx + ex},${eaveY} Q${tx},${f(eaveY + sag * 2)} ${tx - ex},${eaveY}Z" fill="url(#hconeS)"/>`;
   o += `<path d="M${tx - ex},${eaveY} Q${tx},${f(eaveY + sag * 2)} ${tx + ex},${eaveY}" stroke="#8d969e" stroke-width="${small ? 0.9 : 1.2}" fill="none"/>`;
-  o += `<path d="M${tx},${apex} v-${small ? 10 : 14}" stroke="#4a3f33" stroke-width="${small ? 1.1 : 1.4}"/>` + (small ? '' : `<circle cx="${tx}" cy="${apex - 14}" r="1.8" fill="#b8913f"/>`);
+  // the finial: a lead cap over the last slates, a short mast, a collar and a ball, all on the cone's axis
+  const capY = eaveY - h * (n - 2.2) / n, capW = ex * Math.pow(1 - (n - 2.2) / n, 1.25) + 0.6, mh = small ? 8 : 12;
+  o += `<path d="M${f(tx - capW)},${f(capY)} Q${tx},${f(capY + 1)} ${f(tx + capW)},${f(capY)} L${tx},${f(apex - 1)}Z" fill="#4d5660"/><path d="M${tx},${f(apex - 1)} L${f(tx - capW)},${f(capY)}" stroke="#9aa4ad" stroke-width=".5" opacity=".7"/>`;
+  o += `<rect x="${f(tx - (small ? 0.55 : 0.7))}" y="${f(apex - 1 - mh)}" width="${small ? 1.1 : 1.4}" height="${mh}" fill="#3f3830"/>`;
+  o += `<rect x="${f(tx - (small ? 1.2 : 1.6))}" y="${f(apex - 1 - mh * 0.45)}" width="${small ? 2.4 : 3.2}" height="${small ? 0.9 : 1.1}" rx=".4" fill="#5a5046"/>`;
+  o += `<circle cx="${tx}" cy="${f(apex - 1 - mh)}" r="${small ? 1.3 : 1.8}" fill="#c29a45"/><circle cx="${f(tx - (small ? 0.35 : 0.5))}" cy="${f(apex - 1.4 - mh)}" r="${small ? 0.45 : 0.6}" fill="#f2dc9a"/>`;
   return o;
 }
 
