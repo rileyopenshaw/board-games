@@ -1185,3 +1185,12 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .sgbox .sgnote { margin: 2px 0; }
 .sgbox .sgrow { margin: 2px 0; font-size: 12px; line-height: 1.35; }
 .sgbox .sgrow b { font-weight: 600; }
+.sgchart .sgdot circle { stroke: #fff; stroke-width: 2; }
+.sgchart .sgdot.US circle { fill: var(--us, #2f5f9a); }
+.sgchart .sgdot.DE circle { fill: var(--de, #8f2a22); }
+.sgchart .sgdot text { fill: #fff; font: 700 12px system-ui, sans-serif; text-anchor: middle; }
+.sgkey b { margin-left: 3px; }
+.sgkey b.good { color: #3d7a2e; }
+.sgkey b.bad { color: #a3362a; }
+.sgkey .hid { opacity: .6; }
+.sgbox .lread { min-height: 1.4em; font-size: 12.5px; margin-top: 4px; }
