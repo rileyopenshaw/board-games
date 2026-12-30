@@ -3738,8 +3738,10 @@ function showDice(es, { after } = {}) {
     const rb = document.querySelector('.recapbar.show');
     if (rb) ov.style.setProperty('--rb', rb.offsetHeight + 'px');
     const needTxt = (n) => `Need a ${n === 10 ? '10' : `${n} or more`}`;
-    ov.innerHTML = `<div class="dicebox">${es.map((e, k) => `<div class="drow" data-k="${k}">${multi ? `<div class="dname">${esc(unitName(e.tgt))}</div>` : ''}<div class="dicerow">${e.dice.map(() => `<div class="dwrap rolling">${A.die(1 + Math.floor(Math.random() * 10))}</div>`).join('')}</div>${multi ? `<div class="dneed">${needTxt(e.need)}</div><div class="dres"></div>` : ''}</div>`).join('')}
-      ${multi ? '' : `<div class="diceneed">${needTxt(es[0].need)}</div>`}
+    // the attack's odds: the chance at least one of its dice hits (a 10 always hits)
+    const odds = (e) => { const p = (1 + Math.max(0, 10 - Math.max(1, e.need))) / 10, q = 1 - Math.pow(1 - p, e.dice.length); return `${Math.round(q * 100)}% chance to hit${e.dice.length > 1 ? ` with ${e.dice.length} dice` : ''}`; };
+    ov.innerHTML = `<div class="dicebox">${es.map((e, k) => `<div class="drow" data-k="${k}">${multi ? `<div class="dname">${esc(unitName(e.tgt))}</div>` : ''}<div class="dicerow">${e.dice.map(() => `<div class="dwrap rolling">${A.die(1 + Math.floor(Math.random() * 10))}</div>`).join('')}</div>${multi ? `<div class="dneed">${needTxt(e.need)}<small class="dodds">${odds(e)}</small></div><div class="dres"></div>` : ''}</div>`).join('')}
+      ${multi ? '' : `<div class="diceneed">${needTxt(es[0].need)}<small class="dodds">${odds(es[0])}</small></div>`}
       <div class="diceres"></div><button class="btn diceok" hidden>Continue</button></div>`;
     document.body.appendChild(ov);
     const rows = [...ov.querySelectorAll('.drow')];

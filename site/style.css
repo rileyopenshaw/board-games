@@ -1166,3 +1166,6 @@ html.idle *, html.idle *::before, html.idle *::after { animation-play-state: pau
 .statsov .lkside div { display: flex; align-items: baseline; gap: 6px; line-height: 1.5; }
 .statsov .lkside b { min-width: 34px; font-size: 17px; }
 .statsov .lkside span { font-size: 12.5px; opacity: .75; }
+/* the attack's odds under what it needs */
+.diceneed .dodds, .dneed .dodds { display: block; margin-top: 2px; font-family: inherit; font-size: 12.5px; font-weight: 600; letter-spacing: 0; text-transform: none; color: var(--muted, #6f6b60); }
+.dneed .dodds { font-size: 11px; margin-top: 0; }
