@@ -71,30 +71,41 @@ function ivy(R, cx, cy, rx, ry, n) {
   return o;
 }
 
-// A round tower: a drum with curved courses, and a slate cone whose eave overhangs the drum and throws a
-// shadow on it. The tower stands above eye level, so its curves bow downward, gently.
+// One-point perspective: eye level (the horizon) and the vanishing point sit in the archway.
+const HZ = 205, VX = 200;
+// How far a horizontal circle of half-width w at height y bows downward in the middle when seen from below:
+// nothing at eye level, more the higher it is.
+const bowK = (y, w) => Math.max(0, (HZ - y) / HZ) * w * 0.28;
+
+// A round tower: a drum with stone courses and a slate cone whose eave overhangs the drum and throws a shadow
+// on it. Above eye level, every ring (courses, eave, slates) is seen from underneath, so it bows downward.
 function roundTower(R, tx, tw, top, base, h, small) {
   let o = `<rect x="${tx - tw}" y="${top}" width="${tw * 2}" height="${base - top}" fill="url(#hdrum)"/>`;
-  const bow = (xx, y) => y + Math.pow((xx - tx) / tw, 2) * 2.2;
-  for (let y = top + 6, k = 0; y < base; y += small ? 6 : 7, k++) {
+  const ring = (y, w, x) => { const u = (x - tx) / w; return y + bowK(y, w) * (1 - u * u); };
+  const step = small ? 6 : 7;
+  for (let y = top + 6, k = 0; y < base; y += step, k++) {
     let x = tx - tw + (k % 2 ? 4 : 0);
-    while (x < tx + tw) { const w = (small ? 5 : 7) + R() * 6; const sx = Math.max(tx - tw, x), ex = Math.min(tx + tw, x + w); o += `<path d="M${f(sx)},${f(bow(sx, y))}Q${f((sx + ex) / 2)},${f(bow((sx + ex) / 2, y) + 0.6)} ${f(ex)},${f(bow(ex, y))}" stroke="#8a6d45" stroke-width=".6" fill="none" opacity=".7"/><path d="M${f(ex)},${f(bow(ex, y) - (small ? 6 : 7))}V${f(bow(ex, y))}" stroke="#8a6d45" stroke-width=".5" opacity=".5"/>`; x += w; }
+    while (x < tx + tw) {
+      const w = (small ? 5 : 7) + R() * 6, sx = Math.max(tx - tw, x), ex = Math.min(tx + tw, x + w);
+      let d = `M${f(sx)},${f(ring(y, tw, sx))}`;
+      for (let i = 1; i <= 4; i++) { const xx = sx + (ex - sx) * i / 4; d += `L${f(xx)},${f(ring(y, tw, xx))}`; }
+      o += `<path d="${d}" stroke="#8a6d45" stroke-width=".6" fill="none" opacity=".7"/><path d="M${f(ex)},${f(ring(y - step, tw, ex))}V${f(ring(y, tw, ex))}" stroke="#8a6d45" stroke-width=".5" opacity=".5"/>`;
+      x += w;
+    }
   }
-  o += small ? `<rect x="${tx - 2}" y="${top + 22}" width="4" height="9" rx="2" fill="#2e2318"/>` : `<rect x="${tx - 4}" y="${top + 22}" width="5" height="13" rx="2.5" fill="#2e2318"/><rect x="${tx + 12}" y="${top + 54}" width="4" height="10" rx="2" fill="#2e2318"/>`;
-  // shadow of the eave on the drum
-  o += `<path d="M${tx - tw},${top} Q${tx},${top + 5} ${tx + tw},${top} L${tx + tw},${top + 9} Q${tx},${top + 14} ${tx - tw},${top + 9}Z" fill="#2a1c0c" opacity=".35"/>`;
-  const ov = small ? 4 : 6, ex = tw + ov, apex = top - h, sag = small ? 3 : 4;
-  // concave sides: each side bends in a little toward the middle
-  const side = `M${tx - ex},${top + 1} Q${tx - ex * 0.42},${top - h * 0.38} ${tx},${apex} Q${tx + ex * 0.42},${top - h * 0.38} ${tx + ex},${top + 1} Q${tx},${top + 1 + sag * 2} ${tx - ex},${top + 1}Z`;
-  o += `<path d="${side}" fill="url(#hcone)"/>`;
-  // slate courses, following the concave profile
+  o += small ? `<rect x="${tx - 2}" y="${top + 22}" width="4" height="9" rx="2" fill="#2e2318"/>` : `<rect x="${tx - 3}" y="${top + 20}" width="5" height="13" rx="2.5" fill="#2e2318"/>`;
+  const ov = small ? 4 : 6, ex = tw + ov, apex = top - h, eaveY = top + 1, sag = bowK(eaveY, ex);
+  // the underside of the overhanging eave, then its shadow on the drum
+  o += `<path d="M${tx - ex},${eaveY} Q${tx},${f(eaveY + sag * 2)} ${tx + ex},${eaveY} L${tx + tw},${eaveY + 2} Q${tx},${f(eaveY + 2 + bowK(eaveY, tw) * 2)} ${tx - tw},${eaveY + 2}Z" fill="#232a31"/>`;
+  o += `<path d="M${tx - tw},${eaveY + 2} Q${tx},${f(eaveY + 2 + bowK(eaveY, tw) * 2)} ${tx + tw},${eaveY + 2} L${tx + tw},${eaveY + 9} Q${tx},${f(eaveY + 9 + bowK(eaveY, tw) * 2)} ${tx - tw},${eaveY + 9}Z" fill="#2a1c0c" opacity=".32"/>`;
+  // the cone, sides bending in a little (a witch's-hat roof), its base ring bowing down like the rest
+  o += `<path d="M${tx - ex},${eaveY} Q${f(tx - ex * 0.42)},${f(top - h * 0.38)} ${tx},${apex} Q${f(tx + ex * 0.42)},${f(top - h * 0.38)} ${tx + ex},${eaveY} Q${tx},${f(eaveY + sag * 2)} ${tx - ex},${eaveY}Z" fill="url(#hcone)"/>`;
   const n = small ? 9 : 17;
   for (let k = 1; k < n; k++) {
-    const t = k / n, y = top + 1 - h * t, half = ex * Math.pow(1 - t, 1.25);
-    o += `<path d="M${f(tx - half)},${f(y)}Q${tx},${f(y + sag * 2 * (1 - t))} ${f(tx + half)},${f(y)}" stroke="#2a3036" stroke-width="${small ? 0.45 : 0.5}" fill="none" opacity=".5"/>`;
+    const t = k / n, y = eaveY - h * t, half = ex * Math.pow(1 - t, 1.25);
+    o += `<path d="M${f(tx - half)},${f(y)}Q${tx},${f(y + bowK(y, half) * 2)} ${f(tx + half)},${f(y)}" stroke="#2a3036" stroke-width="${small ? 0.45 : 0.5}" fill="none" opacity=".5"/>`;
   }
-  // the eave's lip catching the light
-  o += `<path d="M${tx - ex},${top + 1} Q${tx},${top + 1 + sag * 2} ${tx + ex},${top + 1}" stroke="#9aa3ab" stroke-width="${small ? 1 : 1.4}" fill="none"/>`;
+  o += `<path d="M${tx - ex},${eaveY} Q${tx},${f(eaveY + sag * 2)} ${tx + ex},${eaveY}" stroke="#8d969e" stroke-width="${small ? 0.9 : 1.2}" fill="none"/>`;
   o += `<path d="M${tx},${apex} v-${small ? 10 : 14}" stroke="#4a3f33" stroke-width="${small ? 1.1 : 1.4}"/>` + (small ? '' : `<circle cx="${tx}" cy="${apex - 14}" r="1.8" fill="#b8913f"/>`);
   return o;
 }
@@ -112,7 +123,7 @@ export function heroSVG(title = 'Carcassonne') {
     <linearGradient id="hshadeL" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a1c0c" stop-opacity=".05"/><stop offset="1" stop-color="#2a1c0c" stop-opacity=".4"/></linearGradient>
     <linearGradient id="hshadeR" x1="1" y1="0" x2="0" y2="0"><stop offset="0" stop-color="#2a1c0c" stop-opacity=".25"/><stop offset="1" stop-color="#2a1c0c" stop-opacity=".55"/></linearGradient>
     <linearGradient id="hsun" x1="0" y1="0" x2="1" y2="1"><stop offset="0" stop-color="#fff1c8" stop-opacity=".28"/><stop offset=".5" stop-color="#fff1c8" stop-opacity="0"/><stop offset="1" stop-color="#3a2410" stop-opacity=".25"/></linearGradient>
-    <linearGradient id="hfade" x1="0" y1="0" x2="0" y2="1"><stop offset=".45" stop-color="#1d150c" stop-opacity="0"/><stop offset="1" stop-color="#1d150c" stop-opacity=".82"/></linearGradient>
+    <linearGradient id="hfade" x1="0" y1="0" x2="0" y2="1"><stop offset=".72" stop-color="#1d150c" stop-opacity="0"/><stop offset="1" stop-color="#1d150c" stop-opacity=".78"/></linearGradient>
     <filter id="hgrain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" seed="4" result="n"/><feDiffuseLighting in="n" surfaceScale="1.4" lighting-color="#fff" result="l"><feDistantLight azimuth="235" elevation="50"/></feDiffuseLighting><feColorMatrix in="l" values="0 0 0 0 .22  0 0 0 0 .16  0 0 0 0 .08  -1 0 0 0 .9"/></filter>
     <filter id="hcloud"><feTurbulence type="fractalNoise" baseFrequency=".012 .03" numOctaves="4" seed="9"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.4 0 0 0 -.55"/></filter>
     <filter id="hsoft"><feGaussianBlur stdDeviation="2"/></filter>
@@ -123,62 +134,82 @@ export function heroSVG(title = 'Carcassonne') {
 
   // Far right: a square tower with crenellations and a tree beside it.
   const sqR = [[300, 70], [352, 70], [352, 180], [300, 180]];
-  const sqRs = [[290, 76], [300, 70], [300, 180], [290, 178]];
+  const sqRs = [[289, 85], [300, 70], [300, 180], [289, 183]];
   stone.push(sqRs); o += `<path d="${PZ(sqRs)}" fill="#b8955f"/>` + blocks(R, sqRs, 14, 1, 1) + `<path d="${PZ(sqRs)}" fill="#2a1c0c" opacity=".28"/>`;
-  stone.push(sqR); o += `<path d="${PZ(sqR)}" fill="#cfae78"/>` + blocks(R, sqR, 14, 5) + merlons(sqR, 7, 10) + merlons([[290, 76], [300, 70]], 2, 10);
+  stone.push(sqR); o += `<path d="${PZ(sqR)}" fill="#cfae78"/>` + blocks(R, sqR, 14, 5) + merlons(sqR, 7, 10) + merlons([[289, 85], [300, 70]], 2, 10);
   o += `<path d="${PZ([[342, 70], [352, 70], [352, 180], [342, 180]])}" fill="#fff1c8" opacity=".12"/>`;
   o += `<rect x="318" y="100" width="4" height="10" rx="2" fill="#3a2c1e"/>`;
   o += ivy(R, 372, 112, 24, 30, 260);
 
   // Far left: a tall square keep.
   const sqL = [[22, 60], [82, 60], [82, 190], [22, 190]];
-  const sqLs = [[82, 60], [94, 67], [94, 188], [82, 190]];
+  const sqLs = [[82, 60], [94, 75], [94, 192], [82, 190]];
   stone.push(sqLs); o += `<path d="${PZ(sqLs)}" fill="#b8955f"/>` + blocks(R, sqLs, 17, 1, 1) + `<path d="${PZ(sqLs)}" fill="#2a1c0c" opacity=".3"/>`;
-  stone.push(sqL); o += `<path d="${PZ(sqL)}" fill="#cfae78"/>` + blocks(R, sqL, 17, 6) + merlons(sqL, 7, 11) + merlons([[82, 60], [94, 67]], 2, 11);
+  stone.push(sqL); o += `<path d="${PZ(sqL)}" fill="#cfae78"/>` + blocks(R, sqL, 17, 6) + merlons(sqL, 7, 11) + merlons([[82, 60], [94, 75]], 2, 11);
   o += `<path d="${PZ([[22, 60], [30, 60], [30, 190], [22, 190]])}" fill="#fff1c8" opacity=".12"/>`;
   o += `<rect x="42" y="96" width="4" height="11" rx="2" fill="#3a2c1e"/><rect x="42" y="140" width="4" height="11" rx="2" fill="#3a2c1e"/>`;
-  // a slate-roofed hall in front of the keep
-  o += `<path d="M10,168 L70,168 L84,148 L22,148Z" fill="#5d6873"/><path d="M10,168 L70,168 L84,148 L22,148Z" fill="url(#hcone)" opacity=".5"/><path d="${PZ([[10, 168], [74, 168], [74, 205], [10, 205]])}" fill="#d4b47e"/>` + blocks(R, [[10, 168], [74, 168], [74, 205], [10, 205]], 5, 6);
 
   // The round tower with its tall slate cone, and a smaller cone beside it.
-  const tx = 150, tw = 30, top = 112, base = 205;
+  const tx = 152, tw = 30, top = 112, base = 165;
   o += roundTower(R, tx, tw, top, base, 92, false);
   // the smaller turret beside it, also round
-  o += roundTower(R, 200, 17, 120, 192, 58, true);
+  o += roundTower(R, 204, 17, 122, 165, 58, true);
 
-  // Middle: the wall and arch the lane runs under, with an iron railing on top.
-  const mid = [[92, 165], [300, 165], [300, 232], [92, 232]];
-  stone.push(mid); o += `<path d="${PZ(mid)}" fill="#cfae78"/>` + blocks(R, mid, 9, 12);
-  o += `<path d="M150,232 L150,200 Q182,168 214,200 L214,232Z" fill="#2b2015"/><path d="M150,200 Q182,168 214,200" stroke="#e8cf9e" stroke-width="5" fill="none"/><path d="M150,200 Q182,168 214,200" stroke="#8a6d45" stroke-width="5" fill="none" stroke-dasharray="3 1.2" opacity=".6"/>`;
-  o += `<path d="M156,232 L158,206 Q182,184 206,206 L208,232Z" fill="#4a3a28" opacity=".55"/>`;
-  let rail = `<path d="M110,165 H280 M110,152 H280" stroke="#3a3330" stroke-width="1.2"/>`;
-  for (let x = 112; x < 280; x += 4.5) rail += `<path d="M${x},152 V165" stroke="#3a3330" stroke-width=".8"/>`;
+  // Middle: the back wall the lane runs through, square to us, with the arch centred on the vanishing point.
+  const BT = 160, BG = 222, BL = 110, BR = 290, AL = 168, AR = 232, AS = 198;
+  const mid = [[BL - 20, BT], [BR + 20, BT], [BR + 20, BG], [BL - 20, BG]];
+  stone.push(mid); o += `<path d="${PZ(mid)}" fill="#cfae78"/>` + blocks(R, mid, 8, 13);
+  // through the arch: the street beyond, in light, running on to the vanishing point
+  o += `<path d="M${AL},${BG} L${AL},${AS} Q${VX},${AS - 40} ${AR},${AS} L${AR},${BG}Z" fill="#e9dcc0"/>`;
+  o += `<path d="M${AL},${BG} L${VX - 6},${HZ + 4} L${VX + 6},${HZ + 4} L${AR},${BG}Z" fill="#b6a382"/>`;
+  o += `<path d="M${AL},${AS - 2} L${AL + 14},${AS + 2} L${AL + 14},${BG - 4} L${AL},${BG}Z M${AR},${AS - 2} L${AR - 14},${AS + 2} L${AR - 14},${BG - 4} L${AR},${BG}Z" fill="#7d6646"/>`;
+  o += `<path d="M${AL},${BG} L${AL},${AS} Q${VX},${AS - 40} ${AR},${AS} L${AR},${BG}" stroke="#2b2015" stroke-width="1" fill="none" opacity=".6"/>`;
+  // voussoirs round the arch
+  for (let i = 0; i <= 12; i++) {
+    const t = i / 12, ax = (1 - t) * (1 - t) * AL + 2 * t * (1 - t) * VX + t * t * AR, ay = (1 - t) * (1 - t) * AS + 2 * t * (1 - t) * (AS - 40) + t * t * AS;
+    const nx = ax - VX, ny = ay - (AS - 6), nl = Math.hypot(nx, ny) || 1;
+    o += `<path d="M${f(ax)},${f(ay)} L${f(ax + nx / nl * 7)},${f(ay + ny / nl * 7)}" stroke="#8a6d45" stroke-width=".7"/>`;
+  }
+  o += `<path d="M${AL},${AS} Q${VX},${AS - 40} ${AR},${AS}" stroke="#e8cf9e" stroke-width="1.2" fill="none" transform="translate(0,-7)" opacity=".7"/>`;
+  let rail = `<path d="M${BL - 20},${BT} H${BR + 20} M${BL - 20},${BT - 12} H${BR + 20}" stroke="#3a3330" stroke-width="1.2"/>`;
+  for (let x = BL - 18; x < BR + 20; x += 4.5) rail += `<path d="M${f(x)},${BT - 12} V${BT}" stroke="#3a3330" stroke-width=".8"/>`;
   o += rail;
 
-  // shade where the middle wall runs in behind the right-hand wall
-  o += `<path d="${PZ([[262, 165], [300, 165], [300, 232], [262, 232]])}" fill="url(#hshadeR)" opacity=".8"/>`;
   // The pink oleander over the right-hand wall, behind the foreground.
   o += blossom(R, 248, 128, 34, 26, 260) + blossom(R, 286, 106, 36, 30, 300) + blossom(R, 266, 92, 26, 20, 180) + blossom(R, 300, 140, 22, 22, 160) + blossom(R, 230, 104, 16, 14, 90);
   o += ivy(R, 306, 168, 22, 18, 200);
 
-  // Foreground walls running in from both sides, in perspective, with shade.
-  const lw = [[0, 74], [118, 152], [118, 250], [0, 260]];
-  stone.push(lw); o += `<path d="${PZ(lw)}" fill="#c9a56f"/>` + blocks(R, lw, 16, 7);
-  stone.push(lw); o += `<path d="${PZ(lw)}" fill="url(#hshadeL)"/>`;
-  o += `<path d="M0,74 L118,152 L122,150 L6,70Z" fill="#e9d3a5"/>`;
-  const rw = [[400, 100], [282, 176], [282, 250], [400, 260]];
-  stone.push(rw); o += `<path d="${PZ(rw)}" fill="#c9a56f"/>` + blocks(R, rw, 13, 6);
-  stone.push(rw); o += `<path d="${PZ(rw)}" fill="url(#hshadeR)"/>`;
-  o += `<path d="M400,100 L282,176 L278,174 L394,96Z" fill="#e3c995"/>`;
-  o += ivy(R, 296, 186, 16, 12, 130) + ivy(R, 386, 128, 16, 18, 160) + ivy(R, 20, 92, 18, 12, 120);
+  // Side walls running in from both sides. Their tops and their feet both run to the vanishing point, and
+  // they meet the back wall at its corners.
+  const onLine = (p, x) => [x, HZ + (p[1] - HZ) * (x - VX) / (p[0] - VX)];
+  const lw = [onLine([BL, BT], 0), [BL, BT], [BL, BG], onLine([BL, BG], 0)];
+  stone.push(lw); o += `<path d="${PZ(lw)}" fill="#c9a56f"/>` + blocks(R, lw, 14, 7);
+  o += `<path d="${PZ(lw)}" fill="url(#hshadeL)"/>`;
+  o += `<path d="${PZ([lw[0], lw[1], [BL, BT + 4], onLine([BL, BT + 4], 0).map((v, i) => i ? v + 6 : v)])}" fill="#e9d3a5"/>`;
+  const rw = [onLine([BR, BT], W), [BR, BT], [BR, BG], onLine([BR, BG], W)];
+  stone.push(rw); o += `<path d="${PZ(rw)}" fill="#c9a56f"/>` + blocks(R, rw, 14, 7);
+  o += `<path d="${PZ(rw)}" fill="url(#hshadeR)"/>`;
+  o += `<path d="${PZ([rw[0], rw[1], [BR, BT + 4], onLine([BR, BT + 4], W).map((v, i) => i ? v + 6 : v)])}" fill="#e3c995"/>`;
+  o += ivy(R, 298, 176, 14, 12, 120) + ivy(R, 384, 116, 16, 16, 160) + ivy(R, 22, 118, 18, 12, 120);
 
-  // The cobbled lane between them.
-  const lane = [[118, 250], [150, 232], [214, 232], [282, 250], [282, 260], [118, 260]];
-  o += `<path d="${PZ(lane)}" fill="url(#hlane)"/><path d="${PZ(lane)}" fill="url(#hcob)" opacity=".7"/>`;
-  o += `<path d="M150,232 L214,232 L282,250 L118,250Z" fill="#2b2015" opacity=".25"/>`;
-  o += `<clipPath id="hstone">${stone.map((q) => `<path d="${PZ(q)}"/>`).join('')}<rect x="${tx - tw}" y="${top}" width="${tw * 2}" height="${base - top}"/><rect x="183" y="120" width="34" height="72"/></clipPath>`;
+  // The ground between the walls: cobbles in rows that widen toward us, and a worn path from the arch.
+  const ground = [lw[3], [BL, BG], [BR, BG], rw[3], [W, H], [0, H]];
+  o += `<path d="${PZ(ground)}" fill="url(#hlane)"/>`;
+  let cob = '';
+  for (let y = BG + 1.5, gap = 1.6; y < H; y += gap, gap *= 1.22) {
+    const xl = VX + (BL - VX) * (y - HZ) / (BG - HZ), xr = VX + (BR - VX) * (y - HZ) / (BG - HZ);
+    cob += `<path d="M${f(Math.max(0, xl))},${f(y)} H${f(Math.min(W, xr))}" stroke="#6f5f47" stroke-width="${f(0.4 + gap * 0.08)}" opacity=".55"/>`;
+  }
+  for (let x = -260; x <= 660; x += 13) cob += `<path d="M${f(VX + (x - VX) * (BG - HZ) / (H - HZ))},${BG} L${x},${H}" stroke="#6f5f47" stroke-width=".5" opacity=".35"/>`;
+  o += `<clipPath id="hgr"><path d="${PZ(ground)}"/></clipPath><g clip-path="url(#hgr)">${cob}`;
+  // the worn path: the arch's width, carried toward us along lines to the vanishing point
+  const pl = (x, y) => VX + (x - VX) * (y - HZ) / (BG - HZ);
+  o += `<path d="M${AL + 4},${BG} L${AR - 4},${BG} L${f(pl(AR - 4, H))},${H} L${f(pl(AL + 4, H))},${H}Z" fill="#d9c8a4" opacity=".45"/>`;
+  // the shadow of the left wall across the ground (light comes from the upper right)
+  o += `<path d="M${lw[3][0]},${lw[3][1]} L${BL},${BG} L${f(pl(BL + 26, H))},${H} L0,${H}Z" fill="#2b2015" opacity=".22"/></g>`;
+  o += `<clipPath id="hstone">${stone.map((q) => `<path d="${PZ(q)}"/>`).join('')}<rect x="${tx - tw}" y="${top}" width="${tw * 2}" height="${base - top}"/><rect x="187" y="122" width="34" height="43"/></clipPath>`;
   o += `<g clip-path="url(#hstone)"><rect width="${W}" height="${H}" filter="url(#hgrain)" opacity=".45"/><rect width="${W}" height="${H}" fill="url(#hsun)"/></g>`;
   o += `<rect width="${W}" height="${H}" fill="url(#hfade)"/>`;
-  if (title) o += `<text x="${W / 2}" y="${H - 24}" text-anchor="middle" class="carc-title" font-family="Cinzel, 'Trajan Pro', Georgia, serif" font-size="34" letter-spacing="3" fill="#f3e6c6" stroke="#2a1c0c" stroke-width=".6" paint-order="stroke">${title}</text>`;
+  if (title) o += `<text x="${W / 2}" y="${H - 9}" text-anchor="middle" class="carc-title" font-family="Cinzel, 'Trajan Pro', Georgia, serif" font-size="30" letter-spacing="3" fill="#f3e6c6" stroke="#2a1c0c" stroke-width=".6" paint-order="stroke">${title}</text>`;
   return o + '</svg>';
 }
