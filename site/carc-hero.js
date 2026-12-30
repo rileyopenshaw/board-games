@@ -175,12 +175,23 @@ function roundTower(R, tx, tw, top, base, h, small) {
   // the cone's roundness over the slates
   o += `<path d="M${tx - ex},${eaveY} Q${f(tx - ex * 0.42)},${f(top - h * 0.38)} ${tx},${apex} Q${f(tx + ex * 0.42)},${f(top - h * 0.38)} ${tx + ex},${eaveY} Q${tx},${f(eaveY + sag * 2)} ${tx - ex},${eaveY}Z" fill="url(#hconeS)"/>`;
   o += `<path d="M${tx - ex},${eaveY} Q${tx},${f(eaveY + sag * 2)} ${tx + ex},${eaveY}" stroke="#8d969e" stroke-width="${small ? 0.9 : 1.2}" fill="none"/>`;
-  // the finial: a lead cap over the last slates, a short mast, a collar and a ball, all on the cone's axis
-  const capY = eaveY - h * (n - 2.2) / n, capW = ex * Math.pow(1 - (n - 2.2) / n, 1.25) + 0.6, mh = small ? 8 : 12;
-  o += `<path d="M${f(tx - capW)},${f(capY)} Q${tx},${f(capY + 1)} ${f(tx + capW)},${f(capY)} L${tx},${f(apex - 1)}Z" fill="#4d5660"/><path d="M${tx},${f(apex - 1)} L${f(tx - capW)},${f(capY)}" stroke="#9aa4ad" stroke-width=".5" opacity=".7"/>`;
-  o += `<rect x="${f(tx - (small ? 0.55 : 0.7))}" y="${f(apex - 1 - mh)}" width="${small ? 1.1 : 1.4}" height="${mh}" fill="#3f3830"/>`;
-  o += `<rect x="${f(tx - (small ? 1.2 : 1.6))}" y="${f(apex - 1 - mh * 0.45)}" width="${small ? 2.4 : 3.2}" height="${small ? 0.9 : 1.1}" rx=".4" fill="#5a5046"/>`;
-  o += `<circle cx="${tx}" cy="${f(apex - 1 - mh)}" r="${small ? 1.3 : 1.8}" fill="#c29a45"/><circle cx="${f(tx - (small ? 0.35 : 0.5))}" cy="${f(apex - 1.4 - mh)}" r="${small ? 0.45 : 0.6}" fill="#f2dc9a"/>`;
+  // The finial. The slates stop where the cone is as wide as a wooden post (the king post), and the post runs
+  // on up out of the roof: a lead cap dresses the join, a collar rings the post, then a thinner mast and a ball.
+  const pw = small ? 2.2 : 3;
+  const tAt = (half) => 1 - Math.pow(half / ex, 0.8);
+  const yAt = (t) => eaveY - h * t;
+  const yPost = yAt(tAt(pw / 2)), yCap = yAt(tAt(pw / 2 + (small ? 1.6 : 2.4)));
+  const capHalf = pw / 2 + (small ? 1.6 : 2.4);
+  // lead flashing where the roof meets the post
+  o += `<path d="M${f(tx - capHalf)},${f(yCap)} Q${tx},${f(yCap + 0.8)} ${f(tx + capHalf)},${f(yCap)} L${f(tx + pw / 2)},${f(yPost)} L${f(tx - pw / 2)},${f(yPost)}Z" fill="#525c66"/><path d="M${f(tx - capHalf)},${f(yCap)} L${f(tx - pw / 2)},${f(yPost)}" stroke="#a3adb6" stroke-width=".45" opacity=".8"/>`;
+  // the post itself, rising out of the roof, then its collar
+  const postH = small ? 3 : 4.5, yTop = yPost - postH;
+  o += `<rect x="${f(tx - pw / 2)}" y="${f(yTop)}" width="${f(pw)}" height="${f(postH + 0.6)}" fill="#4a4036"/><rect x="${f(tx - pw / 2)}" y="${f(yTop)}" width="${f(pw * 0.35)}" height="${f(postH + 0.6)}" fill="#6e6052"/>`;
+  o += `<rect x="${f(tx - pw / 2 - 0.6)}" y="${f(yTop - 0.9)}" width="${f(pw + 1.2)}" height="1.2" rx=".5" fill="#5e5348"/>`;
+  // the thinner iron mast, a gilded ball on top
+  const mw = small ? 0.9 : 1.2, mh = small ? 6 : 9, yBall = yTop - 0.9 - mh;
+  o += `<rect x="${f(tx - mw / 2)}" y="${f(yBall)}" width="${f(mw)}" height="${f(mh)}" fill="#3a332c"/>`;
+  o += `<circle cx="${tx}" cy="${f(yBall)}" r="${small ? 1.3 : 1.8}" fill="#c29a45"/><circle cx="${f(tx - (small ? 0.35 : 0.5))}" cy="${f(yBall - 0.4)}" r="${small ? 0.45 : 0.6}" fill="#f2dc9a"/>`;
   return o;
 }
 
