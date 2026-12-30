@@ -12,34 +12,76 @@ const PZ = (a) => a.map((p, i) => (i ? 'L' : 'M') + f(p[0]) + ',' + f(p[1])).joi
 const lerp = (a, b, t) => [a[0] + (b[0] - a[0]) * t, a[1] + (b[1] - a[1]) * t];
 const STONES = ['#d9b982', '#cfa96f', '#e4c793', '#c49d66', '#dcc08c', '#bf9a65', '#e8d1a2', '#d2ae76'];
 
-// Courses of blocks on a wall face given by its four corners (top left, top right, bottom right,
-// bottom left), so the blocks follow the face's perspective.
+// Courses of stones on a wall face given by its four corners (top left, top right, bottom right, bottom
+// left), so the stones follow the face's perspective. Each stone is a little irregular, set into darker mortar,
+// lit along its top edge and shaded along its bottom, with the odd weathered, chipped or mossy one. The whole
+// face is then roughened by a displacement filter so no edge is ruler straight.
+const STONE_T = [[212, 181, 128], [204, 168, 112], [222, 194, 146], [194, 156, 102], [216, 188, 138], [186, 152, 104], [228, 206, 162], [206, 174, 118], [198, 176, 140], [176, 146, 104]];
+function stoneCol(R) {
+  const b = STONE_T[Math.floor(R() * STONE_T.length)], k = 0.9 + R() * 0.2;
+  // now and then a greyer, weathered stone
+  const g = R() < 0.1 ? 0.35 : 0;
+  const c = b.map((v, i) => Math.round(Math.min(255, (v * (1 - g) + [150, 146, 136][i] * g) * k)));
+  return `rgb(${c[0]},${c[1]},${c[2]})`;
+}
 function blocks(R, q, rows, cols, shadeK = 0) {
-  let o = '';
+  let o = `<path d="${PZ(q)}" fill="#8f7550"/>`, hi = '', lo = '', marks = '';
+  const jit = (p, a) => [p[0] + (R() - 0.5) * a, p[1] + (R() - 0.5) * a];
   for (let r = 0; r < rows; r++) {
     const t0 = r / rows, t1 = (r + 1) / rows;
     const L0 = lerp(q[0], q[3], t0), R0 = lerp(q[1], q[2], t0), L1 = lerp(q[0], q[3], t1), R1 = lerp(q[1], q[2], t1);
-    let s = r % 2 ? -R() * 0.5 / cols : 0;
-    while (s < 1) {
-      const w = (0.6 + R() * 0.9) / cols, e = Math.min(1, s + w), a = Math.max(0, s);
-      const p = [lerp(L0, R0, a), lerp(L0, R0, e), lerp(L1, R1, e), lerp(L1, R1, a)];
-      const c = STONES[Math.floor(R() * STONES.length)];
-      o += `<path d="${PZ(p)}" fill="${c}" stroke="#8a6d45" stroke-width=".5" opacity="${(0.92 - shadeK * 0.1).toFixed(2)}"/>`;
-      // a lit top edge and a shadowed lower edge on each stone
-      o += `<path d="M${f(p[0][0] + 0.6)},${f(p[0][1] + 0.6)}L${f(p[1][0] - 0.6)},${f(p[1][1] + 0.6)}" stroke="#f6e6c2" stroke-width=".6" opacity=".55"/>`;
-      o += `<path d="M${f(p[3][0] + 0.6)},${f(p[3][1] - 0.5)}L${f(p[2][0] - 0.6)},${f(p[2][1] - 0.5)}" stroke="#6b5232" stroke-width=".6" opacity=".45"/>`;
-      s = e;
+    const rowH = Math.hypot(L1[0] - L0[0], L1[1] - L0[1]);
+    const gap = Math.max(0.35, Math.min(0.9, rowH * 0.07));
+    let s0 = r % 2 ? -R() * 0.5 / cols : 0;
+    while (s0 < 1) {
+      const w = (0.55 + R() * 1.0) / cols, e = Math.min(1, s0 + w), a = Math.max(0, s0);
+      const fullW = Math.hypot(R0[0] - L0[0], R0[1] - L0[1]) || 1, gu = gap / fullW;
+      const ta = Math.min(e, a + gu), tb = Math.max(ta, e - gu);
+      const v0 = gap / rowH, v1 = 1 - gap / rowH;
+      const P = (u, v) => lerp(lerp(L0, R0, u), lerp(L1, R1, u), v);
+      const jj = Math.min(0.8, rowH * 0.06);
+      const c = [jit(P(ta, v0), jj), jit(P(tb, v0), jj), jit(P(tb, v1), jj), jit(P(ta, v1), jj)];
+      // softened corners: each corner is cut by a small curve
+      const m = (p1, p2, t) => lerp(p1, p2, t);
+      const rr = 0.18;
+      let d = '';
+      for (let i = 0; i < 4; i++) {
+        const p = c[i], pn = c[(i + 1) % 4], pp = c[(i + 3) % 4];
+        const a1 = m(p, pp, rr), b1 = m(p, pn, rr);
+        d += (i ? 'L' : 'M') + f(a1[0]) + ',' + f(a1[1]) + 'Q' + f(p[0]) + ',' + f(p[1]) + ' ' + f(b1[0]) + ',' + f(b1[1]);
+      }
+      d += 'Z';
+      o += `<path d="${d}" fill="${stoneCol(R)}"/>`;
+      // light along the top edge, shade along the bottom and the right
+      hi += `<path d="M${f(m(c[0], c[1], 0.15)[0])},${f(m(c[0], c[1], 0.15)[1] + 0.35)}L${f(m(c[0], c[1], 0.85)[0])},${f(m(c[0], c[1], 0.85)[1] + 0.35)}" />`;
+      lo += `<path d="M${f(m(c[3], c[2], 0.1)[0])},${f(m(c[3], c[2], 0.1)[1] - 0.3)}L${f(m(c[3], c[2], 0.92)[0])},${f(m(c[3], c[2], 0.92)[1] - 0.3)}L${f(m(c[1], c[2], 0.9)[0] - 0.3)},${f(m(c[1], c[2], 0.9)[1])}" />`;
+      // a chipped corner, a pitted face or a dab of moss on the odd stone
+      const z = R();
+      if (z < 0.08) { const k = c[Math.floor(R() * 4)]; marks += `<circle cx="${f(k[0])}" cy="${f(k[1])}" r="${f(rowH * 0.22)}" fill="#7d6545" opacity=".7"/>`; }
+      else if (z < 0.2) { for (let i = 0; i < 3; i++) { const pp = P(ta + (tb - ta) * R(), 0.25 + R() * 0.5); marks += `<circle cx="${f(pp[0])}" cy="${f(pp[1])}" r="${f(0.25 + R() * 0.35)}" fill="#6f5a3e" opacity=".55"/>`; } }
+      else if (z < 0.26 && r > rows * 0.5) { const pp = P(ta + (tb - ta) * R(), 0.85); marks += `<ellipse cx="${f(pp[0])}" cy="${f(pp[1])}" rx="${f(rowH * 0.5)}" ry="${f(rowH * 0.22)}" fill="#5f7a34" opacity=".45"/>`; }
+      s0 = e;
     }
   }
-  return o;
+  o += `<g stroke="#fbf0d4" stroke-width=".55" stroke-linecap="round" fill="none" opacity="${(0.55 - shadeK * 0.25).toFixed(2)}">${hi}</g>`;
+  o += `<g stroke="#5a4428" stroke-width=".6" stroke-linecap="round" stroke-linejoin="round" fill="none" opacity=".55">${lo}</g>${marks}`;
+  // rain streaks running down from the courses
+  let streaks = '';
+  const n = Math.round(rows * cols * 0.12);
+  for (let i = 0; i < n; i++) {
+    const u = R(), v = R() * 0.7, top = lerp(lerp(q[0], q[1], u), lerp(q[3], q[2], u), v), bot = lerp(lerp(q[0], q[1], u), lerp(q[3], q[2], u), Math.min(1, v + 0.15 + R() * 0.3));
+    streaks += `<path d="M${f(top[0])},${f(top[1])}L${f(bot[0] + (R() - 0.5))},${f(bot[1])}" stroke="#4e3c24" stroke-width="${f(0.8 + R() * 1.6)}" opacity="${(0.06 + R() * 0.08).toFixed(2)}" stroke-linecap="round"/>`;
+  }
+  return `<g filter="url(#hrough)">${o}</g><g filter="url(#hsoft1)">${streaks}</g>`;
 }
 // Crenellations along the top of a face.
-function merlons(q, n, h) {
+function merlons(q, n, h, R = rng('m' + q[0][0] + q[0][1])) {
   let o = '';
   for (let i = 0; i < n; i++) {
     if (i % 2) continue;
     const a = lerp(q[0], q[1], i / n), b = lerp(q[0], q[1], (i + 1) / n);
-    o += `<path d="${PZ([[a[0], a[1] - h], [b[0], b[1] - h], b, a])}" fill="#d7b67e" stroke="#8a6d45" stroke-width=".6"/><path d="M${f(a[0])},${f(a[1] - h)}L${f(b[0])},${f(b[1] - h)}" stroke="#f3e2bd" stroke-width="1"/>`;
+    const face = [[a[0], a[1] - h], [b[0], b[1] - h], b, a];
+    o += blocks(R, face, 2, 1) + `<path d="M${f(a[0])},${f(a[1] - h)}L${f(b[0])},${f(b[1] - h)}" stroke="#f3e2bd" stroke-width="1" opacity=".8"/>`;
   }
   return o;
 }
@@ -80,19 +122,29 @@ const bowK = (y, w) => Math.max(0, (HZ - y) / HZ) * w * 0.28;
 // A round tower: a drum with stone courses and a slate cone whose eave overhangs the drum and throws a shadow
 // on it. Above eye level, every ring (courses, eave, slates) is seen from underneath, so it bows downward.
 function roundTower(R, tx, tw, top, base, h, small) {
-  let o = `<rect x="${tx - tw}" y="${top}" width="${tw * 2}" height="${base - top}" fill="url(#hdrum)"/>`;
   const ring = (y, w, x) => { const u = (x - tx) / w; return y + bowK(y, w) * (1 - u * u); };
   const step = small ? 6 : 7;
-  for (let y = top + 6, k = 0; y < base; y += step, k++) {
-    let x = tx - tw + (k % 2 ? 4 : 0);
-    while (x < tx + tw) {
-      const w = (small ? 5 : 7) + R() * 6, sx = Math.max(tx - tw, x), ex = Math.min(tx + tw, x + w);
-      let d = `M${f(sx)},${f(ring(y, tw, sx))}`;
-      for (let i = 1; i <= 4; i++) { const xx = sx + (ex - sx) * i / 4; d += `L${f(xx)},${f(ring(y, tw, xx))}`; }
-      o += `<path d="${d}" stroke="#8a6d45" stroke-width=".6" fill="none" opacity=".7"/><path d="M${f(ex)},${f(ring(y - step, tw, ex))}V${f(ring(y, tw, ex))}" stroke="#8a6d45" stroke-width=".5" opacity=".5"/>`;
-      x += w;
+  let st = `<rect x="${tx - tw}" y="${top}" width="${tw * 2}" height="${base - top}" fill="#8f7550"/>`, hl = '';
+  for (let y = top, k = 0; y < base; y += step, k++) {
+    // stones get narrower toward the drum's edges, where the wall turns away from us
+    let a = -1 + (k % 2 ? 0.08 : 0);
+    while (a < 1) {
+      const da = (0.16 + R() * 0.2) * (small ? 1.3 : 1), b = Math.min(1, a + da);
+      const xa = tx + tw * Math.sin(Math.max(-1, a) * Math.PI / 2), xb = tx + tw * Math.sin(b * Math.PI / 2);
+      const g = 0.4, x0 = xa + g, x1 = xb - g;
+      if (x1 > x0 + 0.3) {
+        let d = `M${f(x0)},${f(ring(y, tw, x0) + g)}`;
+        for (let i = 1; i <= 4; i++) { const xx = x0 + (x1 - x0) * i / 4; d += `L${f(xx)},${f(ring(y, tw, xx) + g)}`; }
+        for (let i = 4; i >= 0; i--) { const xx = x0 + (x1 - x0) * i / 4; d += `L${f(xx)},${f(ring(y + step, tw, xx) - g)}`; }
+        st += `<path d="${d}Z" fill="${stoneCol(R)}"/>`;
+        hl += `<path d="M${f(x0 + 0.5)},${f(ring(y, tw, x0 + 0.5) + g + 0.4)}L${f(x1 - 0.5)},${f(ring(y, tw, x1 - 0.5) + g + 0.4)}"/>`;
+      }
+      a = b;
     }
   }
+  let o = `<g filter="url(#hrough)">${st}<g stroke="#fbf0d4" stroke-width=".5" opacity=".45" fill="none">${hl}</g></g>`;
+  // the drum's roundness: dark at the edges, a soft highlight left of centre
+  o += `<rect x="${tx - tw}" y="${top}" width="${tw * 2}" height="${base - top}" fill="url(#hdrumS)"/>`;
   o += small ? `<rect x="${tx - 2}" y="${top + 22}" width="4" height="9" rx="2" fill="#2e2318"/>` : `<rect x="${tx - 3}" y="${top + 20}" width="5" height="13" rx="2.5" fill="#2e2318"/>`;
   const ov = small ? 4 : 6, ex = tw + ov, apex = top - h, eaveY = top + 1, sag = bowK(eaveY, ex);
   // the underside of the overhanging eave, then its shadow on the drum
@@ -100,11 +152,28 @@ function roundTower(R, tx, tw, top, base, h, small) {
   o += `<path d="M${tx - tw},${eaveY + 2} Q${tx},${f(eaveY + 2 + bowK(eaveY, tw) * 2)} ${tx + tw},${eaveY + 2} L${tx + tw},${eaveY + 9} Q${tx},${f(eaveY + 9 + bowK(eaveY, tw) * 2)} ${tx - tw},${eaveY + 9}Z" fill="#2a1c0c" opacity=".32"/>`;
   // the cone, sides bending in a little (a witch's-hat roof), its base ring bowing down like the rest
   o += `<path d="M${tx - ex},${eaveY} Q${f(tx - ex * 0.42)},${f(top - h * 0.38)} ${tx},${apex} Q${f(tx + ex * 0.42)},${f(top - h * 0.38)} ${tx + ex},${eaveY} Q${tx},${f(eaveY + sag * 2)} ${tx - ex},${eaveY}Z" fill="url(#hcone)"/>`;
-  const n = small ? 9 : 17;
-  for (let k = 1; k < n; k++) {
-    const t = k / n, y = eaveY - h * t, half = ex * Math.pow(1 - t, 1.25);
-    o += `<path d="M${f(tx - half)},${f(y)}Q${tx},${f(y + bowK(y, half) * 2)} ${f(tx + half)},${f(y)}" stroke="#2a3036" stroke-width="${small ? 0.45 : 0.5}" fill="none" opacity=".5"/>`;
+  const n = small ? 10 : 19;
+  // a point on course k (0 at the eave, n at the tip) at angle a (-1 left edge .. 1 right edge)
+  const cone = (k, a) => { const t = k / n, y = eaveY - h * t, half = ex * Math.pow(1 - t, 1.25); return [tx + half * Math.sin(a * Math.PI / 2), y + bowK(y, half) * 2 * Math.cos(a * Math.PI / 2) ** 2 * 0 + bowK(y, half) * 2 * (1 - Math.sin(a * Math.PI / 2) ** 2)]; };
+  let sl = '', se = '';
+  const greys = ['#4a545e', '#56606a', '#3f4851', '#5d6771', '#505a64', '#636d77', '#454f58'];
+  for (let k = 0; k < n - 1; k++) {
+    const per = Math.max(3, Math.round((small ? 9 : 16) * (1 - k / n)));
+    const off = k % 2 ? 0.5 / per : 0;
+    for (let i = -1; i < per; i++) {
+      const a0 = -1 + 2 * (i / per + off), a1 = -1 + 2 * ((i + 1) / per + off);
+      if (a1 <= -1 || a0 >= 1) continue;
+      const A0 = Math.max(-1, a0), A1 = Math.min(1, a1);
+      const q = [cone(k + 1, A0), cone(k + 1, A1), cone(k, A1), cone(k, A0)];
+      // each slate overlaps the one below, so its lower edge sits a touch low and is rounded
+      const mid = cone(k - 0.12, (A0 + A1) / 2);
+      sl += `<path d="M${f(q[0][0])},${f(q[0][1])}L${f(q[1][0])},${f(q[1][1])}L${f(q[2][0])},${f(q[2][1])}Q${f(mid[0])},${f(mid[1])} ${f(q[3][0])},${f(q[3][1])}Z" fill="${greys[Math.floor(R() * greys.length)]}"/>`;
+      se += `<path d="M${f(q[3][0])},${f(q[3][1])}Q${f(mid[0])},${f(mid[1])} ${f(q[2][0])},${f(q[2][1])}"/>`;
+    }
   }
+  o += `<g filter="url(#hrough)">${sl}<g stroke="#a9b2ba" stroke-width="${small ? 0.35 : 0.45}" fill="none" opacity=".45">${se}</g></g>`;
+  // the cone's roundness over the slates
+  o += `<path d="M${tx - ex},${eaveY} Q${f(tx - ex * 0.42)},${f(top - h * 0.38)} ${tx},${apex} Q${f(tx + ex * 0.42)},${f(top - h * 0.38)} ${tx + ex},${eaveY} Q${tx},${f(eaveY + sag * 2)} ${tx - ex},${eaveY}Z" fill="url(#hconeS)"/>`;
   o += `<path d="M${tx - ex},${eaveY} Q${tx},${f(eaveY + sag * 2)} ${tx + ex},${eaveY}" stroke="#8d969e" stroke-width="${small ? 0.9 : 1.2}" fill="none"/>`;
   o += `<path d="M${tx},${apex} v-${small ? 10 : 14}" stroke="#4a3f33" stroke-width="${small ? 1.1 : 1.4}"/>` + (small ? '' : `<circle cx="${tx}" cy="${apex - 14}" r="1.8" fill="#b8913f"/>`);
   return o;
@@ -127,6 +196,11 @@ export function heroSVG(title = 'Carcassonne') {
     <filter id="hgrain" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".75" numOctaves="3" seed="4" result="n"/><feDiffuseLighting in="n" surfaceScale="1.4" lighting-color="#fff" result="l"><feDistantLight azimuth="235" elevation="50"/></feDiffuseLighting><feColorMatrix in="l" values="0 0 0 0 .22  0 0 0 0 .16  0 0 0 0 .08  -1 0 0 0 .9"/></filter>
     <filter id="hcloud"><feTurbulence type="fractalNoise" baseFrequency=".012 .03" numOctaves="4" seed="9"/><feColorMatrix values="0 0 0 0 1  0 0 0 0 1  0 0 0 0 1  1.4 0 0 0 -.55"/></filter>
     <filter id="hsoft"><feGaussianBlur stdDeviation="2"/></filter>
+    <filter id="hsoft1"><feGaussianBlur stdDeviation=".6"/></filter>
+    <filter id="hrough" x="-2%" y="-2%" width="104%" height="104%"><feTurbulence type="fractalNoise" baseFrequency=".9" numOctaves="2" seed="7" result="n"/><feDisplacementMap in="SourceGraphic" in2="n" scale="1.1" xChannelSelector="R" yChannelSelector="G"/></filter>
+    <filter id="hweather" x="0" y="0" width="100%" height="100%"><feTurbulence type="fractalNoise" baseFrequency=".018 .045" numOctaves="4" seed="21"/><feColorMatrix values="0 0 0 0 .25  0 0 0 0 .19  0 0 0 0 .1  0 0 0 -2.2 1.25"/></filter>
+    <linearGradient id="hconeS" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#11161b" stop-opacity=".6"/><stop offset=".3" stop-color="#dfe7ee" stop-opacity=".16"/><stop offset=".45" stop-color="#11161b" stop-opacity=".02"/><stop offset="1" stop-color="#11161b" stop-opacity=".62"/></linearGradient>
+    <linearGradient id="hdrumS" x1="0" y1="0" x2="1" y2="0"><stop offset="0" stop-color="#2a1c0c" stop-opacity=".55"/><stop offset=".22" stop-color="#2a1c0c" stop-opacity=".12"/><stop offset=".4" stop-color="#fff3d0" stop-opacity=".16"/><stop offset=".62" stop-color="#2a1c0c" stop-opacity=".05"/><stop offset="1" stop-color="#2a1c0c" stop-opacity=".6"/></linearGradient>
     <pattern id="hcob" width="9" height="6" patternUnits="userSpaceOnUse"><rect width="9" height="6" fill="#8b7a5f"/><rect x=".5" y=".5" width="4" height="2.4" rx="1.1" fill="#c3b08e"/><rect x="5" y=".5" width="3.5" height="2.4" rx="1.1" fill="#b3a07e"/><rect x="-1.8" y="3.3" width="4.2" height="2.3" rx="1.1" fill="#bba886"/><rect x="2.8" y="3.3" width="4" height="2.3" rx="1.1" fill="#ccb996"/><rect x="7.2" y="3.3" width="4.2" height="2.3" rx="1.1" fill="#bba886"/></pattern>
   </defs>
   <rect width="${W}" height="${H}" fill="url(#hsky)"/>
@@ -208,7 +282,7 @@ export function heroSVG(title = 'Carcassonne') {
   // the shadow of the left wall across the ground (light comes from the upper right)
   o += `<path d="M${lw[3][0]},${lw[3][1]} L${BL},${BG} L${f(pl(BL + 26, H))},${H} L0,${H}Z" fill="#2b2015" opacity=".22"/></g>`;
   o += `<clipPath id="hstone">${stone.map((q) => `<path d="${PZ(q)}"/>`).join('')}<rect x="${tx - tw}" y="${top}" width="${tw * 2}" height="${base - top}"/><rect x="187" y="122" width="34" height="43"/></clipPath>`;
-  o += `<g clip-path="url(#hstone)"><rect width="${W}" height="${H}" filter="url(#hgrain)" opacity=".45"/><rect width="${W}" height="${H}" fill="url(#hsun)"/></g>`;
+  o += `<g clip-path="url(#hstone)"><rect width="${W}" height="${H}" filter="url(#hweather)" opacity=".55"/><rect width="${W}" height="${H}" filter="url(#hgrain)" opacity=".22"/><rect width="${W}" height="${H}" fill="url(#hsun)"/></g>`;
   o += `<rect width="${W}" height="${H}" fill="url(#hfade)"/>`;
   if (title) o += `<text x="${W / 2}" y="${H - 9}" text-anchor="middle" class="carc-title" font-family="Cinzel, 'Trajan Pro', Georgia, serif" font-size="30" letter-spacing="3" fill="#f3e6c6" stroke="#2a1c0c" stroke-width=".6" paint-order="stroke">${title}</text>`;
   return o + '</svg>';
