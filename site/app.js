@@ -2,7 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY, DEV_FUNCTION, VAPID_PUBLIC } from './config.js';
 import * as E from './engine.js';
 import * as A from './art.js';
-import { battleStats, unitName, sergeantLuck } from './stats.js';
+import { battleStats, unitName } from './stats.js';
 import { narrate, inspireLead } from './narrative.js';
 import * as R from './recap.js';
 import { attackFx, blastFx, resultFx } from './attackfx.js';
@@ -2698,56 +2698,6 @@ async function battleLog() {
   if (done) current.fullLog = { gid: current.game.id, log };
   return log;
 }
-// When each side's Platoon Sergeant arrived after each shuffle, in hands, against the average: a graph under the
-// hits graph, on the same rounds. Each side's line is its running total of hands early (above 0) or late
-// (below), stepping at the round the Sergeant arrived, with a dot there showing the hand number.
-function sergeantChart(log, v, gname) {
-  const L = sergeantLuck(log), rounds = Math.max(1, battleStats(log).rounds);
-  const hidden = (sd) => !v.winner && !current.solo && sd !== v.you;
-  const sides = ['US', 'DE'].filter((sd) => !hidden(sd));
-  const run = { US: [0], DE: [0] };
-  for (const sd of ['US', 'DE']) for (let r = 1; r <= rounds; r++) run[sd][r] = run[sd][r - 1] + L[sd].filter((e) => e.round === r).reduce((a, e) => a + e.early, 0);
-  const W = 520, H = 200, Lm = 40, Rm = 16, T = 16, B = 30, n = rounds;
-  const vals = sides.flatMap((sd) => run[sd]);
-  const top = Math.max(1, Math.ceil(Math.max(0, ...vals) * 2) / 2), bot = Math.min(-1, Math.floor(Math.min(0, ...vals) * 2) / 2);
-  const x = (r) => Lm + (r / n) * (W - Lm - Rm), y = (val) => T + ((top - val) / (top - bot)) * (H - T - B);
-  const step = top - bot > 6 ? 2 : top - bot > 3 ? 1 : 0.5;
-  const ticks = [];
-  for (let t = Math.ceil(bot / step) * step; t <= top + 1e-9; t += step) ticks.push(+t.toFixed(2));
-  const bw = (W - Lm - Rm) / n;
-  const xt = [], xs = n > 20 ? 5 : n > 10 ? 2 : 1;
-  for (let r = xs; r <= n; r += xs) xt.push(r);
-  // a step line: flat through each round, stepping where the Sergeant arrived
-  const line = (sd) => { let d = `M${x(0).toFixed(1)} ${y(0).toFixed(1)}`; for (let r = 1; r <= n; r++) { if (run[sd][r] !== run[sd][r - 1]) d += ` L${x(r - 0.5).toFixed(1)} ${y(run[sd][r - 1]).toFixed(1)} L${x(r - 0.5).toFixed(1)} ${y(run[sd][r]).toFixed(1)}`; } return d + ` L${x(n).toFixed(1)} ${y(run[sd][n]).toFixed(1)}`; };
-  const dots = (sd) => L[sd].map((e) => { const cx = x(e.round - 0.5), cy = y(run[sd][e.round]); return `<g class="sgdot ${sd}"><circle cx="${cx.toFixed(1)}" cy="${cy.toFixed(1)}" r="9"/><text x="${cx.toFixed(1)}" y="${(cy + 4).toFixed(1)}">${e.hand}</text></g>`; }).join('');
-  const fmt = (val) => (Math.abs(val) < 0.05 ? '0' : `${val > 0 ? '+' : '−'}${Math.abs(val).toFixed(1)}`);
-  const tot = (sd) => run[sd][n];
-  const svg = `<svg class="lchart sgchart" viewBox="0 0 ${W} ${H}" role="img" aria-label="Platoon Sergeant timing, hands early by round. ${sides.map((sd) => `${esc(gname(sd))} ${fmt(tot(sd))}`).join(', ')}.">
-    ${ticks.map((t) => `<line x1="${Lm}" x2="${W - Rm}" y1="${y(t)}" y2="${y(t)}" class="${t === 0 ? 'lzero' : 'lgrid'}"/><text x="${Lm - 6}" y="${y(t) + 5}" class="lyt">${t > 0 ? '+' : ''}${t}</text>`).join('')}
-    ${xt.map((r) => `<text x="${x(r) - bw / 2}" y="${H - 8}" class="lxt">${r}</text>`).join('')}
-    ${sides.slice().reverse().map((sd) => `<path d="${line(sd)}" class="lline ${sd}"/>`).join('')}
-    ${sides.map(dots).join('')}
-    <line class="lcursor" x1="0" x2="0" y1="${T}" y2="${H - B}" style="display:none"/>
-  </svg>`;
-  const key = ['US', 'DE'].map((sd) => hidden(sd) ? `<span class="${sd} hid"><i></i>${esc(gname(sd))}: hidden until the end</span>` : `<span class="${sd}"><i></i>${esc(gname(sd))} <b class="${tot(sd) > 0.05 ? 'good' : tot(sd) < -0.05 ? 'bad' : ''}">${fmt(tot(sd))}</b></span>`).join('');
-  return {
-    html: `<div class="sgbox"><h4>Platoon Sergeant timing</h4><p class="sgsub">Hands early (above 0) or late (below) against when the Sergeant arrives on average. Each dot is an arrival, showing which hand after the shuffle it came in.</p>
-      <div class="lkey sgkey">${key}</div><div class="lwrap">${svg}</div><div class="lread sgread" aria-live="polite" aria-atomic="true"></div></div>`,
-    wire(root) {
-      const el = root.querySelector('.sgchart'), cur = el.querySelector('.lcursor'), out = root.querySelector('.sgread');
-      const pick = (ev) => {
-        const b = el.getBoundingClientRect();
-        const px = ((ev.touches ? ev.touches[0].clientX : ev.clientX) - b.left) * (W / b.width);
-        const r = Math.max(1, Math.min(n, Math.ceil(((px - Lm) / (W - Lm - Rm)) * n)));
-        cur.setAttribute('x1', x(r - 0.5)); cur.setAttribute('x2', x(r - 0.5)); cur.style.display = '';
-        const said = sides.map((sd) => { const e = L[sd].find((q) => q.round === r); return e ? `${gname(sd)}'s Sergeant came in hand ${e.hand} of ${e.hands} (average ${e.avg.toFixed(1)}), ${fmt(e.early)} hands` : `${gname(sd)} ${fmt(run[sd][r])} so far`; });
-        out.textContent = `Round ${r}: ${said.join('. ')}.`;
-      };
-      el.addEventListener('pointerdown', pick);
-      el.addEventListener('pointermove', (e) => { if (e.buttons || e.pointerType === 'mouse') pick(e); });
-    },
-  };
-}
 // The luck graph and the dice summary, any time during a battle.
 async function showLuck() {
   const v = current.view;
@@ -2762,7 +2712,6 @@ async function showLuck() {
     <p class="ssub">${esc(v.scenarioName || '')}, round ${v.round}.</p>
     <div class="sluck"><h4>Hits above expected</h4><div class="lin"><p class="lwait">Loading…</p></div></div>
     <div class="lksum"></div>
-    <div class="lksg"></div>
   </div>`;
   document.body.appendChild(ov);
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 250); };
@@ -2773,7 +2722,7 @@ async function showLuck() {
     const box = ov.querySelector('.lin');
     if (!box) return;
     const st = battleStats(log);
-    if (!log.some((l) => l.dice)) { box.innerHTML = '<p class="lwait">No shots fired yet.</p>'; { const sg = sergeantChart(log, v, gname); ov.querySelector('.lksg').innerHTML = sg.html; sg.wire(ov.querySelector('.lksg')); } return; }
+    if (!log.some((l) => l.dice)) { box.innerHTML = '<p class="lwait">No shots fired yet.</p>'; return; }
     const ch = luckChart(st.timeline, gname);
     box.innerHTML = ch.html;
     ch.wire(box);
@@ -2784,7 +2733,6 @@ async function showLuck() {
       <div><b>${S.shots}</b><span>shot${S.shots === 1 ? '' : 's'}, ${S.hits} hit${S.hits === 1 ? '' : 's'}</span></div>
       <div><b>${S.dice ? (S.rollSum / S.dice).toFixed(1) : 'none'}</b><span>average die</span></div></div>`; };
     ov.querySelector('.lksum').innerHTML = side('US') + side('DE');
-    { const sg = sergeantChart(log, v, gname); ov.querySelector('.lksg').innerHTML = sg.html; sg.wire(ov.querySelector('.lksg')); }
   } catch (e) {
     const box = ov.querySelector('.lin');
     if (box) box.innerHTML = `<p class="lwait">${esc(e.message || 'Could not load the battle record.')}</p>`;
@@ -2876,7 +2824,6 @@ async function showStats() {
     <h3>Battle stats</h3>
     <p class="ssub">${esc(v.scenarioName || '')}, ${rounds} round${rounds === 1 ? '' : 's'}. ${esc(gname(v.winner))} won.</p>
     <div class="sluck"><h4>Hits above expected</h4>${chart.html}</div>
-    <div class="lksg"></div>
     <div class="shls">${hl('US')}${hl('DE')}</div>
     <table class="stab"><thead><tr><th>${esc(gname('US'))}</th><th></th><th>${esc(gname('DE'))}</th></tr></thead><tbody>
     ${sec('Shooting', [
@@ -2922,7 +2869,6 @@ async function showStats() {
   </div>`;
   document.body.appendChild(ov);
   chart.wire(ov);
-  { const sg = sergeantChart(log, v, gname); const box = ov.querySelector('.lksg'); box.innerHTML = sg.html; sg.wire(box); }
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 250); };
   ov.querySelector('.sclose').onclick = close;
   ov.onclick = (e) => { if (e.target === ov) close(); };
