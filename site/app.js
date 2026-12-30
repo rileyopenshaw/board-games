@@ -2,7 +2,7 @@ import { createClient } from 'https://cdn.jsdelivr.net/npm/@supabase/supabase-js
 import { SUPABASE_URL, SUPABASE_KEY, DEV_FUNCTION, VAPID_PUBLIC } from './config.js';
 import * as E from './engine.js';
 import * as A from './art.js';
-import { battleStats, unitName } from './stats.js';
+import { battleStats, unitName, sergeantLuck } from './stats.js';
 import { narrate, inspireLead } from './narrative.js';
 import * as R from './recap.js';
 import { attackFx, blastFx, resultFx } from './attackfx.js';
@@ -2698,6 +2698,21 @@ async function battleLog() {
   if (done) current.fullLog = { gid: current.game.id, log };
   return log;
 }
+// When each side's Platoon Sergeant arrived after each shuffle, in hands, against the average.
+function sergeantHTML(log, v, gname) {
+  const L = sergeantLuck(log);
+  const sign = (x) => (Math.abs(x) < 0.05 ? 'on time' : `${Math.abs(x).toFixed(1)} hand${Math.abs(x) >= 0.95 && Math.abs(x) < 1.05 ? '' : 's'} ${x > 0 ? 'early' : 'late'}`);
+  const hidden = (sd) => !v.winner && !current.solo && sd !== v.you;
+  const side = (sd) => {
+    const rows = L[sd];
+    if (hidden(sd)) return `<div class="sgside ${sd}"><h5>${esc(gname(sd))}</h5><p class="sgnote">Their draws stay hidden until the battle ends.</p></div>`;
+    if (!rows.length) return `<div class="sgside ${sd}"><h5>${esc(gname(sd))}</h5><p class="sgnote">Not drawn yet.</p></div>`;
+    const tot = rows.reduce((a, r) => a + r.early, 0);
+    return `<div class="sgside ${sd}"><h5>${esc(gname(sd))}</h5><div class="sgtot ${tot > 0.05 ? 'good' : tot < -0.05 ? 'bad' : ''}"><b>${tot > 0.05 ? '+' : tot < -0.05 ? '−' : ''}${Math.abs(tot).toFixed(1)}</b><span>hands early in all</span></div>
+      ${rows.map((r) => `<p class="sgrow"><b>Round ${r.round}</b> hand ${r.hand} of ${r.hands}, average ${r.avg.toFixed(1)}: ${sign(r.early)}</p>`).join('')}</div>`;
+  };
+  return `<div class="sgbox"><h4>Platoon Sergeant timing</h4><p class="sgsub">Which hand after each shuffle the Sergeant came in, against the hand it arrives in on average.</p><div class="sgrowwrap">${side('US')}${side('DE')}</div></div>`;
+}
 // The luck graph and the dice summary, any time during a battle.
 async function showLuck() {
   const v = current.view;
@@ -2712,6 +2727,7 @@ async function showLuck() {
     <p class="ssub">${esc(v.scenarioName || '')}, round ${v.round}.</p>
     <div class="sluck"><h4>Hits above expected</h4><div class="lin"><p class="lwait">Loading…</p></div></div>
     <div class="lksum"></div>
+    <div class="lksg"></div>
   </div>`;
   document.body.appendChild(ov);
   const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 250); };
@@ -2722,7 +2738,7 @@ async function showLuck() {
     const box = ov.querySelector('.lin');
     if (!box) return;
     const st = battleStats(log);
-    if (!log.some((l) => l.dice)) { box.innerHTML = '<p class="lwait">No shots fired yet.</p>'; return; }
+    if (!log.some((l) => l.dice)) { box.innerHTML = '<p class="lwait">No shots fired yet.</p>'; ov.querySelector('.lksg').innerHTML = sergeantHTML(log, v, gname); return; }
     const ch = luckChart(st.timeline, gname);
     box.innerHTML = ch.html;
     ch.wire(box);
@@ -2733,6 +2749,7 @@ async function showLuck() {
       <div><b>${S.shots}</b><span>shot${S.shots === 1 ? '' : 's'}, ${S.hits} hit${S.hits === 1 ? '' : 's'}</span></div>
       <div><b>${S.dice ? (S.rollSum / S.dice).toFixed(1) : 'none'}</b><span>average die</span></div></div>`; };
     ov.querySelector('.lksum').innerHTML = side('US') + side('DE');
+    ov.querySelector('.lksg').innerHTML = sergeantHTML(log, v, gname);
   } catch (e) {
     const box = ov.querySelector('.lin');
     if (box) box.innerHTML = `<p class="lwait">${esc(e.message || 'Could not load the battle record.')}</p>`;
@@ -2824,6 +2841,7 @@ async function showStats() {
     <h3>Battle stats</h3>
     <p class="ssub">${esc(v.scenarioName || '')}, ${rounds} round${rounds === 1 ? '' : 's'}. ${esc(gname(v.winner))} won.</p>
     <div class="sluck"><h4>Hits above expected</h4>${chart.html}</div>
+    ${sergeantHTML(log, v, gname)}
     <div class="shls">${hl('US')}${hl('DE')}</div>
     <table class="stab"><thead><tr><th>${esc(gname('US'))}</th><th></th><th>${esc(gname('DE'))}</th></tr></thead><tbody>
     ${sec('Shooting', [
