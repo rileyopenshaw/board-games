@@ -1643,11 +1643,13 @@ const FICON = {
   trophy: '<path d="M8 4h8v5a4 4 0 0 1-8 0zM8 6H5a3 3 0 0 0 3 4M16 6h3a3 3 0 0 1-3 4M12 13v4M8 20h8"/>',
   flag: '<path d="M6 21V4M6 4c4-2 6 2 10 0v8c-4 2-6-2-10 0"/>',
   trash: '<path d="M4 7h16M10 11v6M14 11v6M6 7l1 13h10l1-13M9 7V4h6v3"/>',
+  luck: '<path d="M4 18l5-6 4 3 7-9"/><path d="M15 6h5v5"/>',
 };
 const ficon = (k) => `<svg viewBox="0 0 24 24" aria-hidden="true">${FICON[k]}</svg>`;
 function footPanel(v) {
   const tiles = [
     `<button class="ftile" id="forces">${ficon('forces')}<span>Starting forces</span></button>`,
+    `<button class="ftile" id="luckb">${ficon('luck')}<span>Luck so far</span></button>`,
     v.winner ? `<button class="ftile" id="seewin">${ficon('trophy')}<span>Victory screen</span></button>` : '',
   ].filter(Boolean);
   const quiet = [
@@ -2360,6 +2362,8 @@ function wireGame() {
     row?.scrollIntoView({ behavior: 'smooth', block: 'center' });
     row?.classList.remove('flash'); void row?.offsetWidth; row?.classList.add('flash');
   }));
+  const lk = document.getElementById('luckb');
+  if (lk) lk.onclick = () => showLuck();
   const fb = document.getElementById('forces');
   if (fb) fb.onclick = () => forcesOverlay(current.view);
   const dg = document.getElementById('delgame');
@@ -2688,10 +2692,51 @@ function diceReport(v) {
 
 // ------------------------------------------------------------------ battle stats
 async function battleLog() {
-  if (current.fullLog && current.fullLog.gid === current.game.id) return current.fullLog.log;
+  const done = !!current.view?.winner;
+  if (done && current.fullLog && current.fullLog.gid === current.game.id) return current.fullLog.log;
   const log = (await call({ op: 'history', gameId: current.game.id, side: current.solo ? soloSide() : undefined })).log;
-  current.fullLog = { gid: current.game.id, log };
+  if (done) current.fullLog = { gid: current.game.id, log };
   return log;
+}
+// The luck graph and the dice summary, any time during a battle.
+async function showLuck() {
+  const v = current.view;
+  if (!v) return;
+  document.querySelector('.statsov')?.remove();
+  const gname = (sd) => (current.game && (sd === 'US' ? current.game.us_name : current.game.de_name)) || SIDE_LABEL[sd];
+  const ov = document.createElement('div');
+  ov.className = 'statsov';
+  ov.innerHTML = `<div class="sbox">
+    <button class="sclose" aria-label="Close">✕</button>
+    <h3>Luck so far</h3>
+    <p class="ssub">${esc(v.scenarioName || '')}, round ${v.round}.</p>
+    <div class="sluck"><h4>Hits above expected</h4><div class="lin"><p class="lwait">Loading…</p></div></div>
+    <div class="lksum"></div>
+  </div>`;
+  document.body.appendChild(ov);
+  const close = () => { ov.classList.add('out'); setTimeout(() => ov.remove(), 250); };
+  ov.querySelector('.sclose').onclick = close;
+  ov.onclick = (e) => { if (e.target === ov) close(); };
+  try {
+    const log = await battleLog();
+    const box = ov.querySelector('.lin');
+    if (!box) return;
+    const st = battleStats(log);
+    if (!log.some((l) => l.dice)) { box.innerHTML = '<p class="lwait">No shots fired yet.</p>'; return; }
+    const ch = luckChart(st.timeline, gname);
+    box.innerHTML = ch.html;
+    ch.wire(box);
+    // each side's shots, extra hits and average die
+    const sign = (x) => (x > 0 ? '+' : x < 0 ? '−' : '') + Math.abs(x).toFixed(1);
+    const side = (sd) => { const S = st.S[sd]; return `<div class="lkside ${sd}"><h5>${esc(gname(sd))}</h5>
+      <div><b>${S.shots ? sign(S.extraHits) : '0'}</b><span>extra hits</span></div>
+      <div><b>${S.shots}</b><span>shot${S.shots === 1 ? '' : 's'}, ${S.hits} hit${S.hits === 1 ? '' : 's'}</span></div>
+      <div><b>${S.dice ? (S.rollSum / S.dice).toFixed(1) : 'none'}</b><span>average die</span></div></div>`; };
+    ov.querySelector('.lksum').innerHTML = side('US') + side('DE');
+  } catch (e) {
+    const box = ov.querySelector('.lin');
+    if (box) box.innerHTML = `<p class="lwait">${esc(e.message || 'Could not load the battle record.')}</p>`;
+  }
 }
 // Luck over the battle: each side's running extra hits by round, over bands showing who held the
 // initiative each round, with an initiative strip underneath. Tap or drag across it to read a round.

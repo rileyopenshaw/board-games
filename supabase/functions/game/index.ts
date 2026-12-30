@@ -283,13 +283,18 @@ Deno.serve(async (req) => {
     }
 
     if (op === 'history') {
-      // The whole battle log of a finished game, for watching it again from the start.
+      // The whole battle log: for watching a finished game again from the start, or for the luck graph mid-game.
       const { data: game } = await admin.from('games').select('*').eq('id', body.gameId).maybeSingle();
       if (!game) return json({ error: 'Game not found.' }, 404);
       if (game.us_player !== user.id && game.de_player !== user.id) return json({ error: 'You are not in this game.' }, 403);
       const { data: gs } = await admin.from('game_state').select('state').eq('game_id', game.id).single();
-      if (!gs || !gs.state.winner) return json({ error: 'The battle is still going.' }, 400);
-      return json({ log: gs.state.log });
+      if (!gs) return json({ error: 'Game not found.' }, 404);
+      if (gs.state.winner || game.us_player === game.de_player) return json({ log: gs.state.log });
+      // A battle still going: the record so far, with the cards the other side drew into their hand hidden
+      // (the same thing each side's own view hides), for the luck graph.
+      const side = game.us_player === user.id ? 'US' : 'DE';
+      const log = gs.state.log.map((l: any) => (!l.mv || !l.mv.some((m: any) => m.s !== side && m.t === 'hand') ? l : { ...l, mv: l.mv.map((m: any) => (m.s !== side && m.t === 'hand' ? { s: m.s, f: m.f, t: m.t, c: null } : m)) }));
+      return json({ log });
     }
 
     if (op === 'testpush') {
