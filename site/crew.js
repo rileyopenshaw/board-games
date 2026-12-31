@@ -204,7 +204,7 @@ function setHand(seat, cards) {
 function renderShell() {
   C.$app.innerHTML = `<div class="crew">
     <div class="ctop"><a class="cback" href="#crew" aria-label="Back to the lobby"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M15 4 L7 12 L15 20" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-      <div class="cmis" id="cmis"></div><button class="crefresh" id="crefresh" aria-label="Check for new moves"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="cbtn sm ghost" id="cinfo">Mission</button></div>
+      <div class="cmis" id="cmis"></div><div class="crules" id="crules"></div><button class="crefresh" id="crefresh" aria-label="Check for new moves"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M20 12a8 8 0 1 1-2.34-5.66M20 4v5h-5" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="cbtn sm ghost" id="cinfo">Mission</button></div>
     <div class="ctable" id="ctable"></div>
     <div class="ccap" id="ccap"></div>
     <div class="cpanel" id="cpanel"></div>
@@ -220,6 +220,7 @@ function renderAll() {
   window.bgWake?.();
   const m = M();
   document.getElementById('cmis').innerHTML = `Mission <b>${m.mission}</b><small>Attempt ${m.attempt}</small>`;
+  renderRules();
   renderTable(); renderMe(); renderPanel(); renderHand();
   // The turn banner: a calm pill while others act, a bright one when the table waits on you.
   const cap = document.getElementById('ccap'), text = statusLine(), mine = isWaiting(st.view);
@@ -1097,6 +1098,49 @@ const SPECIAL_PIC = {
   fourlast: pic([6, 14, 22, 30].map((x) => slot(x, BLUE, 26)).join('') + dots([37.5, 42, 46.5]) + slot(54, GOLD, 26)),
   pink: pic(mini(14, 25, PINK, '', -20, 16, 23) + mini(46, 25, PINK, '', 20, 16, 23) + mini(30, 21, PINK, '9', 0, 21, 30)),
 };
+// ---------------------------------------------------------------- the rule chips
+// Missions with a rule that holds while the tricks are played get a chip in the top bar: a picture, lit up as
+// the crew gets there where it has progress, and at most one word (the crew member it is about). Tap for the
+// full mission.
+const radioOff = () => pic(`<g fill="none" stroke="#fff" stroke-width="2.2" stroke-linecap="round"><path d="M30 14V36M24 36H36"/><path d="M22 10A11 11 0 0 0 22 24M38 10A11 11 0 0 1 38 24M17 6A17 17 0 0 0 17 28M43 6A17 17 0 0 1 43 28" stroke-width="1.8"/></g><circle cx="30" cy="16" r="3" fill="#fff"/><path d="M12 38 48 4" stroke="#e5483d" stroke-width="3.4" stroke-linecap="round"/>`);
+function renderRules() {
+  const box = document.getElementById('crules');
+  if (!box) return;
+  const m = M(), mis = K.MISSIONS[m.mission], sp = mis.special, r = m.roles || {}, h = m.history || [];
+  if (!m.crew || m.phase === 'none') { box.innerHTML = ''; return; }
+  const first = (s) => (s == null ? '' : esc(String(seatName(s)).split(' ')[0]));
+  const chips = [];
+  const chip = (art, word = '', label = '') => chips.push(`<button class="crule" aria-label="${esc(label)}">${art}${word ? `<b>${word}</b>` : ''}</button>`);
+  const wonBy = (pred) => h.filter((x) => pred(x.by));
+  if (sp === 'nonine') chip(noNine('rule'), '', 'No trick may be won with a nine');
+  if (sp === 'sick') chip(SPECIAL_PIC.sick, first(r.chosen), `${seatName(r.chosen)} must not win a trick`);
+  if (sp === 'mute') chip(radioOff(), first(r.mute), `${seatName(r.mute)} must not communicate`);
+  if (sp === 'one') chip(SPECIAL_PIC.one, first(r.chosen), `${seatName(r.chosen)} must win exactly one trick`);
+  if (sp === 'firstlast') chip(SPECIAL_PIC.firstlast, first(r.chosen), `${seatName(r.chosen)} must win the first and last trick only`);
+  if (sp === 'fourlast') chip(SPECIAL_PIC.fourlast, '', 'One crew member wins the first four tricks, another the last, the rest the ones between');
+  if (sp === 'pink') chip(SPECIAL_PIC.pink, first(r.pink), `${seatName(r.pink)} must win every pink card`);
+  if (sp === 'omegalast') chip(SPECIAL_PIC.omegalast, '', 'The Omega task must be won in the last trick');
+  if (sp === 'rockets' || sp === 'rocketsorder') {
+    // each rocket lights up once a trick has been won with it
+    const got = new Set(wonBy(K.isRocket).map((x) => K.valOf(x.by)));
+    const art = pic([1, 2, 3, 4].map((n, i) => { const x = 9 + i * 14, y = sp === 'rocketsorder' ? 27 - i * 4 : 22, on = got.has(n); return `<g opacity="${on ? 1 : 0.38}">${mini(x, y, on ? GOLD : NAVY, '', 0, 12.5, 22)}${rocketAt(x, y - (sp === 'rocketsorder' ? 3 : 0), sp === 'rocketsorder' ? 0.42 : 0.58)}</g>${sp === 'rocketsorder' ? `<text x="${x}" y="${y + 9}" text-anchor="middle" font-size="7.5" fill="${on ? '#0d1238' : GOLD}">${n}</text>` : ''}`; }).join(''));
+    chip(art, '', `Win a trick with each rocket${sp === 'rocketsorder' ? ', in order' : ''}: ${got.size} of 4 so far`);
+  }
+  if (sp === 'ones1' || sp === 'ones2') {
+    const need = sp === 'ones2' ? 2 : 1, got = wonBy((c) => !K.isRocket(c) && K.valOf(c) === 1).length;
+    const art = pic([...Array(need)].map((_, i) => { const x = need === 1 ? 30 : 19 + i * 22, on = i < got; return `<g opacity="${on ? 1 : 0.45}">${mini(x, 22, on ? GOLD : [BLUE, GREEN][i], '1', 0, need === 1 ? 20 : 19, need === 1 ? 28 : 27)}</g>`; }).join(''));
+    chip(art, '', `Win ${need === 1 ? 'a trick' : 'two tricks'} with a color one: ${Math.min(got, need)} of ${need}`);
+  }
+  if (sp === 'balance' || sp === 'balancecmd') {
+    const w = m.crew.map((c) => c.won), gap = Math.max(...w) - Math.min(...w);
+    chip(sp === 'balance' ? SPECIAL_PIC.balance : SPECIAL_PIC.balancecmd, String(gap), `No one may win two tricks more than another: the gap now is ${gap}`);
+  }
+  // radio down: no communication until the given trick
+  if (mis.disrupt && m.trickNo + 1 < mis.disrupt) chip(radioOff(), String(mis.disrupt), `No communication until trick ${mis.disrupt}`);
+  box.innerHTML = chips.join('');
+  box.querySelectorAll('.crule').forEach((b) => (b.onclick = () => document.getElementById('cinfo')?.click()));
+}
+
 // A little picture of what the mission asks: its task cards (with their tokens), or a symbol.
 function missionPic(n) {
   const m = K.MISSIONS[n];

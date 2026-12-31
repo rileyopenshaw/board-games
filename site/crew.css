@@ -580,3 +580,9 @@ html.idle .cseat.live .cneb { animation: none; }
 @keyframes cswapgot { from { transform: scale(.4) rotate(12deg); opacity: 0; } to { transform: scale(1) rotate(0); opacity: 1; } }
 @keyframes cfadein { from { opacity: 0; } }
 .cpin .cpre { padding-left: 46px; }
+/* rule chips: the mission's standing rule as a picture, at most one word */
+.crules { display: flex; gap: 5px; align-items: center; min-width: 0; }
+.crule { display: flex; align-items: center; gap: 3px; height: 36px; padding: 0 6px; border: 0; border-radius: 10px; background: rgba(13,18,56,.72); box-shadow: inset 0 0 0 1.5px rgba(240,189,42,.55); color: #fff; }
+.crule .mart { height: 30px; width: auto; }
+.crule .nonine.rule { width: 26px; height: 26px; }
+.crule b { font: 600 12.5px/1 system-ui, sans-serif; max-width: 70px; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
