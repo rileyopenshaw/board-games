@@ -721,27 +721,34 @@ function shapesFor(reg, board) {
   if (reg.type === 'cloister') return reg.tiles.map((k) => { const [x, y] = E.unkey(k); return `<rect x="${x * TS}" y="${y * TS}" width="${TS}" height="${TS}"/>`; }).join('');
   return reg.parts.map(([k, f]) => { const t = board[k], [x, y] = E.unkey(k); return `<path transform="translate(${x * TS} ${y * TS})" d="${tileInfo(t.t, t.r, t.c).feats[f].shape}"/>`; }).join('');
 }
-// A soft light over a feature, with the rest of the map dimmed. Farms are drawn from a fine grid, so they are
-// smoothed into one rounded shape with a bright rim; cities and roads use their exact outlines.
 // A soft light over a feature, with the rest of the map dimmed. The pieces of a feature are merged first, so
 // the bright rim runs only round its true outline (walls, road sides, the edge of the map), never along the
 // seams between tiles. Farms come from a fine grid, so they are smoothed into one rounded shape.
+// Pass several colors for a feature that players share: it is lit in diagonal stripes of all of them.
 function regionGlow(reg, color, board, dim = true, id = 'hl') {
+  const cols = [].concat(color), shared = cols.length > 1;
+  color = shared ? '#fff' : cols[0];
   const shapes = shapesFor(reg, board);
   const blur = reg.type === 'field' ? 2.4 : 0.7;
   const merge = `<feGaussianBlur in="SourceAlpha" stdDeviation="${blur}" result="b"/><feComponentTransfer in="b" result="s"><feFuncA type="linear" slope="7" intercept="-3"/></feComponentTransfer>`;
+  // shared: the light is made in white and used as a mask over the stripes, with the bright rim drawn on top
+  const box = glowBox([reg]), area = `x="${box.x0}" y="${box.y0}" width="${box.w}" height="${box.h}"`, band = 15;
+  const stripes = () => `
+    <pattern id="${id}p" patternUnits="userSpaceOnUse" width="${band * cols.length}" height="${band * cols.length}" patternTransform="rotate(45)">${cols.map((c, i) => `<rect x="${i * band}" width="${band + 0.3}" height="${band * cols.length}" fill="${c}"/>`).join('')}</pattern>
+    <mask id="${id}s" maskUnits="userSpaceOnUse" ${area}><g filter="url(#${id}f)">${shapes}</g></mask>
+    <filter id="${id}r" x="-5%" y="-5%" width="110%" height="110%">${merge}<feMorphology in="s" operator="erode" radius="1.3" result="e"/><feComposite in="s" in2="e" operator="out" result="r0"/><feGaussianBlur in="r0" stdDeviation=".35" result="ring"/><feFlood flood-color="#fff6dc"/><feComposite in2="ring" operator="in"/></filter>`;
   return `<defs>
     <filter id="${id}f" x="-5%" y="-5%" width="110%" height="110%">${merge}
-      <feFlood flood-color="${color}" flood-opacity=".3"/><feComposite in2="s" operator="in" result="fill"/>
+      <feFlood flood-color="${color}" flood-opacity="${shared ? 0.55 : 0.3}"/><feComposite in2="s" operator="in" result="fill"/>
       <feMorphology in="s" operator="erode" radius="1.3" result="e"/><feComposite in="s" in2="e" operator="out" result="r0"/><feGaussianBlur in="r0" stdDeviation=".35" result="ring"/>
       <feFlood flood-color="#fff6dc"/><feComposite in2="ring" operator="in" result="ringc"/>
       <feMorphology in="s" operator="dilate" radius="3" result="d2"/><feGaussianBlur in="d2" stdDeviation="3.5" result="g"/><feComposite in="g" in2="s" operator="out" result="g2"/>
       <feFlood flood-color="${color}" flood-opacity=".95"/><feComposite in2="g2" operator="in" result="glow"/>
-      <feMerge><feMergeNode in="glow"/><feMergeNode in="fill"/><feMergeNode in="ringc"/></feMerge></filter>
+      <feMerge><feMergeNode in="glow"/><feMergeNode in="fill"/>${shared ? '' : '<feMergeNode in="ringc"/>'}</feMerge></filter>${shared ? stripes() : ''}
     <filter id="${id}k" x="-5%" y="-5%" width="110%" height="110%">${merge}<feFlood flood-color="#000"/><feComposite in2="s" operator="in"/></filter>
     <mask id="${id}m" maskUnits="userSpaceOnUse" x="-100000" y="-100000" width="200000" height="200000"><rect x="-100000" y="-100000" width="200000" height="200000" fill="#fff"/><g filter="url(#${id}k)">${shapes}</g></mask></defs>
     ${dim ? `<rect x="-100000" y="-100000" width="200000" height="200000" fill="#120c04" opacity=".55" mask="url(#${id}m)"/>` : ''}
-    <g filter="url(#${id}f)">${shapes}</g>`;
+    ${shared ? `<rect ${area} fill="url(#${id}p)" mask="url(#${id}s)"/><g filter="url(#${id}r)">${shapes}</g>` : `<g filter="url(#${id}f)">${shapes}</g>`}`;
 }
 // Big glows (a whole farm, every open road) are expensive to filter, and the phone would redo the filter every
 // time the zoom changed. So they are drawn once into a picture, and the map just scales that picture.
@@ -807,7 +814,9 @@ function renderHL() {
   document.querySelectorAll('.cc-m.lit').forEach((e) => e.classList.remove('lit'));
   if (!st.hl || !st.model.board[st.hl.k]) { cap.hidden = true; return; }
   const reg = E.region(st.model, st.hl.k, st.hl.f);
-  if (!keep) glowLayer('hl', [[[reg], seatCol(st.hl.seat), reg.type]], 0.55);
+  // lit in the color of whoever holds it, or striped in all their colors when it is shared
+  const who = E.owners(reg.meeples);
+  if (!keep) glowLayer('hl', [[[reg], (who.length ? who : [st.hl.seat]).map(seatCol), reg.type]], 0.55);
   // light up every meeple on it
   st.model.meeples.forEach((m, i) => { if (reg.meeples.some((x) => x.k === m.k && x.f === m.f)) document.querySelector(`.cc-m[data-mi="${i}"]`)?.classList.add('lit'); });
   cap.hidden = false;
@@ -816,7 +825,7 @@ function renderHL() {
 }
 function describe(reg) {
   const who = E.owners(reg.meeples);
-  const names = who.map((s) => `<b style="color:${seatCol(s)}">${esc(seatName(s))}</b>`).join(' and ');
+  const names = who.map((s) => `<b style="color:${seatCol(s)}">${esc(seatName(s))}</b>`).join(', ').replace(/, (?!.*, )/, ' and ');
   const held = who.length > 1 ? `${names} share this` : `${names}’s`;
   const over = st.pub.phase === 'over' && st.shown >= st.pub.seq;
   if (reg.type === 'field') {
@@ -1021,7 +1030,7 @@ async function scoreFx(s, final) {
   }
   const col = s.who.length ? seatCol(s.who[0]) : '#fff';
   const reg = { type: s.type, parts: s.parts, tiles: s.type === 'cloister' ? cloisterRing(s.parts[0][0]) : [...new Set(s.parts.map((p) => p[0]))] };
-  if (!fast()) flashRegion(reg, col);
+  if (!fast()) flashRegion(reg, s.who.length ? s.who.map(seatCol) : col);
   // points float up from the feature
   const anc = s.back[0] ? anchorOf(s.back[0].k, s.back[0].f) : null;
   if (anc && !fast()) {
