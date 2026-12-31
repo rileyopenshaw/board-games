@@ -1,6 +1,10 @@
 /* The Crew: a dark space table. */
 html:has(body.increw), body.increw { background: #03040d; color: #e8ecff; }
 body.increw { min-height: 100vh; }
+/* At a table the screen is pinned to exactly the visible area on every phone: nothing scrolls up, down or
+   sideways, and the parts share the height left over by the notch and home bar. */
+html:has(body.increw .crew), body.increw:has(.crew) { height: 100%; overflow: hidden; overscroll-behavior: none; touch-action: manipulation; }
+body.increw:has(.crew) { position: fixed; inset: 0; width: 100%; min-height: 0; }
 body.increw header.top { display: none; }
 body.increw main#app { padding: 0; max-width: none; }
 .crew, .crewlobby { --ink: #e8ecff; --mut: #9aa3cf; --line: rgba(160, 175, 255, .18); --gold: #f0bd2a; max-width: 620px; margin: 0 auto; font-family: 'Source Sans 3', sans-serif; color: var(--ink); }
@@ -26,8 +30,8 @@ body.increw main#app { padding: 0; max-width: none; }
 .cmis .sos { color: #ff8a7a; }
 
 /* ---------------- the table */
-.crew { display: flex; flex-direction: column; min-height: 100vh; min-height: 100dvh; }
-.ctable { position: relative; flex: 1 1 auto; min-height: 440px; max-height: 760px; margin: 4px 8px 0; }
+.crew { position: fixed; inset: 0; display: flex; flex-direction: column; height: 100%; height: 100dvh; overflow: hidden; }
+.ctable { position: relative; flex: 1 1 0; min-height: 0; max-height: 760px; margin: 4px 8px 0; }
 .cring { position: absolute; left: 50%; top: 50%; width: 76%; height: 58%; transform: translate(-50%, -50%); border-radius: 50%; overflow: hidden;
   background:
     radial-gradient(ellipse 60% 45% at 28% 30%, rgba(186, 74, 220, .16), transparent 70%),
@@ -324,7 +328,7 @@ html.idle .crocket { animation: none; }
 .mtile .many .mt { width: 7px; }
 
 /* No double-tap zoom: quick taps on cards and buttons stay taps. */
-body.increw, body.increw * { touch-action: manipulation; }
+html:has(body.increw), body.increw, body.increw * { touch-action: manipulation; }
 
 /* the commander's astronaut */
 /* the commander's figurine stands beside their hand, upright, clear of their name */
