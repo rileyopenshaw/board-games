@@ -238,3 +238,22 @@ html:has(.cc-lobby) , body.incarc:has(.cc-lobby) { background: #f3ead6; }
 .cc-lib .cl-bar { height: 3px; margin-top: 3px; border-radius: 2px; background: rgba(255,255,255,.07); overflow: hidden; }
 .cc-lib .cl-bar i { display: block; height: 100%; background: linear-gradient(90deg, #d8a94e, #f6d77e); }
 .cc-intro .tap { margin-top: 16px; text-align: center; font-size: 14px; color: #e9d9b4; opacity: .85; }
+/* going back through the game */
+.cc-histb.on { background: #f6d77e; color: #2b1d08; box-shadow: 0 0 0 1.5px #fff3cc, 0 0 12px rgba(246,215,126,.7); }
+.cc-ownl { position: absolute; left: 0; top: 0; pointer-events: none; }
+.cc-own { position: absolute; width: 100px; height: 100px; box-sizing: border-box; border: 3px solid var(--c); box-shadow: inset 0 0 0 1px rgba(0,0,0,.35), inset 0 0 14px color-mix(in srgb, var(--c) 55%, transparent); background: color-mix(in srgb, var(--c) 10%, transparent); }
+.cc-own.now { border-width: 5px; box-shadow: inset 0 0 0 1px rgba(0,0,0,.4), inset 0 0 22px color-mix(in srgb, var(--c) 80%, transparent), 0 0 18px 4px color-mix(in srgb, var(--c) 70%, transparent); z-index: 2; }
+.carc.histmode .cc-open { display: none; }
+.carc.histmode .cc-foot { opacity: .35; pointer-events: none; }
+.cc-histbar { position: absolute; left: 8px; right: 8px; bottom: 8px; z-index: 7; padding: 8px 10px 10px; border-radius: 14px; background: rgba(28,21,12,.9); color: #f3e6c6; box-shadow: 0 6px 20px rgba(0,0,0,.45); }
+.cc-histbar .hrow { display: flex; align-items: center; gap: 8px; }
+.cc-histbar .hrow + .hrow { margin-top: 6px; }
+.cc-histbar .hlbl { flex: 1; min-width: 0; font-size: 13px; line-height: 1.35; }
+.cc-histbar .hlbl b { color: #f6d77e; margin-right: 4px; }
+.cc-histbar .hlbl i { display: inline-block; width: 9px; height: 9px; border-radius: 5px; margin: 0 4px 0 2px; vertical-align: 0; box-shadow: 0 0 0 1.5px rgba(255,255,255,.6); }
+.cc-histbar .hx { flex: none; height: 30px; padding: 0 12px; border: 0; border-radius: 15px; font: 600 12.5px system-ui, sans-serif; color: #2b1d08; background: #f6d77e; }
+.cc-histbar .hb { flex: none; width: 36px; height: 34px; border: 0; border-radius: 10px; font-size: 18px; color: #f3e6c6; background: rgba(255,255,255,.1); }
+.cc-histbar input[type=range] { flex: 1; min-width: 0; accent-color: #f6d77e; }
+#ccrefresh.spin svg { animation: ccspin .7s linear infinite; }
+@keyframes ccspin { to { transform: rotate(360deg); } }
+.carc.histmode .cc-status { display: none; }

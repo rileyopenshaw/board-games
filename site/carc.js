@@ -169,14 +169,34 @@ export async function carcGame(ctx, id) {
   renderShell();
   fitView(false);
   renderAll();
-  st.ch = C.sb.channel('carc-' + id)
+  listen(id);
+  play();
+}
+function listen(id) {
+  if (st.ch) C.sb.removeChannel(st.ch);
+  st.ch = C.sb.channel('carc-' + id + '-' + Date.now())
     .on('postgres_changes', { event: 'UPDATE', schema: 'public', table: 'carc_games', filter: `id=eq.${id}` }, (p) => {
       if (!st || st.id !== id || !p.new.pub || p.new.version <= st.row.version) return;
       st.row = p.new; st.pub = p.new.pub;
       play();
     })
     .subscribe();
-  play();
+}
+// Refresh: fetch the latest from the server and catch up, and reconnect the live updates in case the
+// connection dropped (a phone asleep in a pocket, say).
+async function refreshGame() {
+  const b = document.getElementById('ccrefresh');
+  if (!st || b?.classList.contains('spin')) return;
+  if (st.hist) histExit();
+  b?.classList.add('spin');
+  try {
+    const { data, error } = await C.sb.from('carc_games').select('*').eq('id', st.id).single();
+    if (error) throw error;
+    listen(st.id);
+    if (data && data.version > st.row.version) { st.row = data; st.pub = data.pub; play(); }
+    else C.toast('Up to date.');
+  } catch (e) { C.toast('Could not reach the server. Check your connection.'); }
+  setTimeout(() => b?.classList.remove('spin'), 400);
 }
 
 function renderShell() {
@@ -188,12 +208,14 @@ function renderShell() {
     <div class="cc-board" id="ccboard">
       <div class="cc-world" id="ccworld"><div class="cc-tiles" id="cctiles"></div><svg class="cc-over" id="ccover" width="1" height="1"></svg><div class="cc-meeps" id="ccmeeps"></div></div>
       <div class="cc-cap" id="cccap" hidden></div><div class="cc-status" id="ccstatus"></div>
-      <div class="cc-tools"><div class="cc-open" id="ccopen"></div><button class="cc-fit" id="ccfit" aria-label="Show the whole map"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+      <div class="cc-tools"><div class="cc-open" id="ccopen"></div><button class="cc-fit cc-histb" id="cchist" aria-label="Go back through the game"><svg viewBox="0 0 24 24" width="19" height="19"><path d="M4 12a8 8 0 1 0 2.4-5.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M3.5 4.5v4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4.5l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="cc-fit" id="ccrefresh" aria-label="Refresh the game"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M20 12a8 8 0 1 1-2.4-5.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20.5 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="cc-fit" id="ccfit" aria-label="Show the whole map"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
     </div>
     <div class="cc-foot"><div class="cc-left"><div class="cc-myrow"><div class="cc-me" id="ccme"></div><div class="cc-mine" id="ccmine"></div></div><div class="cc-acts" id="ccacts"></div></div>
       <div class="cc-dock" id="ccdock"></div></div>
   </div>`;
   document.getElementById('ccmenu').onclick = openMenu;
+  document.getElementById('cchist').onclick = () => (st.hist ? histExit() : histEnter());
+  document.getElementById('ccrefresh').onclick = refreshGame;
   document.getElementById('ccfit').onclick = () => fitView(true);
   setupGestures();
 }
@@ -262,7 +284,7 @@ function setupGestures() {
   const pts = new Map();
   let start = null, moved = 0, pinch = null;
   el.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.cc-fit, .cc-cap, .cc-open')) return;
+    if (e.target.closest('.cc-fit, .cc-cap, .cc-open, .cc-histbar')) return;
     el.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 1) { start = { x: e.clientX, y: e.clientY, cx: st.cam.x, cy: st.cam.y, target: e.target }; moved = 0; }
@@ -325,6 +347,8 @@ function worldAt(e) {
 
 // ================================================================ taps
 function tapBoard(e, target) {
+  // looking back: meeples can still be tapped to see what they held, but nothing can be placed
+  if (st.hist && !target.closest?.('.cc-m')) return;
   const d = st.draft;
   // step 2: choosing where the meeple goes
   if (d && d.stage === 'meeple') {
@@ -833,9 +857,82 @@ async function confirmMove() {
   }
 }
 
+// ================================================================ going back through the game
+// Step through every tile laid so far. The map shows the game as it stood after that move, and every tile is
+// outlined in the colour of the player who laid it, the move you are on most brightly. Live moves wait until
+// you come back.
+function histMoves() { return st.pub.log.filter((e) => e.t === 'place' || e.t === 'discard'); }
+function histEnter() {
+  const moves = histMoves();
+  if (!moves.length || st.busy) return;
+  document.querySelector('.cc-lib')?.remove();
+  st.hist = { i: moves.length - 1, back: { shown: st.shown, draft: st.draft, hl: st.hl } };
+  st.draft = null; st.hl = null;
+  document.querySelector('.carc')?.classList.add('histmode');
+  document.getElementById('cchist')?.classList.add('on');
+  const bar = document.createElement('div');
+  bar.className = 'cc-histbar';
+  bar.innerHTML = `<div class="hrow"><div class="hlbl" id="cchlbl" aria-live="polite"></div><button class="hx" id="cchx" aria-label="Back to now">Back to now</button></div>
+    <div class="hrow"><button class="hb" data-h="first" aria-label="First move">⏮</button><button class="hb" data-h="prev" aria-label="Previous move">‹</button>
+    <input type="range" id="cchr" min="0" max="${moves.length - 1}" step="1" value="${moves.length - 1}" aria-label="Move">
+    <button class="hb" data-h="next" aria-label="Next move">›</button><button class="hb" data-h="last" aria-label="Latest move">⏭</button></div>`;
+  document.getElementById('ccboard').appendChild(bar);
+  bar.querySelector('#cchx').onclick = histExit;
+  bar.querySelector('#cchr').oninput = (e) => histGo(+e.target.value, false);
+  bar.querySelectorAll('[data-h]').forEach((b) => (b.onclick = () => {
+    const n = histMoves().length - 1, i = st.hist.i;
+    histGo({ first: 0, prev: Math.max(0, i - 1), next: Math.min(n, i + 1), last: n }[b.dataset.h], true);
+  }));
+  histGo(st.hist.i, false);
+  fitView(true);
+}
+function histGo(i, follow) {
+  const moves = histMoves();
+  st.hist.i = i = Math.max(0, Math.min(moves.length - 1, i));
+  const e = moves[i];
+  st.shown = e.n;
+  st.model = modelAt(st.pub, e.n);
+  renderTiles(); renderMeeples(); renderSeats(); renderHL(); renderProg();
+  const sv = document.getElementById('ccover');
+  sv.querySelector('.spots')?.remove();
+  // outline every tile in its layer's owner colour; the move you are on stands out
+  const who = {};
+  for (const m of moves) if (m.n <= e.n && m.t === 'place') who[m.k] = m.seat;
+  const lay = Object.entries(st.model.board).map(([k, t]) => {
+    if (who[k] == null) return '';
+    const [x, y] = E.unkey(k);
+    return `<div class="cc-own${k === e.k && e.t === 'place' ? ' now' : ''}" style="left:${x * TS}px;top:${y * TS}px;--c:${seatCol(who[k])}"></div>`;
+  }).join('');
+  let box = document.getElementById('ccown');
+  if (!box) { document.getElementById('cctiles').insertAdjacentHTML('afterend', '<div class="cc-ownl" id="ccown"></div>'); box = document.getElementById('ccown'); }
+  box.innerHTML = lay;
+  const r = document.getElementById('cchr');
+  if (r) { r.max = moves.length - 1; r.value = i; }
+  const lbl = document.getElementById('cchlbl');
+  if (lbl) {
+    const name = esc(seatName(e.seat)), dot = `<i style="background:${seatCol(e.seat)}"></i>`;
+    const pts = (e.scored || []).reduce((a, x) => a + (x.who.includes(e.seat) ? x.pts : 0), 0);
+    lbl.innerHTML = `<b>Move ${i + 1} of ${moves.length}</b> ${dot}${name} ${e.t === 'discard' ? 'set aside a tile that fit nowhere' : `placed a tile${e.meeple ? ' and a meeple' : ''}${pts ? `, scoring ${pts}` : ''}`}`;
+  }
+  if (follow && e.t === 'place') showCell(e.k);
+}
+function histExit() {
+  if (!st.hist) return;
+  const back = st.hist.back;
+  st.hist = null;
+  document.querySelector('.cc-histbar')?.remove();
+  document.getElementById('ccown')?.remove();
+  document.querySelector('.carc')?.classList.remove('histmode');
+  document.getElementById('cchist')?.classList.remove('on');
+  st.shown = back.shown; st.draft = back.draft; st.hl = back.hl;
+  st.model = modelAt(st.pub, st.shown);
+  renderAll();
+  play();
+}
+
 // ================================================================ playing the log forward
 async function play() {
-  if (!st || st.busy) return;
+  if (!st || st.busy || st.hist) return;
   st.busy = true;
   try {
     while (st && !st.dead && st.shown < st.pub.seq) {
