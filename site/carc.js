@@ -202,21 +202,20 @@ async function refreshGame() {
 function renderShell() {
   C.$app.innerHTML = `<div class="carc">
     <div class="cc-top"><a class="cc-back" href="#carcassonne" aria-label="Back to the lobby"><svg viewBox="0 0 24 24" width="20" height="20"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/></svg></a>
-      <div class="cc-seats" id="ccseats"></div>
-      <button class="cc-menu" id="ccmenu" aria-label="Game menu"><svg viewBox="0 0 24 24" width="20" height="20"><circle cx="5" cy="12" r="2" fill="currentColor"/><circle cx="12" cy="12" r="2" fill="currentColor"/><circle cx="19" cy="12" r="2" fill="currentColor"/></svg></button></div>
+      <div class="cc-seats" id="ccseats"></div></div>
     <div class="cc-prog" id="ccprog" role="img"><div class="riv"></div><div class="fill"><i></i></div></div>
     <div class="cc-board" id="ccboard">
       <div class="cc-world" id="ccworld"><div class="cc-tiles" id="cctiles"></div><svg class="cc-over" id="ccover" width="1" height="1"></svg><div class="cc-meeps" id="ccmeeps"></div></div>
       <div class="cc-cap" id="cccap" hidden></div><div class="cc-status" id="ccstatus"></div>
-      <div class="cc-tools"><div class="cc-open" id="ccopen"></div><button class="cc-fit cc-histb" id="cchist" aria-label="Go back through the game"><svg viewBox="0 0 24 24" width="19" height="19"><path d="M4 12a8 8 0 1 0 2.4-5.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M3.5 4.5v4h4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/><path d="M12 8v4.5l3 2" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="cc-fit" id="ccrefresh" aria-label="Refresh the game"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M20 12a8 8 0 1 1-2.4-5.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20.5 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button><button class="cc-fit" id="ccfit" aria-label="Show the whole map"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/></svg></button></div>
+      <div class="cc-tools"><div class="cc-open" id="ccopen"></div><button class="cc-fit" id="ccrefresh" aria-label="Refresh the game"><svg viewBox="0 0 24 24" width="18" height="18"><path d="M20 12a8 8 0 1 1-2.4-5.7" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M20.5 4.5v4h-4" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"/></svg></button></div>
+      <button class="cc-step prev" id="ccprev" aria-label="Back one move"><svg viewBox="0 0 24 24" width="24" height="24"><path d="M15 4 7 12l8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
+      <button class="cc-step next" id="ccnext" aria-label="Forward one move" disabled><svg viewBox="0 0 24 24" width="24" height="24"><path d="M9 4l8 8-8 8" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></button>
     </div>
     <div class="cc-foot"><div class="cc-left"><div class="cc-myrow"><div class="cc-me" id="ccme"></div><div class="cc-mine" id="ccmine"></div></div><div class="cc-acts" id="ccacts"></div></div>
       <div class="cc-dock" id="ccdock"></div></div>
   </div>`;
-  document.getElementById('ccmenu').onclick = openMenu;
-  document.getElementById('cchist').onclick = () => (st.hist ? histExit() : histEnter());
+  wireStep('ccprev', -1); wireStep('ccnext', 1);
   document.getElementById('ccrefresh').onclick = refreshGame;
-  document.getElementById('ccfit').onclick = () => fitView(true);
   setupGestures();
 }
 
@@ -277,6 +276,8 @@ function showCell(k) {
   const px = c.x + (x + 0.5) * TS * c.s, py = c.y + (y + 0.5) * TS * c.s;
   const m = 60;
   if (px > m && px < el.clientWidth - m && py > m && py < el.clientHeight - m) return;
+  // looking back, slide just far enough to see the tile, at the zoom you chose
+  if (st.hist) { const by = (v, max) => Math.max(m, Math.min(max - m, v)) - v; c.x += by(px, el.clientWidth); c.y += by(py, el.clientHeight - 40); applyCam(true); return; }
   fitView(true);
 }
 function setupGestures() {
@@ -284,7 +285,7 @@ function setupGestures() {
   const pts = new Map();
   let start = null, moved = 0, pinch = null;
   el.addEventListener('pointerdown', (e) => {
-    if (e.target.closest('.cc-fit, .cc-cap, .cc-open, .cc-histbar')) return;
+    if (e.target.closest('.cc-fit, .cc-cap, .cc-open, .cc-step')) return;
     el.setPointerCapture(e.pointerId);
     pts.set(e.pointerId, [e.clientX, e.clientY]);
     if (pts.size === 1) { start = { x: e.clientX, y: e.clientY, cx: st.cam.x, cy: st.cam.y, target: e.target }; moved = 0; }
@@ -628,6 +629,7 @@ function renderFoot() {
   }
   s.innerHTML = text;
   s.hidden = !text;
+  renderStep();
   a.innerHTML = acts;
   const go = document.getElementById('ccgo'), pk = document.getElementById('ccpick'), pl = document.getElementById('ccplace'), bk = document.getElementById('ccback');
   if (go) go.onclick = confirmMove;
@@ -647,7 +649,7 @@ function highlightMeeple(i) {
 }
 function clearHL() { st.hl = null; renderHL(); }
 // ---------------------------------------------------------------- show what is still open to claim
-// Buttons on the map light up every road, city or farm that nobody holds yet (and, for roads and cities, that
+// The Unclaimed button on the map opens into Roads, Cities and Farms. Each lights up every road, city or farm that nobody holds yet (and, for roads and cities, that
 // is not finished), so you can see at a glance where a meeple could still go.
 const OPEN_KINDS = [['road', 'Roads'], ['city', 'Cities'], ['field', 'Farms']];
 // Empty spots on the map that at least one tile still to come (or the one in hand) could fill.
@@ -699,7 +701,9 @@ function renderOpen() {
   if (!box || !sv || !st.model) return;
   st.open = st.open || new Set();
   const by = openRegions();
-  box.innerHTML = OPEN_KINDS.map(([k, name]) => `<button class="${st.open.has(k) ? 'on' : ''}" data-open="${k}" aria-pressed="${st.open.has(k)}">${name}<b>${by[k].length}</b></button>`).join('');
+  box.innerHTML = `<button class="all" id="ccopenall" aria-expanded="${!!st.openList}">Unclaimed<svg viewBox="0 0 24 24" width="14" height="14"><path d="${st.openList ? 'M5 15l7-7 7 7' : 'M5 9l7 7 7-7'}" fill="none" stroke="currentColor" stroke-width="2.8" stroke-linecap="round" stroke-linejoin="round"/></svg></button>` + (!st.openList ? '' : OPEN_KINDS.map(([k, name]) => `<button class="${st.open.has(k) ? 'on' : ''}" data-open="${k}" aria-pressed="${st.open.has(k)}">${name}<b>${by[k].length}</b></button>`).join(''));
+  // folding the list away also turns its lights off
+  document.getElementById('ccopenall').onclick = () => { st.openList = !st.openList; if (!st.openList) st.open.clear(); renderHL(); };
   box.querySelectorAll('[data-open]').forEach((b) => b.onclick = () => {
     const k = b.dataset.open;
     if (st.open.has(k)) st.open.delete(k); else st.open.add(k);
@@ -872,33 +876,48 @@ async function confirmMove() {
 }
 
 // ================================================================ going back through the game
-// Step through every tile laid so far. The map shows the game as it stood after that move, with the tile laid
-// on that move outlined in its player's colour; stepping back takes that tile away and outlines the one before. Live moves wait until
-// you come back.
+// The two arrows at the bottom of the map step through every tile laid so far (hold one to run through them).
+// The map shows the game as it stood after that move, with that tile outlined in its player's colour. Stepping
+// forward to the latest move brings you back to the live game. Live moves wait until then.
 function histMoves() { return st.pub.log.filter((e) => e.t === 'place' || e.t === 'discard'); }
 function histEnter() {
-  const moves = histMoves();
-  if (!moves.length || st.busy) return;
   document.querySelector('.cc-lib')?.remove();
-  st.hist = { i: moves.length - 1, back: { shown: st.shown, draft: st.draft, hl: st.hl } };
+  st.hist = { i: 0, back: { shown: st.shown, draft: st.draft, hl: st.hl, cam: { ...st.cam } } };
   st.draft = null; st.hl = null;
   document.querySelector('.carc')?.classList.add('histmode');
-  document.getElementById('cchist')?.classList.add('on');
-  const bar = document.createElement('div');
-  bar.className = 'cc-histbar';
-  bar.innerHTML = `<div class="hrow"><div class="hlbl" id="cchlbl" aria-live="polite"></div><button class="hx" id="cchx" aria-label="Back to now">Back to now</button></div>
-    <div class="hrow"><button class="hb" data-h="first" aria-label="First move">⏮</button><button class="hb" data-h="prev" aria-label="Previous move">‹</button>
-    <input type="range" id="cchr" min="0" max="${moves.length - 1}" step="1" value="${moves.length - 1}" aria-label="Move">
-    <button class="hb" data-h="next" aria-label="Next move">›</button><button class="hb" data-h="last" aria-label="Latest move">⏭</button></div>`;
-  document.getElementById('ccboard').appendChild(bar);
-  bar.querySelector('#cchx').onclick = histExit;
-  bar.querySelector('#cchr').oninput = (e) => histGo(+e.target.value, false);
-  bar.querySelectorAll('[data-h]').forEach((b) => (b.onclick = () => {
-    const n = histMoves().length - 1, i = st.hist.i;
-    histGo({ first: 0, prev: Math.max(0, i - 1), next: Math.min(n, i + 1), last: n }[b.dataset.h], true);
-  }));
-  histGo(st.hist.i, false);
-  fitView(true);
+}
+// One step; false when there is nowhere further to go.
+function histStep(d) {
+  if (!st || st.busy || st.sending) return false;
+  // moves that arrive while you look back are not counted: they play out when you return
+  const last = histMoves().filter((e) => e.n <= (st.hist ? st.hist.back.shown : st.shown)).length - 1;
+  if (!st.hist) {
+    if (d > 0 || last < 1) return false;
+    histEnter();
+    histGo(last - 1, true);
+    return true;
+  }
+  const i = st.hist.i + d;
+  if (i < 0) return false;
+  if (i >= last) { histExit(); return false; }
+  histGo(i, true);
+  return true;
+}
+function wireStep(id, d) {
+  const b = document.getElementById(id);
+  let t = null, held = false;
+  const stop = () => { clearTimeout(t); t = null; };
+  const run = () => { held = true; t = b.isConnected && histStep(d) ? setTimeout(run, 170) : null; };
+  b.addEventListener('pointerdown', () => { stop(); held = false; t = setTimeout(run, 450); });
+  for (const ev of ['pointerup', 'pointercancel', 'pointerleave']) b.addEventListener(ev, stop);
+  b.addEventListener('contextmenu', (e) => e.preventDefault());
+  b.onclick = () => { stop(); if (!held) histStep(d); held = false; };
+}
+function renderStep() {
+  const p = document.getElementById('ccprev'), n = document.getElementById('ccnext');
+  if (!p || !n) return;
+  p.disabled = st.hist ? st.hist.i <= 0 : histMoves().filter((e) => e.n <= st.shown).length < 2;
+  n.disabled = !st.hist;
 }
 function histGo(i, follow) {
   const moves = histMoves();
@@ -910,12 +929,12 @@ function histGo(i, follow) {
   const sv = document.getElementById('ccover');
   sv.querySelector('.spots')?.remove();
   renderLast();
-  const r = document.getElementById('cchr');
-  if (r) { r.max = moves.length - 1; r.value = i; }
-  const lbl = document.getElementById('cchlbl');
+  renderStep();
+  const lbl = document.getElementById('ccstatus');
   if (lbl) {
     const name = esc(seatName(e.seat)), dot = `<i style="background:${seatCol(e.seat)}"></i>`;
     const pts = (e.scored || []).reduce((a, x) => a + (x.who.includes(e.seat) ? x.pts : 0), 0);
+    lbl.hidden = false;
     lbl.innerHTML = `<b>Move ${i + 1} of ${moves.length}</b> ${dot}${name} ${e.t === 'discard' ? 'set aside a tile that fit nowhere' : `placed a tile${e.meeple ? ' and a meeple' : ''}${pts ? `, scoring ${pts}` : ''}`}`;
   }
   if (follow && e.t === 'place') showCell(e.k);
@@ -924,11 +943,10 @@ function histExit() {
   if (!st.hist) return;
   const back = st.hist.back;
   st.hist = null;
-  document.querySelector('.cc-histbar')?.remove();
   document.querySelector('.carc')?.classList.remove('histmode');
-  document.getElementById('cchist')?.classList.remove('on');
   st.shown = back.shown; st.draft = back.draft; st.hl = back.hl;
   st.model = modelAt(st.pub, st.shown);
+  st.cam = back.cam; applyCam(true);
   renderAll();
   play();
 }
@@ -1200,22 +1218,6 @@ function showResults() {
   });
 }
 
-// ================================================================ menu
-function openMenu() {
-  const over = st.pub.phase === 'over';
-  const canDelete = st.row.test || over;
-  C.openSheet(`<div class="cc-sheet"><h3>Carcassonne</h3>
-    <p>${st.pub.river ? 'With the river. ' : ''}${st.pub.left} tiles left in the stacks.</p>
-    <div class="how"><b>Scoring</b><ul><li>Road: 1 a tile.</li><li>City: 2 a tile and 2 a shield when finished; 1 and 1 at the end if not.</li><li>Cloister: 9 when surrounded; 1 a tile at the end.</li><li>Farm: 3 for each finished city it touches, at the end, to whoever has the most farmers there.</li></ul></div>
-    ${over ? '<button class="cc-btn" id="ccmres">Final scores</button>' : ''}
-    ${!over && !st.row.test ? '<button class="cc-btn ghost" id="ccwd">Withdraw</button>' : ''}
-    ${canDelete ? '<button class="cc-btn ghost" id="ccdel">Delete game</button>' : ''}</div>`);
-  const b1 = document.getElementById('ccmres'), b2 = document.getElementById('ccwd'), b3 = document.getElementById('ccdel');
-  if (b1) b1.onclick = () => { C.closeSheet(); showResults(); };
-  if (b2) b2.onclick = () => { C.closeSheet(); C.confirmSheet('Withdraw from this game? The others win.', 'Withdraw', async () => { try { await call('resign', { gameId: st.id }); } catch (e) { C.toast(e.message); } }); };
-  if (b3) b3.onclick = () => { C.closeSheet(); C.confirmSheet('Delete this game for good?', 'Delete', async () => { try { await call('delete', { gameId: st.id }); location.hash = '#carcassonne'; } catch (e) { C.toast(e.message); } }); };
-}
-
 // ================================================================ lobby
 function miniMap(pub) {
   const b = bounds(pub.board), w = b.x1 - b.x0 - 2, h = b.y1 - b.y0 - 2;
@@ -1262,7 +1264,7 @@ export async function carcLobby(ctx) {
   const pick = new Set();
   const names = (g) => (g.seats || g.invites).map((s) => (s.pid === me && !g.test ? 'You' : s.name));
   const dots = (g) => (g.seats || []).map((s) => `<i style="background:${COL[s.color]}"></i>`).join('');
-  const card = (g, label) => `<a class="cc-gcard" href="#carc/${g.id}">${g.pub ? miniMap(g.pub) : ''}<div class="gi"><b>${esc(names(g).join(', '))}</b><small><span class="dots">${dots(g)}</span>${label}</small></div>${g.waiting_pid === me && g.status === 'active' ? '<span class="go">Go</span>' : ''}${g.test ? `<button class="gdel" data-delg="${g.id}" aria-label="Delete this test table">Delete</button>` : ''}</a>`;
+  const card = (g, label) => `<a class="cc-gcard" href="#carc/${g.id}">${g.pub ? miniMap(g.pub) : ''}<div class="gi"><b>${esc(names(g).join(', '))}</b><small><span class="dots">${dots(g)}</span>${label}</small></div>${g.waiting_pid === me && g.status === 'active' ? '<span class="go">Go</span>' : ''}${g.test || g.status === 'over' && g.host === me ? `<button class="gdel" data-delg="${g.id}" aria-label="Delete this game">Delete</button>` : g.status === 'active' ? `<button class="gdel" data-wdg="${g.id}" aria-label="Withdraw from this game">Withdraw</button>` : ''}</a>`;
   const waitWho = (g) => { const w = E.waitingOn(g.pub); return w == null ? '' : `${g.test ? g.pub.seats[w].name + ' to play' : 'Waiting on ' + g.pub.seats[w].name} · ${g.pub.left + 1} tiles left`; };
   C.$app.innerHTML = `<div class="cc-lobby">
     <div class="cc-hero"><a class="back" href="#" aria-label="Back to the shelf"><svg viewBox="0 0 24 24" width="22" height="22"><path d="M5 2.5 L4 21.5 M19 2.5 L20 21.5" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"/><path d="M4.6 8 H19.4 M4.3 14 H19.7 M4 20 H20" stroke="currentColor" stroke-width="1.8" stroke-linecap="round"/><rect x="7" y="3.6" width="2.2" height="4" rx=".4" fill="currentColor"/><rect x="10" y="4.4" width="2" height="3.2" rx=".4" fill="currentColor" opacity=".7"/><rect x="13" y="10" width="2.2" height="3.6" rx=".4" fill="currentColor"/><circle cx="8" cy="18.2" r="1.5" fill="currentColor"/></svg></a>${heroSVG()}</div>
@@ -1305,7 +1307,8 @@ export async function carcLobby(ctx) {
   document.querySelectorAll('[data-yes]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('answer', { gameId: b.dataset.yes, accept: true, color: pickedColor('inv' + b.dataset.yes) }); if (r.game.status === 'active') location.hash = '#carc/' + r.game.id; else { C.toast('You are in. The game starts when everyone has answered.'); carcLobby(C); } })));
   document.querySelectorAll('[data-no]').forEach((b) => (b.onclick = () => busy(b, async () => { await call('answer', { gameId: b.dataset.no, accept: false }); carcLobby(C); })));
   document.querySelectorAll('[data-start]').forEach((b) => (b.onclick = () => busy(b, async () => { const r = await call('start', { gameId: b.dataset.start }); location.hash = '#carc/' + r.game.id; })));
-  document.querySelectorAll('[data-delg]').forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); C.confirmSheet('Delete this test table for good?', 'Delete', async () => { try { await call('delete', { gameId: b.dataset.delg }); carcLobby(C); } catch (e) { C.toast(e.message); } }); }));
+  document.querySelectorAll('[data-delg]').forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); C.confirmSheet('Delete this game for good?', 'Delete', async () => { try { await call('delete', { gameId: b.dataset.delg }); carcLobby(C); } catch (e) { C.toast(e.message); } }); }));
+  document.querySelectorAll('[data-wdg]').forEach((b) => (b.onclick = (ev) => { ev.preventDefault(); ev.stopPropagation(); C.confirmSheet('Withdraw from this game? The others win.', 'Withdraw', async () => { try { await call('resign', { gameId: b.dataset.wdg }); carcLobby(C); } catch (e) { C.toast(e.message); } }); }));
   document.querySelectorAll('[data-cancel]').forEach((b) => (b.onclick = () => C.confirmSheet('Call off this table? The invites are withdrawn.', 'Call it off', async () => { try { await call('delete', { gameId: b.dataset.cancel }); carcLobby(C); } catch (e) { C.toast(e.message); } })));
   if (!lobbyCh) lobbyCh = C.sb.channel('carc-lobby').on('postgres_changes', { event: '*', schema: 'public', table: 'carc_games' }, (p) => {
     const g = p.new || {};
