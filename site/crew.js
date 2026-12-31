@@ -27,6 +27,7 @@ export function crewCleanup() {
   if (lobbyCh) { C.sb.removeChannel(lobbyCh); lobbyCh = null; }
   if (st) { st.dead = true; if (st.ch) C.sb.removeChannel(st.ch); st = null; }
   document.body.classList.remove('increw');
+  { const tc = document.querySelector('meta[name="theme-color"]'); if (tc && tc.dataset.site) tc.content = tc.dataset.site; }
   document.querySelectorAll('.cfly, .cbanner, .cbrief, .cfigview').forEach((e) => e.remove());
 }
 
@@ -99,6 +100,10 @@ function handAt(seat) {
 export async function crewGame(ctx, id) {
   C = ctx;
   document.body.classList.add('increw');
+  // the browser's own top bar and fade take the table's colour instead of the site's green
+  const tc = document.querySelector('meta[name="theme-color"]');
+  if (tc && !tc.dataset.site) tc.dataset.site = tc.content;
+  if (tc) tc.content = '#07091f';
   C.$app.innerHTML = `<div class="crew"><div class="cload">Opening the mission…</div></div>`;
   const { data: row, error } = await C.sb.from('crew_games').select('*').eq('id', id).maybeSingle();
   if (!row || error) { C.$app.innerHTML = `<div class="crew"><div class="cload">That game was not found. <a href="#crew">Back to the lobby</a></div></div>`; return; }
