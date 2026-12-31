@@ -452,7 +452,8 @@ function draftMeeps() {
   const [x, y] = E.unkey(d.k);
   const t = st.pub.current.split('#');
   if (d.stage !== 'meeple') {
-    return '';
+    // a faint turn arrow over the tile when it can sit another way here (tap the tile to turn it)
+    return d.rs && d.rs.length > 1 ? `<div class="cc-rotico" style="left:${x * TS + TS / 2}px;top:${y * TS + TS / 2}px" aria-hidden="true"><svg viewBox="0 0 24 24"><path d="M19 12a7 7 0 1 1-2.1-5" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round"/><path d="M19.4 3.6v4.2h-4.2" fill="none" stroke="currentColor" stroke-width="2.6" stroke-linecap="round" stroke-linejoin="round"/></svg></div>` : '';
   }
   const info = tileInfo(t[0], d.r, +t[1]);
   const col = st.pub.seats[st.pub.turn].color;

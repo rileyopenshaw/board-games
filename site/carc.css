@@ -257,3 +257,6 @@ html:has(.cc-lobby) , body.incarc:has(.cc-lobby) { background: #f3ead6; }
 #ccrefresh.spin svg { animation: ccspin .7s linear infinite; }
 @keyframes ccspin { to { transform: rotate(360deg); } }
 .carc.histmode .cc-status { display: none; }
+/* the faint turn arrow on a placed tile that can be turned */
+.cc-rotico { position: absolute; width: 46px; height: 46px; margin: -23px 0 0 -23px; display: grid; place-items: center; border-radius: 50%; color: #fff; background: rgba(20,14,6,.32); box-shadow: 0 0 0 1.5px rgba(255,255,255,.35); opacity: .7; pointer-events: none; }
+.cc-rotico svg { width: 28px; height: 28px; filter: drop-shadow(0 1px 1.5px rgba(0,0,0,.5)); }
