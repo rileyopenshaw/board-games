@@ -385,7 +385,20 @@ function rotateDraft() {
 }
 
 // ================================================================ drawing
+// The most recent tile laid (at the moment shown) is outlined in the colour of the player who laid it.
+function renderLast() {
+  const world = document.getElementById('ccworld');
+  if (!world || !st.model) return;
+  let box = document.getElementById('ccown');
+  if (!box) { document.getElementById('cctiles').insertAdjacentHTML('afterend', '<div class="cc-ownl" id="ccown"></div>'); box = document.getElementById('ccown'); }
+  let e = null;
+  for (const x of st.pub.log) { if (x.n > st.shown) break; if (x.t === 'place') e = x; }
+  if (!e || !st.model.board[e.k]) { box.innerHTML = ''; return; }
+  const [x, y] = E.unkey(e.k);
+  box.innerHTML = `<div class="cc-own now" style="left:${x * TS}px;top:${y * TS}px;--c:${seatCol(e.seat)}"></div>`;
+}
 function renderAll() {
+  renderLast();
   renderTiles(); renderMeeples(); renderSeats(); renderDock(); renderSpots(); renderDraft(); renderFoot(); renderHL();
 }
 function renderTiles() {
@@ -895,11 +908,7 @@ function histGo(i, follow) {
   renderTiles(); renderMeeples(); renderSeats(); renderHL(); renderProg();
   const sv = document.getElementById('ccover');
   sv.querySelector('.spots')?.remove();
-  // only the tile laid on the move you are on is outlined, in its player's colour
-  const lay = e.t === 'place' && st.model.board[e.k] ? (() => { const [x, y] = E.unkey(e.k); return `<div class="cc-own now" style="left:${x * TS}px;top:${y * TS}px;--c:${seatCol(e.seat)}"></div>`; })() : '';
-  let box = document.getElementById('ccown');
-  if (!box) { document.getElementById('cctiles').insertAdjacentHTML('afterend', '<div class="cc-ownl" id="ccown"></div>'); box = document.getElementById('ccown'); }
-  box.innerHTML = lay;
+  renderLast();
   const r = document.getElementById('cchr');
   if (r) { r.max = moves.length - 1; r.value = i; }
   const lbl = document.getElementById('cchlbl');
@@ -915,7 +924,6 @@ function histExit() {
   const back = st.hist.back;
   st.hist = null;
   document.querySelector('.cc-histbar')?.remove();
-  document.getElementById('ccown')?.remove();
   document.querySelector('.carc')?.classList.remove('histmode');
   document.getElementById('cchist')?.classList.remove('on');
   st.shown = back.shown; st.draft = back.draft; st.hl = back.hl;
@@ -934,6 +942,7 @@ async function play() {
       if (!e) { st.shown = st.pub.seq; st.model = modelAt(st.pub, st.shown); renderAll(); break; }
       await showEvent(e);
       st.shown = e.n;
+      renderLast();
       try { localStorage.setItem('carc-seen-' + st.id, String(st.shown)); } catch {}
     }
   } finally {
