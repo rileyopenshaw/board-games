@@ -858,8 +858,8 @@ async function confirmMove() {
 }
 
 // ================================================================ going back through the game
-// Step through every tile laid so far. The map shows the game as it stood after that move, and every tile is
-// outlined in the colour of the player who laid it, the move you are on most brightly. Live moves wait until
+// Step through every tile laid so far. The map shows the game as it stood after that move, with the tile laid
+// on that move outlined in its player's colour; stepping back takes that tile away and outlines the one before. Live moves wait until
 // you come back.
 function histMoves() { return st.pub.log.filter((e) => e.t === 'place' || e.t === 'discard'); }
 function histEnter() {
@@ -895,14 +895,8 @@ function histGo(i, follow) {
   renderTiles(); renderMeeples(); renderSeats(); renderHL(); renderProg();
   const sv = document.getElementById('ccover');
   sv.querySelector('.spots')?.remove();
-  // outline every tile in its layer's owner colour; the move you are on stands out
-  const who = {};
-  for (const m of moves) if (m.n <= e.n && m.t === 'place') who[m.k] = m.seat;
-  const lay = Object.entries(st.model.board).map(([k, t]) => {
-    if (who[k] == null) return '';
-    const [x, y] = E.unkey(k);
-    return `<div class="cc-own${k === e.k && e.t === 'place' ? ' now' : ''}" style="left:${x * TS}px;top:${y * TS}px;--c:${seatCol(who[k])}"></div>`;
-  }).join('');
+  // only the tile laid on the move you are on is outlined, in its player's colour
+  const lay = e.t === 'place' && st.model.board[e.k] ? (() => { const [x, y] = E.unkey(e.k); return `<div class="cc-own now" style="left:${x * TS}px;top:${y * TS}px;--c:${seatCol(e.seat)}"></div>`; })() : '';
   let box = document.getElementById('ccown');
   if (!box) { document.getElementById('cctiles').insertAdjacentHTML('afterend', '<div class="cc-ownl" id="ccown"></div>'); box = document.getElementById('ccown'); }
   box.innerHTML = lay;
