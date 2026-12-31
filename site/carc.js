@@ -348,6 +348,8 @@ function worldAt(e) {
 
 // ================================================================ taps
 function tapBoard(e, target) {
+  // while a meeple's holding is lit, any tap that is not on a meeple just puts the highlight away
+  if (st.hl && !target.closest?.('[data-mi]')) { clearHL(); return; }
   // looking back: meeples can still be tapped to see what they held, but nothing can be placed
   if (st.hist && !target.closest?.('.cc-m')) return;
   const d = st.draft;
