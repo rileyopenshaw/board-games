@@ -352,10 +352,8 @@ function announce() {
   const f = st.fresh || [];
   const over = f.find((e) => e.t === 'over');
   if (over) return banner(over.win ? 'Landed!' : 'Flight lost', over.reason, over.win);
-  const r = f.find((e) => e.t === 'rolled');
-  if (r && !isTest()) return;
   const d = f.find((e) => e.t === 'descend');
-  if (d) banner(d.alt ? `${d.alt.toLocaleString()} feet` : 'Final approach', d.alt ? 'New round. Brief, then roll.' : 'Touchdown this round. Watch your brakes.', null);
+  if (d) banner(d.alt ? `${d.alt.toLocaleString()} feet` : 'Final approach', d.alt ? `New round. The ${K.ROLE[P().turn]} places first.` : 'Touchdown this round. Watch your brakes.', null);
 }
 function banner(title, text, win) {
   document.querySelectorAll('.skbanner').forEach((e) => e.remove());
@@ -406,7 +404,7 @@ export async function skyLobby(ctx) {
       <div class="testrow"><div><b>Test flight</b><small>Fly both seats yourself</small></div><button class="skbtn ghost" id="sktest">Start</button></div>
     </div>
     ${done.length ? `<h2>Recent flights</h2>${done.map(card).join('')}` : ''}
-    <div class="skhow"><b>How it works</b><span>Each round you both roll 4 dice in secret and take turns placing them on the panel. Keep the wings level, manage your speed, clear the traffic, and get gear, flaps and brakes ready before touchdown. Talk all you like in the briefing, but once the dice roll, the only talking is where you put them.</span></div>
+    <div class="skhow"><b>How it works</b><span>Each round you both roll 4 dice in secret and take turns placing them on the panel. Keep the wings level, manage your speed, clear the traffic, and get gear, flaps and brakes ready before touchdown. The dice roll as soon as each round starts, so plan between rounds: once you can see your dice, the only talking is where you put them.</span></div>
     </div></div>`;
   window.scrollTo(0, 0);
   let scenario = scen[0].code, seat = 0, friend = null;

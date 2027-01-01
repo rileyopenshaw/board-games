@@ -80,9 +80,12 @@ export function restart(game, rng = Math.random) {
 function startRound(game, rng) {
   const { pub } = game, a = pub.alt[pub.round];
   if (a.reroll && !a.rerollTaken) { a.rerollTaken = true; pub.rerolls++; }
-  pub.spaces = {}; pub.left = [4, 4]; pub.turn = a.first; pub.phase = 'brief'; pub.ready = [false, false]; pub.reroll = null; pub.speed = null;
-  game.dice = [[], []];
+  pub.spaces = {}; pub.left = [4, 4]; pub.turn = a.first; pub.phase = 'place'; pub.ready = [true, true]; pub.reroll = null; pub.speed = null;
+  // The dice roll as soon as the round starts: no waiting for both pilots to tap.
+  game.dice = [[0, 0, 0, 0].map(() => roll(rng)), [0, 0, 0, 0].map(() => roll(rng))];
   log(pub, { t: 'round', round: pub.round, alt: a.alt, first: a.first, rerolls: pub.rerolls });
+  log(pub, { t: 'rolled' });
+  checkStuck(game);
 }
 
 // The values a die can become with the coffee on the panel.
