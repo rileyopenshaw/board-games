@@ -10,3 +10,5 @@ export const ACQ_DEV_FUNCTION = 'acquire-dev';
 export const CREW_DEV_FUNCTION = 'crew-dev';
 // Carcassonne server function the dev preview calls. The live site uses 'carc'.
 export const CARC_DEV_FUNCTION = 'carc-dev';
+// Sky Team server function the dev preview calls. The live site uses 'sky'.
+export const SKY_DEV_FUNCTION = 'sky-dev';

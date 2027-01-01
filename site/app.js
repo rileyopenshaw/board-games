@@ -9,6 +9,7 @@ import { attackFx, blastFx, resultFx } from './attackfx.js';
 import { acqLobby, acqGame, acqCleanup, acqBadge } from './acquire.js';
 import { crewLobby, crewGame, crewCleanup, crewBadge } from './crew.js';
 import { carcLobby, carcGame, carcCleanup, carcBadge } from './carc.js';
+import { skyLobby, skyGame, skyCleanup, skyBadge } from './sky.js';
 
 const sb = createClient(SUPABASE_URL, SUPABASE_KEY);
 const $app = document.getElementById('app');
@@ -73,6 +74,7 @@ function route() {
   acqCleanup();
   crewCleanup();
   carcCleanup();
+  skyCleanup();
   closePicker();
   // Nobody remembered on this device: show the shelf with the name card over it.
   if (!player) { renderShelf(); return renderPicker(); }
@@ -88,6 +90,9 @@ function route() {
   const carc = location.hash.match(/^#carc\/(.+)$/);
   if (carc) return carcGame(acqCtx(), carc[1]);
   if (location.hash === '#carcassonne') return carcLobby(acqCtx());
+  const sky = location.hash.match(/^#sky\/(.+)$/);
+  if (sky) return skyGame(acqCtx(), sky[1]);
+  if (location.hash === '#skyteam') return skyLobby(acqCtx());
   return renderShelf();
 }
 window.addEventListener('hashchange', route);
@@ -114,6 +119,7 @@ const SHELF_GAMES = [
   { id: 'acquire', href: '#acquire', title: 'Acquire', sub: '', color: '#5a2d91', dark: '#371a5c', ink: '#f6efff', accent: '#e8c35a', icon: 'icons/acquire.svg', h: 186, w: 58 },
   { id: 'crew', href: '#crew', title: 'The Crew', sub: 'Planet Nine', color: '#1b2260', dark: '#0e1338', ink: '#e8ecff', accent: '#f0bd2a', icon: 'icons/crew.svg', h: 118, w: 29, shelf: 3 }, // a smaller box, as on the real shelf
   { id: 'carcassonne', href: '#carcassonne', title: 'Carcassonne', sub: '', color: '#2b3f86', dark: '#18244f', ink: '#fff4d6', accent: '#e8c35a', icon: 'icons/carcassonne.svg', h: 176, w: 36 },
+  { id: 'skyteam', href: '#skyteam', title: 'Sky Team', sub: '', color: '#2a6fb6', dark: '#17406b', ink: '#ffffff', accent: '#ff9f1c', icon: 'icons/skyteam.svg', h: 128, w: 34, shelf: 3 },
 ];
 
 // A bonsai in a glazed pot: gnarled trunk, cloud-shaped foliage pads, moss on the soil.
@@ -477,6 +483,7 @@ async function shelfBadges() {
   acqBadge(sb, me).then((k) => { const a = document.querySelector('[data-badge="acquire"]'); if (a && k) a.innerHTML = badgeSVG(k); }).catch(() => {});
   crewBadge(sb, me).then((k) => { const a = document.querySelector('[data-badge="crew"]'); if (a && k) a.innerHTML = badgeSVG(k); }).catch(() => {});
   carcBadge(sb, me).then((k) => { const a = document.querySelector('[data-badge="carcassonne"]'); if (a && k) a.innerHTML = badgeSVG(k); }).catch(() => {});
+  skyBadge(sb, me).then((k) => { const a = document.querySelector('[data-badge="skyteam"]'); if (a && k) a.innerHTML = badgeSVG(k); }).catch(() => {});
   const { data: games } = await sb.from('games').select('id, status, phase, active_side, us_player, de_player, invited_player').or(`us_player.eq.${me},de_player.eq.${me},invited_player.eq.${me}`).neq('status', 'over');
   if (!games) return;
   const act = games.filter((g) => g.status === 'active' && g.us_player !== g.de_player);
@@ -890,7 +897,7 @@ function wake() {
   idleT = setTimeout(function rest() {
     // Something playing out on screen (an Undaunted replay or move on its way, an Acquire turn
     // replaying) keeps everything moving.
-    if (play.active || ui.sending || window.acqBusy?.() || window.crewBusy?.() || window.carcBusy?.() || document.querySelector('.dwrap.rolling, .victory')) { idleT = setTimeout(rest, 5000); return; }
+    if (play.active || ui.sending || window.acqBusy?.() || window.crewBusy?.() || window.carcBusy?.() || window.skyBusy?.() || document.querySelector('.dwrap.rolling, .victory')) { idleT = setTimeout(rest, 5000); return; }
     document.documentElement.classList.add('idle');
   }, 30000);
 }
