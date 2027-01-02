@@ -166,6 +166,7 @@ export async function carcGame(ctx, id) {
   st.shown = row.test ? st.pub.seq : Math.min(Math.max(seen, 0), st.pub.seq);
   if (!st.pub.log.length || st.pub.log[0].n !== 1) st.shown = st.pub.seq;
   st.model = modelAt(st.pub, st.shown);
+  st.shownSig = JSON.stringify(st.pub.log.find((x) => x.n === st.shown) || null);
   renderShell();
   fitView(false);
   renderAll();
@@ -967,11 +968,20 @@ async function play() {
   if (!st || st.busy || st.hist) return;
   st.busy = true;
   try {
+    // A game that was rewound (a move undone by hand) can hand us a different move under a number we
+    // already showed: step back and show the board as the server has it.
+    const sig = (n) => JSON.stringify(st.pub.log.find((x) => x.n === n) || null);
+    if (st.shown > st.pub.seq || (st.shownSig && st.shown > 0 && sig(st.shown) !== 'null' && sig(st.shown) !== st.shownSig)) {
+      st.shown = Math.max(0, Math.min(st.shown, st.pub.seq) - (st.shown > st.pub.seq ? 0 : 1));
+      st.model = modelAt(st.pub, st.shown);
+      renderAll();
+    }
     while (st && !st.dead && st.shown < st.pub.seq) {
       const e = st.pub.log.find((x) => x.n === st.shown + 1);
-      if (!e) { st.shown = st.pub.seq; st.model = modelAt(st.pub, st.shown); renderAll(); break; }
+      if (!e) { st.shown = st.pub.seq; st.shownSig = sig(st.shown); st.model = modelAt(st.pub, st.shown); renderAll(); break; }
       await showEvent(e);
       st.shown = e.n;
+      st.shownSig = JSON.stringify(e);
       renderLast();
       try { localStorage.setItem('carc-seen-' + st.id, String(st.shown)); } catch {}
     }
